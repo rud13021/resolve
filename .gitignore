@@ -1,0 +1,32 @@
+# 1. 중간 백업용 CSV 제외 (최종 3종만 공유)
+data_pipeline/output_csv/math_problems_all_merged.csv
+data_pipeline/output_csv/math_problems_high_univ.csv
+data_pipeline/output_csv/math_problems_mid_high.csv
+data_pipeline/output_csv/math_problems_orca_solutions.csv
+
+# 2. Python / Jupyter / AI 서버
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# 3. Spring Boot (Java / STS)
+.gradle/
+build/
+target/
+*.class
+.idea/
+.settings/
+.classpath
+.project
+application-secret.yml
+
+# 4. Vue.js (Node)
+node_modules/
+dist/
+
+# 5. OS
+.DS_Store
+Thumbs.db
