@@ -1,0 +1,298 @@
+-- ============================================================================
+-- Re:Solve (AI 수학 오답 진단 및 선수 개념 역추적 학습 플랫폼)
+-- Target DBMS : MySQL 8.4 (utf8mb4 / InnoDB)
+-- ============================================================================
+
+CREATE DATABASE IF NOT EXISTS resolve_db
+    DEFAULT CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+
+USE resolve_db;
+
+SET FOREIGN_KEY_CHECKS = 0;
+
+DROP TABLE IF EXISTS ai_weekly_report;
+DROP TABLE IF EXISTS ai_coaching_log;
+DROP TABLE IF EXISTS comment;
+DROP TABLE IF EXISTS board;
+DROP TABLE IF EXISTS challenge_participant;
+DROP TABLE IF EXISTS challenge;
+DROP TABLE IF EXISTS study_log_detail;
+DROP TABLE IF EXISTS study_log;
+DROP TABLE IF EXISTS member_follow;
+DROP TABLE IF EXISTS member;
+DROP TABLE IF EXISTS math_problems;
+DROP TABLE IF EXISTS math_concept_edges;
+DROP TABLE IF EXISTS math_concepts;
+
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- ============================================================================
+-- 1. 수학 지식 그래프 & 문제 은행 (Master Data)
+-- ============================================================================
+
+-- 1-1. 초·중·고 수학 개념 사전 (math_concepts.csv: 1,631건)
+CREATE TABLE math_concepts (
+    concept_id  INT          NOT NULL COMMENT '개념 고유 ID (AI Hub 원본 PK)',
+    name        VARCHAR(150) NOT NULL COMMENT '개념명',
+    semester    VARCHAR(30)  NOT NULL COMMENT '학제-학년-학기 (예: 고등-수1-전체, 중등-중2-1학기)',
+    description TEXT         NULL     COMMENT '개념 설명 (LaTeX 포함)',
+    chapter     VARCHAR(200) NULL     COMMENT '교육과정 단원 경로',
+    PRIMARY KEY (concept_id),
+    INDEX idx_concepts_semester (semester),
+    INDEX idx_concepts_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='초·중·고 수학 개념 사전';
+
+-- 1-2. 선수 ↔ 후속 개념 지식 그래프 (math_concept_edges.csv: 3,446건)
+-- 주의: from_concept_id(상위/후속 개념) -> to_concept_id(하위/선수 개념)
+CREATE TABLE math_concept_edges (
+    edge_id         BIGINT NOT NULL AUTO_INCREMENT COMMENT '연결 고유 ID',
+    from_concept_id INT    NOT NULL COMMENT '현재(상위/후속) 개념 ID',
+    to_concept_id   INT    NOT NULL COMMENT '필요한 선수(하위/기초) 개념 ID',
+    PRIMARY KEY (edge_id),
+    UNIQUE KEY uk_concept_edge (from_concept_id, to_concept_id),
+    INDEX idx_edge_to (to_concept_id),
+    CONSTRAINT fk_edge_from FOREIGN KEY (from_concept_id)
+        REFERENCES math_concepts (concept_id) ON DELETE CASCADE,
+    CONSTRAINT fk_edge_to FOREIGN KEY (to_concept_id)
+        REFERENCES math_concepts (concept_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='수학 개념 간 선수(to)-후속(from) 연결 그래프';
+
+-- 1-3. 중·고·대학 통합 문제 은행 (math_problems_clean_final.csv: 2,010건)
+CREATE TABLE math_problems (
+    problem_id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '문제 내부 PK (REST API 및 FK 참조용)',
+    problem_code         VARCHAR(50)  NOT NULL COMMENT '원본 문제 코드 (예: S3_중등_1_020035, KMMLU_...)',
+    school               VARCHAR(20)  NOT NULL COMMENT '학교급 (중학교/고등학교/대학교)',
+    grade                VARCHAR(30)  NOT NULL COMMENT '학년 (1학년~3학년, 2~3학년(심화), 전공기초 등)',
+    semester             VARCHAR(20)  NOT NULL COMMENT '학기 (1학기/2학기/공통/전학기)',
+    category             VARCHAR(50)  NOT NULL COMMENT '수학 영역 (수와 연산, 문자와 식, 함수, 기하, 확률과 통계 등)',
+    problem_type         VARCHAR(10)  NOT NULL COMMENT '문항 유형 (객관식/주관식)',
+    difficulty           VARCHAR(10)  NOT NULL COMMENT '난이도 (하/중/상)',
+    achievement_standard VARCHAR(255) NOT NULL COMMENT '교육과정 성취기준',
+    question_text        MEDIUMTEXT   NOT NULL COMMENT '문제 본문 (LaTeX 및 HTML table 포함)',
+    choices              TEXT         NULL     COMMENT '객관식 보기 (주관식은 NULL)',
+    answer               VARCHAR(255) NOT NULL COMMENT '표준화 정답 (객관식 ①~⑤, 주관식 숫자/수식)',
+    solution             MEDIUMTEXT   NULL     COMMENT '모범 해설 (LaTeX 포함)',
+    concept_id           INT          NOT NULL COMMENT '매핑된 핵심 개념 ID (FK)',
+    PRIMARY KEY (problem_id),
+    UNIQUE KEY uk_problem_code (problem_code),
+    INDEX idx_problem_filter (school, grade, category, difficulty),
+    INDEX idx_problem_concept (concept_id),
+    CONSTRAINT fk_problem_concept FOREIGN KEY (concept_id)
+        REFERENCES math_concepts (concept_id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='중·고·대학 통합 수학 문제 은행';
+
+-- ============================================================================
+-- 2. 회원 관리 & 소셜 (F1306 ~ F1311)
+-- ============================================================================
+
+CREATE TABLE member (
+    member_id        BIGINT       NOT NULL AUTO_INCREMENT COMMENT '회원 고유 ID',
+    email            VARCHAR(100) NOT NULL COMMENT '로그인 이메일 (MEMBER_ID)',
+    password         VARCHAR(255) NOT NULL COMMENT 'BCrypt 암호화 비밀번호',
+    name             VARCHAR(50)  NOT NULL COMMENT '실명',
+    nickname         VARCHAR(50)  NOT NULL COMMENT '닉네임',
+    school_level     VARCHAR(20)  NOT NULL DEFAULT '고등학교' COMMENT '학교급 (중학교/고등학교/대학교)',
+    grade            VARCHAR(30)  NULL     COMMENT '학년',
+    target_level     VARCHAR(100) NULL     COMMENT '학습 목표 (예: 내신 1등급, 미적분 기초 정복)',
+    daily_goal_count INT          NOT NULL DEFAULT 5 COMMENT '일일 목표 풀이 문항 수',
+    role             VARCHAR(20)  NOT NULL DEFAULT 'ROLE_USER' COMMENT '권한 (ROLE_USER/ROLE_ADMIN)',
+    status           VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE' COMMENT '계정 상태 (ACTIVE/INACTIVE)',
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (member_id),
+    UNIQUE KEY uk_member_email (email),
+    UNIQUE KEY uk_member_nickname (nickname)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='회원 정보';
+
+CREATE TABLE member_follow (
+    follow_id    BIGINT   NOT NULL AUTO_INCREMENT,
+    follower_id  BIGINT   NOT NULL COMMENT '팔로우 하는 회원 ID',
+    following_id BIGINT   NOT NULL COMMENT '팔로우 대상 회원 ID',
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (follow_id),
+    UNIQUE KEY uk_follow_pair (follower_id, following_id),
+    INDEX idx_follow_following (following_id),
+    CONSTRAINT fk_follow_follower FOREIGN KEY (follower_id)
+        REFERENCES member (member_id) ON DELETE CASCADE,
+    CONSTRAINT fk_follow_following FOREIGN KEY (following_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='회원 팔로우/팔로잉';
+
+-- ============================================================================
+-- 3. 일일 학습 기록, 문제 풀이 & 오답노트 (F1301 ~ F1305)
+-- ============================================================================
+
+CREATE TABLE study_log (
+    log_id     BIGINT       NOT NULL AUTO_INCREMENT COMMENT '일일 학습 기록 ID',
+    member_id  BIGINT       NOT NULL COMMENT '작성 회원 ID',
+    study_date DATE         NOT NULL COMMENT '학습 일자',
+    title      VARCHAR(150) NULL     COMMENT '학습 세션 제목 (예: 중3 이차방정식 집중 풀이)',
+    memo       TEXT         NULL     COMMENT '일일 학습 회고 메모',
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (log_id),
+    INDEX idx_study_log_member_date (member_id, study_date),
+    CONSTRAINT fk_study_log_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='일일 학습 세션 기록 (헤더)';
+
+CREATE TABLE study_log_detail (
+    detail_id        BIGINT       NOT NULL AUTO_INCREMENT COMMENT '개별 문제 풀이 ID',
+    log_id           BIGINT       NOT NULL COMMENT '소속 학습 세션 ID',
+    member_id        BIGINT       NOT NULL COMMENT '풀이 회원 ID (대시보드/오답노트 조회 최적화)',
+    problem_id       BIGINT       NOT NULL COMMENT '풀이한 문제 ID',
+    submitted_answer VARCHAR(255) NULL     COMMENT '사용자가 제출한 답안',
+    is_correct       TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '정답 여부 (1:정답, 0:오답)',
+    is_wrong_note    TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '오답노트 등록 여부 (1:등록, 0:미등록)',
+    is_resolved      TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '오답 재풀이 극복 완료 여부',
+    wrong_reason     VARCHAR(50)  NULL     COMMENT '오답 원인 태그 (개념부족/계산실수/문제오독/시간부족)',
+    wrong_memo       TEXT         NULL     COMMENT '오답노트 개인 메모',
+    solved_seconds   INT          NULL     COMMENT '풀이 소요 시간(초)',
+    solved_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (detail_id),
+    INDEX idx_detail_log (log_id),
+    INDEX idx_detail_member_wrong (member_id, is_wrong_note, is_resolved),
+    INDEX idx_detail_member_solved (member_id, solved_at),
+    INDEX idx_detail_problem (problem_id),
+    CONSTRAINT fk_detail_log FOREIGN KEY (log_id)
+        REFERENCES study_log (log_id) ON DELETE CASCADE,
+    CONSTRAINT fk_detail_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE,
+    CONSTRAINT fk_detail_problem FOREIGN KEY (problem_id)
+        REFERENCES math_problems (problem_id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='문제별 풀이 내역 및 오답노트 상세';
+
+-- ============================================================================
+-- 4. 학습 습관 챌린지 (F1312 ~ F1313)
+-- ============================================================================
+
+CREATE TABLE challenge (
+    challenge_id BIGINT       NOT NULL AUTO_INCREMENT COMMENT '챌린지 ID',
+    creator_id   BIGINT       NOT NULL COMMENT '개설자 회원 ID',
+    title        VARCHAR(150) NOT NULL COMMENT '챌린지명',
+    description  TEXT         NULL     COMMENT '챌린지 설명 및 규칙',
+    category     VARCHAR(50)  NULL     COMMENT '대상 영역 (전체/기하/함수/오답격파 등)',
+    target_count INT          NOT NULL COMMENT '목표 문항 수 또는 목표 일수',
+    image_url    VARCHAR(500) NULL     COMMENT '챌린지 배너 이미지 URL',
+    start_date   DATE         NOT NULL COMMENT '시작일',
+    end_date     DATE         NOT NULL COMMENT '종료일',
+    created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (challenge_id),
+    INDEX idx_challenge_dates (start_date, end_date),
+    CONSTRAINT fk_challenge_creator FOREIGN KEY (creator_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='학습 챌린지 정보';
+
+CREATE TABLE challenge_participant (
+    participant_id BIGINT       NOT NULL AUTO_INCREMENT,
+    challenge_id   BIGINT       NOT NULL,
+    member_id      BIGINT       NOT NULL,
+    current_count  INT          NOT NULL DEFAULT 0 COMMENT '현재 달성 수치',
+    progress_rate  DECIMAL(5,2) NOT NULL DEFAULT 0.00 COMMENT '달성률 (0.00 ~ 100.00)',
+    status         VARCHAR(20)  NOT NULL DEFAULT 'IN_PROGRESS' COMMENT '상태 (IN_PROGRESS/COMPLETED/DROPPED)',
+    joined_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (participant_id),
+    UNIQUE KEY uk_challenge_member (challenge_id, member_id),
+    INDEX idx_cp_member (member_id),
+    CONSTRAINT fk_cp_challenge FOREIGN KEY (challenge_id)
+        REFERENCES challenge (challenge_id) ON DELETE CASCADE,
+    CONSTRAINT fk_cp_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='챌린지 참여 및 달성도';
+
+-- ============================================================================
+-- 5. 수학 질문방 & 풀이 공유 커뮤니티 (F1314 ~ F1315)
+-- ============================================================================
+
+CREATE TABLE board (
+    board_id   BIGINT       NOT NULL AUTO_INCREMENT COMMENT '게시글 ID',
+    member_id  BIGINT       NOT NULL COMMENT '작성자 ID',
+    problem_id BIGINT       NULL     COMMENT '태그된 문제 ID (선택)',
+    board_type VARCHAR(30)  NOT NULL COMMENT '게시판 유형 (QUESTION/SOLUTION/FREE)',
+    title      VARCHAR(200) NOT NULL COMMENT '제목',
+    content    MEDIUMTEXT   NOT NULL COMMENT '본문 (Markdown/LaTeX 지원)',
+    view_count INT          NOT NULL DEFAULT 0 COMMENT '조회수',
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (board_id),
+    INDEX idx_board_type_created (board_type, created_at DESC),
+    INDEX idx_board_problem (problem_id),
+    CONSTRAINT fk_board_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE,
+    CONSTRAINT fk_board_problem FOREIGN KEY (problem_id)
+        REFERENCES math_problems (problem_id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='수학 질문방 및 풀이 공유 게시판';
+
+CREATE TABLE comment (
+    comment_id BIGINT   NOT NULL AUTO_INCREMENT COMMENT '댓글 ID',
+    board_id   BIGINT   NOT NULL COMMENT '게시글 ID',
+    member_id  BIGINT   NOT NULL COMMENT '작성자 ID',
+    content    TEXT     NOT NULL COMMENT '댓글 내용',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (comment_id),
+    INDEX idx_comment_board (board_id, created_at),
+    CONSTRAINT fk_comment_board FOREIGN KEY (board_id)
+        REFERENCES board (board_id) ON DELETE CASCADE,
+    CONSTRAINT fk_comment_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='게시글 댓글';
+
+-- ============================================================================
+-- 6. AI 심화 기능 로그 (F1316 ~ F1317: RAG 튜터, Vision 채점, 주간 리포트)
+-- ============================================================================
+
+CREATE TABLE ai_coaching_log (
+    coaching_id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT 'AI 코칭/채점 로그 ID',
+    member_id             BIGINT       NOT NULL COMMENT '대상 회원 ID',
+    detail_id             BIGINT       NULL     COMMENT '연결된 풀이 상세 ID (선택)',
+    problem_id            BIGINT       NOT NULL COMMENT '대상 문제 ID',
+    coaching_type         VARCHAR(30)  NOT NULL COMMENT '유형 (RAG_TUTOR/VISION_GRADING)',
+    handwriting_image_url VARCHAR(500) NULL     COMMENT 'Vision 채점 시 업로드된 손글씨 이미지 경로',
+    ocr_extracted_text    TEXT         NULL     COMMENT 'Vision OCR 추출 풀이 수식',
+    traced_concept_ids    JSON         NULL     COMMENT '역추적된 선수 개념 ID 배열 (예: [3249, 1442])',
+    ai_feedback           MEDIUMTEXT   NOT NULL COMMENT 'AI 생성 단계별 코칭/첨삭 내용 (Markdown+LaTeX)',
+    partial_score         INT          NULL     COMMENT 'Vision 풀이 과정 부분점수 (0~100)',
+    created_at            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (coaching_id),
+    INDEX idx_ai_log_member (member_id, created_at DESC),
+    INDEX idx_ai_log_detail (detail_id),
+    CONSTRAINT fk_ai_log_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE,
+    CONSTRAINT fk_ai_log_detail FOREIGN KEY (detail_id)
+        REFERENCES study_log_detail (detail_id) ON DELETE SET NULL,
+    CONSTRAINT fk_ai_log_problem FOREIGN KEY (problem_id)
+        REFERENCES math_problems (problem_id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='AI 선수 개념 RAG 튜터 및 Vision 손글씨 채점 로그';
+
+CREATE TABLE ai_weekly_report (
+    report_id         BIGINT      NOT NULL AUTO_INCREMENT COMMENT '주간 리포트 ID',
+    member_id         BIGINT      NOT NULL COMMENT '대상 회원 ID',
+    week_start_date   DATE        NOT NULL COMMENT '분석 주간 시작일',
+    week_end_date     DATE        NOT NULL COMMENT '분석 주간 종료일',
+    weak_category     VARCHAR(50) NULL     COMMENT '주간 최취약 영역',
+    root_concept_id   INT         NULL     COMMENT '반복 오답의 뿌리 선수 개념 ID',
+    summary_json      JSON        NULL     COMMENT '영역별 정답률 및 풀이 수 스냅샷',
+    ai_report_content MEDIUMTEXT  NOT NULL COMMENT 'AI 생성 주간 메타인지 리포트 및 학습 처방',
+    created_at        DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (report_id),
+    UNIQUE KEY uk_weekly_member_range (member_id, week_start_date),
+    CONSTRAINT fk_report_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE,
+    CONSTRAINT fk_report_root_concept FOREIGN KEY (root_concept_id)
+        REFERENCES math_concepts (concept_id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='AI 주간 메타인지 학습 리포트';
