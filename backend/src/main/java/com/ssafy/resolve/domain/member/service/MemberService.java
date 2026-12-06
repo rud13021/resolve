@@ -1,0 +1,91 @@
+package com.ssafy.resolve.domain.member.service;
+
+import com.ssafy.resolve.domain.member.dto.Member;
+import com.ssafy.resolve.domain.member.dto.MemberResponse;
+import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
+import com.ssafy.resolve.domain.member.mapper.MemberMapper;
+import com.ssafy.resolve.global.exception.BusinessException;
+import com.ssafy.resolve.global.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class MemberService {
+
+    private final MemberMapper memberMapper;
+    private final PasswordEncoder passwordEncoder;
+
+    /** F1307 내 프로필 및 학습 목표 조회 */
+    public MemberResponse getMe(Long memberId) {
+        return MemberResponse.from(getActiveMember(memberId));
+    }
+
+    /** F1308 내 정보 수정 (보낸 필드만 반영, 비밀번호 변경은 현재 비밀번호 확인 후) */
+    @Transactional
+    public MemberResponse updateMe(Long memberId, MemberUpdateRequest request) {
+        Member member = getActiveMember(memberId);
+
+        if (request.nickname() != null && !request.nickname().equals(member.getNickname())
+                && memberMapper.existsByNickname(request.nickname(), memberId)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
+        }
+
+        // 비밀번호 검증을 먼저 해서, 현재 비밀번호가 틀리면 프로필도 바뀌지 않게 한다.
+        if (StringUtils.hasText(request.newPassword())) {
+            changePassword(member, request.currentPassword(), request.newPassword());
+        }
+
+        if (hasProfileChanges(request)) {
+            Member changes = Member.builder()
+                    .memberId(memberId)
+                    .nickname(request.nickname())
+                    .schoolLevel(request.schoolLevel())
+                    .grade(request.grade())
+                    .targetLevel(request.targetLevel())
+                    .dailyGoalCount(request.dailyGoalCount())
+                    .build();
+            memberMapper.updateProfile(changes);
+        }
+
+        return MemberResponse.from(memberMapper.findById(memberId));
+    }
+
+    /** F1309 회원 탈퇴 (Soft Delete: status = 'INACTIVE') */
+    @Transactional
+    public void withdraw(Long memberId) {
+        getActiveMember(memberId);
+        memberMapper.updateStatus(memberId, Member.STATUS_INACTIVE);
+    }
+
+    /**
+     * 활성 회원 조회. 토큰은 유효하지만 탈퇴했거나 없는 회원이면 401 로 응답해 재로그인을 유도한다.
+     * 다른 도메인에서 "로그인 회원이 실제로 활성 상태인지" 확인할 때도 사용한다.
+     */
+    public Member getActiveMember(Long memberId) {
+        Member member = memberMapper.findById(memberId);
+        if (member == null || !member.isActive()) {
+            throw new BusinessException(ErrorCode.INACTIVE_MEMBER);
+        }
+        return member;
+    }
+
+    private boolean hasProfileChanges(MemberUpdateRequest request) {
+        return request.nickname() != null || request.schoolLevel() != null || request.grade() != null
+                || request.targetLevel() != null || request.dailyGoalCount() != null;
+    }
+
+    private void changePassword(Member member, String currentPassword, String newPassword) {
+        if (!StringUtils.hasText(currentPassword)) {
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_REQUIRED);
+        }
+        if (!passwordEncoder.matches(currentPassword, member.getPassword())) {
+            throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
+        }
+        memberMapper.updatePassword(member.getMemberId(), passwordEncoder.encode(newPassword));
+    }
+}

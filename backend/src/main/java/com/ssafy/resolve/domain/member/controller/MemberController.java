@@ -1,0 +1,47 @@
+package com.ssafy.resolve.domain.member.controller;
+
+import com.ssafy.resolve.domain.member.dto.MemberResponse;
+import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
+import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.global.auth.LoginMember;
+import com.ssafy.resolve.global.common.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "회원", description = "내 프로필 · 학습 목표 관리 (F1307 ~ F1309)")
+@RestController
+@RequestMapping("/api/members")
+@RequiredArgsConstructor
+public class MemberController {
+
+    private final MemberService memberService;
+
+    @Operation(summary = "내 프로필 조회", description = "F1307 · 내 프로필 및 학습 목표를 조회합니다.")
+    @GetMapping("/me")
+    public ApiResponse<MemberResponse> getMe(@LoginMember Long memberId) {
+        return ApiResponse.ok(memberService.getMe(memberId));
+    }
+
+    @Operation(summary = "내 정보 수정",
+            description = "F1308 · 보낸 필드만 수정합니다. 비밀번호 변경 시 currentPassword 와 newPassword 를 함께 보냅니다.")
+    @PutMapping("/me")
+    public ApiResponse<MemberResponse> updateMe(@LoginMember Long memberId,
+                                                @Valid @RequestBody MemberUpdateRequest request) {
+        return ApiResponse.ok(memberService.updateMe(memberId, request), "회원 정보가 수정되었습니다.");
+    }
+
+    @Operation(summary = "회원 탈퇴", description = "F1309 · 계정을 비활성화(INACTIVE)합니다. 이후 로그인할 수 없습니다.")
+    @DeleteMapping("/me")
+    public ApiResponse<Void> withdraw(@LoginMember Long memberId) {
+        memberService.withdraw(memberId);
+        return ApiResponse.ok(null, "회원 탈퇴가 완료되었습니다.");
+    }
+}

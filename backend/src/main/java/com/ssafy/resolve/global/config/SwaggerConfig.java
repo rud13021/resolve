@@ -5,6 +5,8 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import com.ssafy.resolve.global.auth.LoginMember;
+import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,6 +18,11 @@ import org.springframework.context.annotation.Configuration;
 public class SwaggerConfig {
 
     private static final String JWT_SCHEME = "bearerAuth";
+
+    static {
+        // @LoginMember 파라미터는 토큰에서 주입되므로 Swagger 요청 파라미터에서 숨긴다.
+        SpringDocUtils.getConfig().addAnnotationsToIgnore(LoginMember.class);
+    }
 
     @Bean
     public OpenAPI openAPI() {
