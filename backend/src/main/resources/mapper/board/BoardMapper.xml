@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.board.mapper.BoardMapper">
+
+    <!-- 탈퇴한 회원의 글은 남겨 두되 닉네임은 "탈퇴한 회원" 으로 표시한다. -->
+    <sql id="writerNickname">
+        CASE WHEN m.status = 'ACTIVE' THEN m.nickname ELSE '탈퇴한 회원' END
+    </sql>
+
+    <resultMap id="writerMap" type="WriterResponse">
+        <constructor>
+            <arg column="writer_id" javaType="java.lang.Long"/>
+            <arg column="writer_nickname" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="boardSummaryMap" type="BoardSummaryResponse">
+        <constructor>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_type" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="problem_id" javaType="java.lang.Long"/>
+            <arg resultMap="writerMap" javaType="WriterResponse"/>
+            <arg column="view_count" javaType="_int"/>
+            <arg column="comment_count" javaType="_int"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="boardDetailMap" type="BoardWithWriter">
+        <constructor>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_type" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg column="problem_id" javaType="java.lang.Long"/>
+            <arg resultMap="writerMap" javaType="WriterResponse"/>
+            <arg column="view_count" javaType="_int"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="searchWhere">
+        <where>
+            <if test="boardType != null">AND b.board_type = #{boardType}</if>
+            <if test="problemId != null">AND b.problem_id = #{problemId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (b.title LIKE CONCAT('%', #{keyword}, '%') OR b.content LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="findAll" resultMap="boardSummaryMap">
+        SELECT b.board_id, b.board_type, b.title, b.problem_id, b.view_count, b.created_at,
+               m.member_id AS writer_id,
+               <include refid="writerNickname"/> AS writer_nickname,
+               (SELECT COUNT(*) FROM comment c WHERE c.board_id = b.board_id) AS comment_count
+        FROM board b
+        JOIN member m ON m.member_id = b.member_id
+        <include refid="searchWhere"/>
+        ORDER BY b.created_at DESC, b.board_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        FROM board b
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="findById" resultType="Board">
+        SELECT board_id, member_id, problem_id, board_type, title, content, view_count, created_at, updated_at
+        FROM board
+        WHERE board_id = #{boardId}
+    </select>
+
+    <select id="findDetailById" resultMap="boardDetailMap">
+        SELECT b.board_id, b.board_type, b.title, b.content, b.problem_id, b.view_count,
+               b.created_at, b.updated_at,
+               m.member_id AS writer_id,
+               <include refid="writerNickname"/> AS writer_nickname
+        FROM board b
+        JOIN member m ON m.member_id = b.member_id
+        WHERE b.board_id = #{boardId}
+    </select>
+
+    <select id="findProblemSummary" resultType="ProblemSummaryResponse">
+        SELECT p.problem_id, p.school, p.grade, p.category, p.problem_type, p.difficulty,
+               c.name AS concept_name, p.question_text
+        FROM math_problems p
+        LEFT JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE p.problem_id = #{problemId}
+    </select>
+
+    <select id="existsProblem" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM math_problems WHERE problem_id = #{problemId})
+    </select>
+
+    <update id="increaseViewCount">
+        UPDATE board SET view_count = view_count + 1 WHERE board_id = #{boardId}
+    </update>
+
+    <insert id="insert" parameterType="Board" useGeneratedKeys="true" keyProperty="boardId">
+        INSERT INTO board (member_id, problem_id, board_type, title, content)
+        VALUES (#{memberId}, #{problemId}, #{boardType}, #{title}, #{content})
+    </insert>
+
+    <update id="update" parameterType="Board">
+        UPDATE board
+        SET problem_id = #{problemId},
+            board_type = #{boardType},
+            title      = #{title},
+            content    = #{content}
+        WHERE board_id = #{boardId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM board WHERE board_id = #{boardId}
+    </delete>
+</mapper>

@@ -35,7 +35,16 @@ public enum ErrorCode {
     CANNOT_FOLLOW_SELF(HttpStatus.BAD_REQUEST, "자기 자신은 팔로우할 수 없습니다."),
     ALREADY_FOLLOWING(HttpStatus.CONFLICT, "이미 팔로우한 회원입니다."),
     FOLLOW_NOT_FOUND(HttpStatus.NOT_FOUND, "팔로우하지 않은 회원입니다."),
-    INVALID_FOLLOW_TYPE(HttpStatus.BAD_REQUEST, "type 은 following 또는 follower 여야 합니다.");
+    INVALID_FOLLOW_TYPE(HttpStatus.BAD_REQUEST, "type 은 following 또는 follower 여야 합니다."),
+
+    // 문제
+    PROBLEM_NOT_FOUND(HttpStatus.NOT_FOUND, "문제를 찾을 수 없습니다."),
+
+    // 커뮤니티
+    BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다."),
+    NOT_BOARD_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 게시글만 수정 · 삭제할 수 있습니다."),
+    COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),
+    NOT_COMMENT_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 댓글만 수정 · 삭제할 수 있습니다.");
 
     private final HttpStatus status;
     private final String message;
