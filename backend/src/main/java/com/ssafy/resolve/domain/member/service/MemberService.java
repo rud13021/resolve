@@ -8,6 +8,7 @@ import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
 import com.ssafy.resolve.domain.member.mapper.MemberMapper;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
+import com.ssafy.resolve.global.validation.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -57,13 +58,17 @@ public class MemberService {
     public MemberResponse updateMe(Long memberId, MemberUpdateRequest request) {
         Member member = getActiveMember(memberId);
 
+        if (Member.isReservedNickname(request.nickname())) {
+            throw new BusinessException(ErrorCode.RESERVED_NICKNAME);
+        }
         if (request.nickname() != null && !request.nickname().equals(member.getNickname())
                 && memberMapper.existsByNickname(request.nickname(), memberId)) {
             throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
         }
 
         // 비밀번호 검증을 먼저 해서, 현재 비밀번호가 틀리면 프로필도 바뀌지 않게 한다.
-        if (StringUtils.hasText(request.newPassword())) {
+        // newPassword 를 보냈으면 반드시 변경을 시도한다. (형식은 @ValidPassword 로 이미 검증됨)
+        if (request.newPassword() != null) {
             changePassword(member, request.currentPassword(), request.newPassword());
         }
 
@@ -110,7 +115,9 @@ public class MemberService {
         if (!StringUtils.hasText(currentPassword)) {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_REQUIRED);
         }
-        if (!passwordEncoder.matches(currentPassword, member.getPassword())) {
+        // 72바이트를 넘는 입력은 BCrypt 비교 시 예외가 나므로, 비교하지 않고 불일치로 처리한다.
+        if (!PasswordPolicy.isWithinBcryptLimit(currentPassword)
+                || !passwordEncoder.matches(currentPassword, member.getPassword())) {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
         memberMapper.updatePassword(member.getMemberId(), passwordEncoder.encode(newPassword));

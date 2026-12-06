@@ -4,7 +4,12 @@ import { RouterLink, useRouter } from 'vue-router'
 import { getMember, updateMe, withdraw } from '@/api/member'
 import { useAuthStore } from '@/stores/auth'
 import { getErrorMessage } from '@/utils/error'
-import { SCHOOL_LEVELS, GRADES_BY_SCHOOL } from '@/constants/member'
+import {
+  SCHOOL_LEVELS,
+  GRADES_BY_SCHOOL,
+  isReservedNickname,
+  validateNewPassword,
+} from '@/constants/member'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -81,6 +86,10 @@ async function saveProfile() {
     profileMessage.value = { type: 'error', text: '닉네임은 2~20자로 입력해 주세요.' }
     return
   }
+  if (isReservedNickname(nickname)) {
+    profileMessage.value = { type: 'error', text: '사용할 수 없는 닉네임입니다.' }
+    return
+  }
   if (!Number.isInteger(goal) || goal < 1 || goal > 100) {
     profileMessage.value = {
       type: 'error',
@@ -120,8 +129,9 @@ async function changePassword() {
     passwordMessage.value = { type: 'error', text: '현재 비밀번호를 입력해 주세요.' }
     return
   }
-  if (newPassword.length < 8 || newPassword.length > 64) {
-    passwordMessage.value = { type: 'error', text: '새 비밀번호는 8~64자로 입력해 주세요.' }
+  const newPasswordError = validateNewPassword(newPassword)
+  if (newPasswordError) {
+    passwordMessage.value = { type: 'error', text: newPasswordError }
     return
   }
   if (newPassword !== newPasswordConfirm) {

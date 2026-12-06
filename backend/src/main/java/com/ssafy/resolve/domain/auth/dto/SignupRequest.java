@@ -1,5 +1,6 @@
 package com.ssafy.resolve.domain.auth.dto;
 
+import com.ssafy.resolve.global.validation.ValidPassword;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -17,7 +18,7 @@ public record SignupRequest(
         String email,
 
         @NotBlank(message = "비밀번호를 입력해 주세요.")
-        @Size(min = 8, max = 64, message = "비밀번호는 8~64자로 입력해 주세요.")
+        @ValidPassword
         String password,
 
         @NotBlank(message = "이름을 입력해 주세요.")

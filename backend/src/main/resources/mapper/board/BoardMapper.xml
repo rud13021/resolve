@@ -11,6 +11,7 @@
         <constructor>
             <arg column="writer_id" javaType="java.lang.Long"/>
             <arg column="writer_nickname" javaType="java.lang.String"/>
+            <arg column="writer_withdrawn" javaType="_boolean"/>
         </constructor>
     </resultMap>
 
@@ -55,6 +56,7 @@
         SELECT b.board_id, b.board_type, b.title, b.problem_id, b.view_count, b.created_at,
                m.member_id AS writer_id,
                <include refid="writerNickname"/> AS writer_nickname,
+               (m.status &lt;&gt; 'ACTIVE') AS writer_withdrawn,
                (SELECT COUNT(*) FROM comment c WHERE c.board_id = b.board_id) AS comment_count
         FROM board b
         JOIN member m ON m.member_id = b.member_id
@@ -79,7 +81,8 @@
         SELECT b.board_id, b.board_type, b.title, b.content, b.problem_id, b.view_count,
                b.created_at, b.updated_at,
                m.member_id AS writer_id,
-               <include refid="writerNickname"/> AS writer_nickname
+               <include refid="writerNickname"/> AS writer_nickname,
+               (m.status &lt;&gt; 'ACTIVE') AS writer_withdrawn
         FROM board b
         JOIN member m ON m.member_id = b.member_id
         WHERE b.board_id = #{boardId}
@@ -97,8 +100,12 @@
         SELECT EXISTS (SELECT 1 FROM math_problems WHERE problem_id = #{problemId})
     </select>
 
+    <!-- updated_at 에 ON UPDATE CURRENT_TIMESTAMP 가 걸려 있으므로, 조회수만 올릴 때는 updated_at 을 그대로 유지한다. -->
     <update id="increaseViewCount">
-        UPDATE board SET view_count = view_count + 1 WHERE board_id = #{boardId}
+        UPDATE board
+        SET view_count = view_count + 1,
+            updated_at = updated_at
+        WHERE board_id = #{boardId}
     </update>
 
     <insert id="insert" parameterType="Board" useGeneratedKeys="true" keyProperty="boardId">

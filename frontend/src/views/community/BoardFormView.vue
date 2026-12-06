@@ -28,10 +28,18 @@ const showPreview = ref(false)
 let saved = false
 
 const snapshot = () => JSON.stringify(form)
-const isDirty = computed(() => snapshot() !== initialSnapshot.value)
+// 폼이 실제로 보이고 초기값이 잡힌 경우에만 변경 여부를 본다. (로딩 중 · 불러오기 실패 화면에서는 확인창을 띄우지 않음)
+const isDirty = computed(
+  () =>
+    initialSnapshot.value !== '' &&
+    !loading.value &&
+    !loadError.value &&
+    snapshot() !== initialSnapshot.value,
+)
 
 async function init() {
   loadError.value = ''
+  initialSnapshot.value = ''
   if (!isEdit.value) {
     // 문제 화면 등에서 ?problemId= 로 들어오면 미리 채워 둔다.
     if (/^\d+$/.test(route.query.problemId ?? '')) form.problemId = route.query.problemId

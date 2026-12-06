@@ -9,6 +9,7 @@ import com.ssafy.resolve.domain.member.mapper.MemberMapper;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
 import com.ssafy.resolve.global.security.JwtTokenProvider;
+import com.ssafy.resolve.global.validation.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,9 @@ public class AuthService {
     public MemberResponse signup(SignupRequest request) {
         if (memberMapper.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
+        if (Member.isReservedNickname(request.nickname())) {
+            throw new BusinessException(ErrorCode.RESERVED_NICKNAME);
         }
         if (memberMapper.existsByNickname(request.nickname(), null)) {
             throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
@@ -54,6 +58,10 @@ public class AuthService {
 
     /** F1310 로그인 — 탈퇴(INACTIVE) 계정은 차단 */
     public LoginResponse login(LoginRequest request) {
+        // BCrypt 는 72바이트를 넘는 입력에 예외를 던지므로, 비교하지 않고 로그인 실패로 처리한다.
+        if (!PasswordPolicy.isWithinBcryptLimit(request.password())) {
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
+        }
         Member member = memberMapper.findByEmail(request.email());
         if (member == null || !passwordEncoder.matches(request.password(), member.getPassword())) {
             throw new BusinessException(ErrorCode.LOGIN_FAILED);

@@ -4,7 +4,12 @@ import { RouterLink, useRouter } from 'vue-router'
 import { signup } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import { getErrorMessage } from '@/utils/error'
-import { SCHOOL_LEVELS, GRADES_BY_SCHOOL } from '@/constants/member'
+import {
+  SCHOOL_LEVELS,
+  GRADES_BY_SCHOOL,
+  isReservedNickname,
+  validateNewPassword,
+} from '@/constants/member'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -43,14 +48,15 @@ function validate() {
   Object.keys(errors).forEach((key) => delete errors[key])
 
   if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = '이메일 형식이 올바르지 않습니다.'
-  if (form.password.length < 8 || form.password.length > 64)
-    errors.password = '비밀번호는 8~64자로 입력해 주세요.'
+  const passwordError = validateNewPassword(form.password)
+  if (passwordError) errors.password = passwordError
   if (form.password !== form.passwordConfirm)
     errors.passwordConfirm = '비밀번호가 일치하지 않습니다.'
   if (!form.name.trim()) errors.name = '이름을 입력해 주세요.'
   const nicknameLength = form.nickname.trim().length
   if (nicknameLength < 2 || nicknameLength > 20)
     errors.nickname = '닉네임은 2~20자로 입력해 주세요.'
+  else if (isReservedNickname(form.nickname)) errors.nickname = '사용할 수 없는 닉네임입니다.'
   const goal = Number(form.dailyGoalCount)
   if (!Number.isInteger(goal) || goal < 1 || goal > 100)
     errors.dailyGoalCount = '1~100 사이의 숫자로 입력해 주세요.'
