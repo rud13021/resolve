@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.member.mapper.MemberMapper">
+
+    <sql id="memberColumns">
+        member_id, email, password, name, nickname, school_level, grade, target_level,
+        daily_goal_count, role, status, created_at, updated_at
+    </sql>
+
+    <insert id="insert" parameterType="Member" useGeneratedKeys="true" keyProperty="memberId">
+        INSERT INTO member (email, password, name, nickname, school_level, grade, target_level,
+                            daily_goal_count, role, status)
+        VALUES (#{email}, #{password}, #{name}, #{nickname}, #{schoolLevel}, #{grade}, #{targetLevel},
+                #{dailyGoalCount}, #{role}, #{status})
+    </insert>
+
+    <select id="findById" resultType="Member">
+        SELECT <include refid="memberColumns"/>
+        FROM member
+        WHERE member_id = #{memberId}
+    </select>
+
+    <select id="findByEmail" resultType="Member">
+        SELECT <include refid="memberColumns"/>
+        FROM member
+        WHERE email = #{email}
+    </select>
+
+    <select id="existsByEmail" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM member WHERE email = #{email})
+    </select>
+
+    <select id="existsByNickname" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM member
+            WHERE nickname = #{nickname}
+            <if test="excludeMemberId != null">
+                AND member_id &lt;&gt; #{excludeMemberId}
+            </if>
+        )
+    </select>
+
+    <update id="updateProfile" parameterType="Member">
+        UPDATE member
+        <set>
+            <if test="nickname != null">nickname = #{nickname},</if>
+            <if test="schoolLevel != null">school_level = #{schoolLevel},</if>
+            <if test="grade != null">grade = #{grade},</if>
+            <if test="targetLevel != null">target_level = #{targetLevel},</if>
+            <if test="dailyGoalCount != null">daily_goal_count = #{dailyGoalCount},</if>
+        </set>
+        WHERE member_id = #{memberId}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE member SET password = #{password} WHERE member_id = #{memberId}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE member SET status = #{status} WHERE member_id = #{memberId}
+    </update>
+</mapper>

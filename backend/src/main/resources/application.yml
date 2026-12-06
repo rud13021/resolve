@@ -19,7 +19,7 @@ spring:
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
-  type-aliases-package: com.ssafy.resolve
+  type-aliases-package: com.ssafy.resolve.domain
   configuration:
     # DB snake_case 컬럼 ↔ Java camelCase 필드 자동 매핑
     map-underscore-to-camel-case: true
