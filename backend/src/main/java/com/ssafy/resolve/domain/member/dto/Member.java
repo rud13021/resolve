@@ -1,6 +1,7 @@
 package com.ssafy.resolve.domain.member.dto;
 
 import java.time.LocalDateTime;
+import java.util.regex.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,13 +24,25 @@ public class Member {
     public static final String STATUS_INACTIVE = "INACTIVE";
 
     /**
-     * 탈퇴한 회원의 글 · 댓글 작성자 표시용 닉네임 (BoardMapper.xml · CommentMapper.xml 과 동일).
+     * 탈퇴한 회원의 글 · 댓글 작성자 표시용 닉네임.
      * 일반 회원이 이 닉네임을 쓰면 탈퇴 회원과 구분할 수 없으므로 가입 · 수정에서 막는다.
+     * 변경 시 함께 수정할 위치: BoardMapper.xml 의 sql "writerNickname"(CommentMapper.xml 도 이것을 include),
+     * frontend/src/constants/member.js 의 RESERVED_NICKNAMES
      */
     public static final String WITHDRAWN_NICKNAME = "탈퇴한 회원";
 
+    /** 예약어 비교 전에 지우는 문자: 공백류(\s, \p{Z})와 보이지 않는 문자(U+200B~U+200D, U+FEFF). 프론트와 같은 규칙. */
+    private static final Pattern NICKNAME_IGNORABLE = Pattern.compile("[\\s\\p{Z}\\u200B-\\u200D\\uFEFF]");
+
+    private static final String RESERVED_NICKNAME_KEY = normalizeNickname(WITHDRAWN_NICKNAME);
+
+    /** "탈퇴한회원", "탈퇴한  회원", 중간에 U+200B 를 넣은 값처럼 공백 · 보이지 않는 문자만 다른 변형도 예약어로 본다. */
     public static boolean isReservedNickname(String nickname) {
-        return nickname != null && WITHDRAWN_NICKNAME.equals(nickname.strip());
+        return nickname != null && RESERVED_NICKNAME_KEY.equals(normalizeNickname(nickname));
+    }
+
+    private static String normalizeNickname(String nickname) {
+        return NICKNAME_IGNORABLE.matcher(nickname).replaceAll("");
     }
 
     private Long memberId;

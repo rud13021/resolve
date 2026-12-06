@@ -30,6 +30,7 @@ public enum ErrorCode {
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."),
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다."),
     CURRENT_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "비밀번호를 변경하려면 현재 비밀번호를 입력해야 합니다."),
+    NEW_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "새 비밀번호를 입력해 주세요."),
     RESERVED_NICKNAME(HttpStatus.BAD_REQUEST, "사용할 수 없는 닉네임입니다."),
 
     // 팔로우

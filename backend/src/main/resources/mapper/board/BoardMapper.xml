@@ -2,7 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.resolve.domain.board.mapper.BoardMapper">
 
-    <!-- 탈퇴한 회원의 글은 남겨 두되 닉네임은 "탈퇴한 회원" 으로 표시한다. -->
+    <!-- 탈퇴한 회원의 글은 남겨 두되 닉네임은 "탈퇴한 회원" 으로 표시한다. (CommentMapper.xml 도 이 sql 을 include 한다)
+         변경 시 함께 수정할 위치: Member.WITHDRAWN_NICKNAME, frontend/src/constants/member.js 의 RESERVED_NICKNAMES -->
     <sql id="writerNickname">
         CASE WHEN m.status = 'ACTIVE' THEN m.nickname ELSE '탈퇴한 회원' END
     </sql>

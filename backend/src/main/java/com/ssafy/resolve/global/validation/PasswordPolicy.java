@@ -1,6 +1,7 @@
 package com.ssafy.resolve.global.validation;
 
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 /**
  * 비밀번호 공통 규칙.
@@ -13,7 +14,24 @@ public final class PasswordPolicy {
     public static final int MAX_LENGTH = 64;
     public static final int MAX_BYTES = 72;
 
+    /**
+     * 공백으로 보는 문자. 프론트 JS 의 trim() · \s 와 같은 집합이다.
+     * (Java \s 는 ASCII 공백만, \p{Z} 는 NBSP(U+00A0) 등 유니코드 공백, U+FEFF 는 JS 가 공백으로 보는 BOM)
+     */
+    private static final String WHITESPACE = "[\\s\\p{Z}\\uFEFF]";
+    private static final Pattern WHITESPACE_ONLY = Pattern.compile(WHITESPACE + "+");
+    private static final Pattern LEADING_OR_TRAILING_WHITESPACE =
+            Pattern.compile("^" + WHITESPACE + "|" + WHITESPACE + "$");
+
     private PasswordPolicy() {
+    }
+
+    public static boolean isWhitespaceOnly(String password) {
+        return WHITESPACE_ONLY.matcher(password).matches();
+    }
+
+    public static boolean hasLeadingOrTrailingWhitespace(String password) {
+        return LEADING_OR_TRAILING_WHITESPACE.matcher(password).find();
     }
 
     public static int utf8Length(String password) {
