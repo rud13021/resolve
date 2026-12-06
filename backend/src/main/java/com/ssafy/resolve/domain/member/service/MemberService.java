@@ -70,6 +70,9 @@ public class MemberService {
         // newPassword 를 보냈으면 반드시 변경을 시도한다. (형식은 @ValidPassword 로 이미 검증됨)
         if (request.newPassword() != null) {
             changePassword(member, request.currentPassword(), request.newPassword());
+        } else if (StringUtils.hasText(request.currentPassword())) {
+            // 현재 비밀번호만 보내면 변경 의도가 있는데 새 비밀번호가 빠진 것이므로, 조용히 무시하지 않고 거절한다.
+            throw new BusinessException(ErrorCode.NEW_PASSWORD_REQUIRED);
         }
 
         if (hasProfileChanges(request)) {

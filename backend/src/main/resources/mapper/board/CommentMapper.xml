@@ -16,7 +16,7 @@
     <sql id="commentSelect">
         SELECT c.comment_id, c.board_id, c.content, c.created_at, c.updated_at,
                m.member_id AS writer_id,
-               CASE WHEN m.status = 'ACTIVE' THEN m.nickname ELSE '탈퇴한 회원' END AS writer_nickname,
+               <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
                (m.status &lt;&gt; 'ACTIVE') AS writer_withdrawn
         FROM comment c
         JOIN member m ON m.member_id = c.member_id

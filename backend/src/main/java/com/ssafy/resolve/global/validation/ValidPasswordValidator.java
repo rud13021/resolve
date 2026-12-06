@@ -7,7 +7,9 @@ public class ValidPasswordValidator implements ConstraintValidator<ValidPassword
 
     @Override
     public boolean isValid(String password, ConstraintValidatorContext context) {
-        if (password == null) {
+        // null · 빈 값(@NotBlank 기준)은 통과시킨다. 필수 여부는 @NotBlank 등 다른 제약이 맡아,
+        // 같은 입력에 위반이 두 개 생겨 어떤 메시지가 나갈지 정해지지 않는 일을 막는다.
+        if (password == null || password.trim().isEmpty()) {
             return true;
         }
         String message = violation(password);
@@ -20,10 +22,10 @@ public class ValidPasswordValidator implements ConstraintValidator<ValidPassword
     }
 
     private String violation(String password) {
-        if (password.isBlank()) {
+        if (PasswordPolicy.isWhitespaceOnly(password)) {
             return "비밀번호는 공백만으로 만들 수 없습니다.";
         }
-        if (!password.equals(password.strip())) {
+        if (PasswordPolicy.hasLeadingOrTrailingWhitespace(password)) {
             return "비밀번호 앞뒤에는 공백을 넣을 수 없습니다.";
         }
         int length = password.codePointCount(0, password.length());
