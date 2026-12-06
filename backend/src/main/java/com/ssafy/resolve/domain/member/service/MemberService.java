@@ -1,6 +1,8 @@
 package com.ssafy.resolve.domain.member.service;
 
+import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.dto.Member;
+import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
 import com.ssafy.resolve.domain.member.mapper.MemberMapper;
@@ -18,11 +20,36 @@ import org.springframework.util.StringUtils;
 public class MemberService {
 
     private final MemberMapper memberMapper;
+    private final FollowMapper followMapper;
     private final PasswordEncoder passwordEncoder;
 
     /** F1307 내 프로필 및 학습 목표 조회 */
     public MemberResponse getMe(Long memberId) {
         return MemberResponse.from(getActiveMember(memberId));
+    }
+
+    /**
+     * 회원 공개 프로필 조회 (팔로우 버튼 · 팔로워 수 표시용). 탈퇴한 회원이면 404.
+     * @param loginMemberId 로그인하지 않았으면 null
+     */
+    public MemberProfileResponse getProfile(Long targetId, Long loginMemberId) {
+        Member target = memberMapper.findById(targetId);
+        if (target == null || !target.isActive()) {
+            throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+        boolean me = targetId.equals(loginMemberId);
+        boolean followedByMe = loginMemberId != null && !me && followMapper.exists(loginMemberId, targetId);
+
+        return new MemberProfileResponse(
+                target.getMemberId(),
+                target.getNickname(),
+                target.getSchoolLevel(),
+                target.getGrade(),
+                target.getTargetLevel(),
+                followMapper.countFollowings(targetId),
+                followMapper.countFollowers(targetId),
+                followedByMe,
+                me);
     }
 
     /** F1308 내 정보 수정 (보낸 필드만 반영, 비밀번호 변경은 현재 비밀번호 확인 후) */
