@@ -30,3 +30,6 @@ dist/
 # 5. OS
 .DS_Store
 Thumbs.db
+
+# 6. 개인 작업 메모
+todoList.md
