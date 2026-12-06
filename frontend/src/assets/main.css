@@ -1,0 +1,45 @@
+/* 전역 스타일 · 디자인 토큰 */
+:root {
+  --content-width: 1120px;
+
+  --color-primary: #3b5bdb;
+  --color-bg: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-border: #e3e5e8;
+  --color-text: #1f2328;
+  --color-text-sub: #656d76;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family:
+    'Pretendard',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 12px;
+  line-height: 1.3;
+}

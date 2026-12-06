@@ -1,0 +1,68 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import HomeView from '@/views/HomeView.vue'
+
+/**
+ * meta.requiresAuth: true  → 로그인 필요 (없으면 로그인 페이지로)
+ * meta.guestOnly: true     → 비로그인 전용 (로그인 상태면 홈으로)
+ * 각 화면은 담당자가 구현하면서 placeholder 를 교체한다.
+ */
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    { path: '/', name: 'home', component: HomeView },
+
+    // 인증 · 회원 (김영효)
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/auth/LoginView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/signup',
+      name: 'signup',
+      component: () => import('@/views/auth/SignupView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/mypage',
+      name: 'mypage',
+      component: () => import('@/views/member/MyPageView.vue'),
+      meta: { requiresAuth: true },
+    },
+
+    // 커뮤니티 (김영효)
+    {
+      path: '/boards',
+      name: 'boards',
+      component: () => import('@/views/community/BoardListView.vue'),
+    },
+
+    // 챌린지 (김영효)
+    {
+      path: '/challenges',
+      name: 'challenges',
+      component: () => import('@/views/challenge/ChallengeListView.vue'),
+    },
+
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
+    },
+  ],
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (to.meta.requiresAuth && !auth.isLoggedIn) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.guestOnly && auth.isLoggedIn) {
+    return { name: 'home' }
+  }
+})
+
+export default router
