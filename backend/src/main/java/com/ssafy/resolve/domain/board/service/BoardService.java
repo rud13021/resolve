@@ -1,0 +1,129 @@
+package com.ssafy.resolve.domain.board.service;
+
+import com.ssafy.resolve.domain.board.dto.Board;
+import com.ssafy.resolve.domain.board.dto.BoardDetailResponse;
+import com.ssafy.resolve.domain.board.dto.BoardRequest;
+import com.ssafy.resolve.domain.board.dto.BoardSearchCondition;
+import com.ssafy.resolve.domain.board.dto.BoardSummaryResponse;
+import com.ssafy.resolve.domain.board.dto.BoardType;
+import com.ssafy.resolve.domain.board.dto.BoardWithWriter;
+import com.ssafy.resolve.domain.board.dto.ProblemSummaryResponse;
+import com.ssafy.resolve.domain.board.mapper.BoardMapper;
+import com.ssafy.resolve.domain.board.mapper.CommentMapper;
+import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.global.common.PageResponse;
+import com.ssafy.resolve.global.exception.BusinessException;
+import com.ssafy.resolve.global.exception.ErrorCode;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class BoardService {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final BoardMapper boardMapper;
+    private final CommentMapper commentMapper;
+    private final MemberService memberService;
+
+    /** F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징, 최신순) */
+    public PageResponse<BoardSummaryResponse> getBoards(BoardType boardType, Long problemId, String keyword,
+                                                        int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        BoardSearchCondition condition = new BoardSearchCondition(
+                boardType != null ? boardType.name() : null,
+                problemId,
+                StringUtils.hasText(keyword) ? keyword.trim() : null,
+                safeSize,
+                (long) safePage * safeSize);
+
+        List<BoardSummaryResponse> boards = boardMapper.findAll(condition);
+        long total = boardMapper.countAll(condition);
+        return PageResponse.of(boards, safePage, safeSize, total);
+    }
+
+    /** F1314 게시글 상세 (조회수 +1, 태그된 문제 요약 · 댓글 포함) */
+    @Transactional
+    public BoardDetailResponse getBoard(Long boardId) {
+        if (boardMapper.increaseViewCount(boardId) == 0) {
+            throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
+        }
+        BoardWithWriter board = boardMapper.findDetailById(boardId);
+        ProblemSummaryResponse problem = board.problemId() != null
+                ? boardMapper.findProblemSummary(board.problemId())
+                : null;
+
+        return new BoardDetailResponse(
+                board.boardId(), board.boardType(), board.title(), board.content(), board.writer(),
+                board.viewCount(), board.createdAt(), board.updatedAt(),
+                problem, commentMapper.findByBoardId(boardId));
+    }
+
+    /** F1314 게시글 작성 → 생성된 게시글 ID 반환 */
+    @Transactional
+    public Long createBoard(Long memberId, BoardRequest request) {
+        memberService.getActiveMember(memberId);
+        validateProblem(request.problemId());
+
+        Board board = Board.builder()
+                .memberId(memberId)
+                .problemId(request.problemId())
+                .boardType(request.boardType().name())
+                .title(request.title().trim())
+                .content(request.content())
+                .build();
+        boardMapper.insert(board);
+        return board.getBoardId();
+    }
+
+    /** F1314 게시글 수정 (작성자 본인) */
+    @Transactional
+    public void updateBoard(Long memberId, Long boardId, BoardRequest request) {
+        memberService.getActiveMember(memberId);
+        Board board = getWritableBoard(memberId, boardId);
+        validateProblem(request.problemId());
+
+        board.setProblemId(request.problemId());
+        board.setBoardType(request.boardType().name());
+        board.setTitle(request.title().trim());
+        board.setContent(request.content());
+        boardMapper.update(board);
+    }
+
+    /** F1314 게시글 삭제 (작성자 본인, 댓글은 FK CASCADE 로 함께 삭제) */
+    @Transactional
+    public void deleteBoard(Long memberId, Long boardId) {
+        memberService.getActiveMember(memberId);
+        getWritableBoard(memberId, boardId);
+        boardMapper.delete(boardId);
+    }
+
+    /** 존재하는 게시글인지 확인 (댓글 서비스에서도 사용) */
+    public Board getBoardOrThrow(Long boardId) {
+        Board board = boardMapper.findById(boardId);
+        if (board == null) {
+            throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
+        }
+        return board;
+    }
+
+    private Board getWritableBoard(Long memberId, Long boardId) {
+        Board board = getBoardOrThrow(boardId);
+        if (!board.getMemberId().equals(memberId)) {
+            throw new BusinessException(ErrorCode.NOT_BOARD_WRITER);
+        }
+        return board;
+    }
+
+    private void validateProblem(Long problemId) {
+        if (problemId != null && !boardMapper.existsProblem(problemId)) {
+            throw new BusinessException(ErrorCode.PROBLEM_NOT_FOUND);
+        }
+    }
+}

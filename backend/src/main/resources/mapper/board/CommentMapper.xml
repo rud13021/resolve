@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.board.mapper.CommentMapper">
+
+    <resultMap id="commentMap" type="CommentResponse">
+        <constructor>
+            <arg column="comment_id" javaType="java.lang.Long"/>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="commentSelect">
+        SELECT c.comment_id, c.board_id, c.content, c.created_at, c.updated_at,
+               m.member_id AS writer_id,
+               CASE WHEN m.status = 'ACTIVE' THEN m.nickname ELSE '탈퇴한 회원' END AS writer_nickname
+        FROM comment c
+        JOIN member m ON m.member_id = c.member_id
+    </sql>
+
+    <!-- 댓글은 작성 순(오래된 것 먼저)으로 보여준다. -->
+    <select id="findByBoardId" resultMap="commentMap">
+        <include refid="commentSelect"/>
+        WHERE c.board_id = #{boardId}
+        ORDER BY c.created_at ASC, c.comment_id ASC
+    </select>
+
+    <select id="findResponseById" resultMap="commentMap">
+        <include refid="commentSelect"/>
+        WHERE c.comment_id = #{commentId}
+    </select>
+
+    <select id="findById" resultType="Comment">
+        SELECT comment_id, board_id, member_id, content, created_at, updated_at
+        FROM comment
+        WHERE comment_id = #{commentId}
+    </select>
+
+    <insert id="insert" parameterType="Comment" useGeneratedKeys="true" keyProperty="commentId">
+        INSERT INTO comment (board_id, member_id, content)
+        VALUES (#{boardId}, #{memberId}, #{content})
+    </insert>
+
+    <update id="update" parameterType="Comment">
+        UPDATE comment SET content = #{content} WHERE comment_id = #{commentId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM comment WHERE comment_id = #{commentId}
+    </delete>
+</mapper>
