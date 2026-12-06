@@ -25,9 +25,13 @@ public class LoginMemberArgumentResolver implements HandlerMethodArgumentResolve
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof LoginMemberPrincipal principal)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        if (authentication != null && authentication.getPrincipal() instanceof LoginMemberPrincipal principal) {
+            return principal.memberId();
         }
-        return principal.memberId();
+        LoginMember annotation = parameter.getParameterAnnotation(LoginMember.class);
+        if (annotation != null && !annotation.required()) {
+            return null;
+        }
+        throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }
 }

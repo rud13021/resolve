@@ -45,10 +45,12 @@ public class BoardController {
         return ApiResponse.ok(boardService.getBoards(boardType, problemId, keyword, page, size));
     }
 
-    @Operation(summary = "게시글 상세", description = "F1314 · 조회수가 1 증가하며, 태그된 문제 요약과 댓글 목록을 함께 반환합니다.")
+    @Operation(summary = "게시글 상세",
+            description = "F1314 · 조회수가 1 증가하며(작성자 본인 조회 제외), 태그된 문제 요약과 댓글 목록을 함께 반환합니다.")
     @GetMapping("/{boardId}")
-    public ApiResponse<BoardDetailResponse> getBoard(@PathVariable Long boardId) {
-        return ApiResponse.ok(boardService.getBoard(boardId));
+    public ApiResponse<BoardDetailResponse> getBoard(@PathVariable Long boardId,
+                                                     @LoginMember(required = false) Long loginMemberId) {
+        return ApiResponse.ok(boardService.getBoard(boardId, loginMemberId));
     }
 
     @Operation(summary = "게시글 작성", description = "F1314 · problemId 는 선택입니다. 생성된 boardId 를 반환합니다.")

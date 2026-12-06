@@ -31,12 +31,40 @@ const router = createRouter({
       component: () => import('@/views/member/MyPageView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/mypage/follows',
+      name: 'my-follows',
+      component: () => import('@/views/member/FollowListView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/members/:memberId(\\d+)',
+      name: 'member-profile',
+      component: () => import('@/views/member/MemberProfileView.vue'),
+    },
 
     // 커뮤니티 (김영효)
     {
       path: '/boards',
       name: 'boards',
       component: () => import('@/views/community/BoardListView.vue'),
+    },
+    {
+      path: '/boards/new',
+      name: 'board-new',
+      component: () => import('@/views/community/BoardFormView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/boards/:boardId(\\d+)',
+      name: 'board-detail',
+      component: () => import('@/views/community/BoardDetailView.vue'),
+    },
+    {
+      path: '/boards/:boardId(\\d+)/edit',
+      name: 'board-edit',
+      component: () => import('@/views/community/BoardFormView.vue'),
+      meta: { requiresAuth: true },
     },
 
     // 챌린지 (김영효)

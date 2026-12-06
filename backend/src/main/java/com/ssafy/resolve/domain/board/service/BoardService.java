@@ -48,11 +48,16 @@ public class BoardService {
         return PageResponse.of(boards, safePage, safeSize, total);
     }
 
-    /** F1314 게시글 상세 (조회수 +1, 태그된 문제 요약 · 댓글 포함) */
+    /**
+     * F1314 게시글 상세 (조회수 +1, 태그된 문제 요약 · 댓글 포함)
+     * 작성자 본인이 볼 때는 조회수를 올리지 않는다. (수정 화면 진입 · 수정 후 복귀 시 조회수가 오르지 않도록)
+     * @param loginMemberId 로그인하지 않았으면 null
+     */
     @Transactional
-    public BoardDetailResponse getBoard(Long boardId) {
-        if (boardMapper.increaseViewCount(boardId) == 0) {
-            throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
+    public BoardDetailResponse getBoard(Long boardId, Long loginMemberId) {
+        Board origin = getBoardOrThrow(boardId);
+        if (!origin.getMemberId().equals(loginMemberId)) {
+            boardMapper.increaseViewCount(boardId);
         }
         BoardWithWriter board = boardMapper.findDetailById(boardId);
         ProblemSummaryResponse problem = board.problemId() != null

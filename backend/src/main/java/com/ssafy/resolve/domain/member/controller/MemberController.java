@@ -1,5 +1,6 @@
 package com.ssafy.resolve.domain.member.controller;
 
+import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
 import com.ssafy.resolve.domain.member.service.MemberService;
@@ -11,12 +12,13 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "회원", description = "내 프로필 · 학습 목표 관리 (F1307 ~ F1309)")
+@Tag(name = "회원", description = "내 프로필 · 학습 목표 관리 (F1307 ~ F1309), 회원 공개 프로필")
 @RestController
 @RequestMapping("/api/members")
 @RequiredArgsConstructor
@@ -28,6 +30,14 @@ public class MemberController {
     @GetMapping("/me")
     public ApiResponse<MemberResponse> getMe(@LoginMember Long memberId) {
         return ApiResponse.ok(memberService.getMe(memberId));
+    }
+
+    @Operation(summary = "회원 공개 프로필 조회",
+            description = "닉네임 · 학교급 · 학습 목표 · 팔로잉/팔로워 수와 내가 팔로우 중인지(followedByMe)를 반환합니다. 로그인 없이도 조회할 수 있습니다.")
+    @GetMapping("/{memberId}")
+    public ApiResponse<MemberProfileResponse> getProfile(@PathVariable Long memberId,
+                                                         @LoginMember(required = false) Long loginMemberId) {
+        return ApiResponse.ok(memberService.getProfile(memberId, loginMemberId));
     }
 
     @Operation(summary = "내 정보 수정",

@@ -43,6 +43,8 @@
 | F1311 | `DELETE` | `/api/members/{targetId}/follow` | O | 팔로우 취소 |
 | F1311 | `GET` | `/api/members/me/follows` | O | 내 팔로워 / 팔로잉 목록 조회 (`?type=following|follower`) |
 
+> **검증 규칙**: 비밀번호(`password`, `newPassword`)는 8~64자 · UTF-8 72바이트 이하(한글 1자 = 3바이트) · 공백만 / 앞뒤 공백 불가 → 위반 시 `400`. `newPassword`를 보내면 반드시 변경을 시도합니다. 닉네임 `탈퇴한 회원`은 예약어로 가입 · 수정 불가 (`400`).
+
 ---
 
 ## 📚 3. 문제 은행 & 선수 개념 트리 — 담당: 최경환
@@ -110,6 +112,8 @@
 | F1315 | `POST` | `/api/boards/{boardId}/comments` | O | 댓글 작성 (`content`) |
 | F1315 | `PUT` | `/api/comments/{commentId}` | O | 댓글 수정 (작성자 본인) |
 | F1315 | `DELETE` | `/api/comments/{commentId}` | O | 댓글 삭제 (작성자 본인) |
+
+> **작성자 필드**: 게시글 · 댓글의 `writer`는 `{ memberId, nickname, withdrawn }`입니다. 탈퇴한 회원이면 `withdrawn: true`, `nickname`은 표시용 `"탈퇴한 회원"` — 탈퇴 여부는 닉네임이 아니라 `withdrawn`으로 판단합니다.
 
 ---
 

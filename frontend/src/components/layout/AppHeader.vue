@@ -11,8 +11,8 @@ const menus = [
   { name: 'challenges', label: '챌린지' },
 ]
 
-function logout() {
-  auth.clearAuth()
+async function logout() {
+  await auth.logout()
   router.push({ name: 'home' })
 }
 </script>
@@ -35,7 +35,9 @@ function logout() {
 
       <div class="actions">
         <template v-if="auth.isLoggedIn">
-          <RouterLink :to="{ name: 'mypage' }" class="nav-link">마이페이지</RouterLink>
+          <RouterLink :to="{ name: 'mypage' }" class="nav-link">
+            {{ auth.member?.nickname ?? '마이페이지' }}
+          </RouterLink>
           <button type="button" class="btn-text" @click="logout">로그아웃</button>
         </template>
         <template v-else>

@@ -35,7 +35,8 @@ public class SecurityConfig {
             "/api/problems", "/api/problems/**",
             "/api/concepts/**",
             "/api/challenges", "/api/challenges/*",
-            "/api/boards", "/api/boards/*", "/api/boards/*/comments"
+            "/api/boards", "/api/boards/*", "/api/boards/*/comments",
+            "/api/members/{memberId:\\d+}"
     };
 
     private final JwtTokenProvider jwtTokenProvider;

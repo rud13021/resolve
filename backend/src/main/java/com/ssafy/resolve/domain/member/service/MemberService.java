@@ -1,11 +1,14 @@
 package com.ssafy.resolve.domain.member.service;
 
+import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.dto.Member;
+import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
 import com.ssafy.resolve.domain.member.mapper.MemberMapper;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
+import com.ssafy.resolve.global.validation.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,7 @@ import org.springframework.util.StringUtils;
 public class MemberService {
 
     private final MemberMapper memberMapper;
+    private final FollowMapper followMapper;
     private final PasswordEncoder passwordEncoder;
 
     /** F1307 내 프로필 및 학습 목표 조회 */
@@ -25,18 +29,46 @@ public class MemberService {
         return MemberResponse.from(getActiveMember(memberId));
     }
 
+    /**
+     * 회원 공개 프로필 조회 (팔로우 버튼 · 팔로워 수 표시용). 탈퇴한 회원이면 404.
+     * @param loginMemberId 로그인하지 않았으면 null
+     */
+    public MemberProfileResponse getProfile(Long targetId, Long loginMemberId) {
+        Member target = memberMapper.findById(targetId);
+        if (target == null || !target.isActive()) {
+            throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+        boolean me = targetId.equals(loginMemberId);
+        boolean followedByMe = loginMemberId != null && !me && followMapper.exists(loginMemberId, targetId);
+
+        return new MemberProfileResponse(
+                target.getMemberId(),
+                target.getNickname(),
+                target.getSchoolLevel(),
+                target.getGrade(),
+                target.getTargetLevel(),
+                followMapper.countFollowings(targetId),
+                followMapper.countFollowers(targetId),
+                followedByMe,
+                me);
+    }
+
     /** F1308 내 정보 수정 (보낸 필드만 반영, 비밀번호 변경은 현재 비밀번호 확인 후) */
     @Transactional
     public MemberResponse updateMe(Long memberId, MemberUpdateRequest request) {
         Member member = getActiveMember(memberId);
 
+        if (Member.isReservedNickname(request.nickname())) {
+            throw new BusinessException(ErrorCode.RESERVED_NICKNAME);
+        }
         if (request.nickname() != null && !request.nickname().equals(member.getNickname())
                 && memberMapper.existsByNickname(request.nickname(), memberId)) {
             throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
         }
 
         // 비밀번호 검증을 먼저 해서, 현재 비밀번호가 틀리면 프로필도 바뀌지 않게 한다.
-        if (StringUtils.hasText(request.newPassword())) {
+        // newPassword 를 보냈으면 반드시 변경을 시도한다. (형식은 @ValidPassword 로 이미 검증됨)
+        if (request.newPassword() != null) {
             changePassword(member, request.currentPassword(), request.newPassword());
         }
 
@@ -83,7 +115,9 @@ public class MemberService {
         if (!StringUtils.hasText(currentPassword)) {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_REQUIRED);
         }
-        if (!passwordEncoder.matches(currentPassword, member.getPassword())) {
+        // 72바이트를 넘는 입력은 BCrypt 비교 시 예외가 나므로, 비교하지 않고 불일치로 처리한다.
+        if (!PasswordPolicy.isWithinBcryptLimit(currentPassword)
+                || !passwordEncoder.matches(currentPassword, member.getPassword())) {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
         memberMapper.updatePassword(member.getMemberId(), passwordEncoder.encode(newPassword));
