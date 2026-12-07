@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.problem.mapper.ProblemMapper">
+
+    <sql id="problemFilterWhere">
+        <where>
+            <if test="school != null and school != ''">AND p.school = #{school}</if>
+            <if test="grade != null and grade != ''">AND p.grade = #{grade}</if>
+            <if test="category != null and category != ''">AND p.category = #{category}</if>
+            <if test="difficulty != null and difficulty != ''">AND p.difficulty = #{difficulty}</if>
+            <if test="problemType != null and problemType != ''">AND p.problem_type = #{problemType}</if>
+            <if test="conceptId != null">AND p.concept_id = #{conceptId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    p.question_text LIKE CONCAT('%', #{keyword}, '%')
+                    OR c.name LIKE CONCAT('%', #{keyword}, '%')
+                    OR p.achievement_standard LIKE CONCAT('%', #{keyword}, '%')
+                )
+            </if>
+        </where>
+    </sql>
+
+    <select id="findAll" parameterType="ProblemSearchCondition" resultType="ProblemListItemResponse">
+        SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester,
+               p.category, p.problem_type, p.difficulty,
+               p.concept_id, c.name AS concept_name, p.question_text
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        <include refid="problemFilterWhere"/>
+        ORDER BY p.problem_id ASC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" parameterType="ProblemSearchCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        <include refid="problemFilterWhere"/>
+    </select>
+
+    <select id="findById" resultType="ProblemDetailResponse">
+        SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester,
+               p.category, p.problem_type, p.difficulty, p.achievement_standard,
+               p.question_text, p.choices, p.answer, p.solution,
+               p.concept_id, c.name AS concept_name, c.semester AS concept_semester
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE p.problem_id = #{problemId}
+    </select>
+
+    <!-- WITH RECURSIVE 선수 개념 역추적 (depth 0~3) + 로그인 회원 개념별 풀이/정답률 결합 -->
+    <select id="findConceptTreeWithStatus" resultType="map">
+        WITH RECURSIVE concept_tree AS (
+            SELECT c.concept_id, c.name, c.semester, c.description, c.chapter,
+                   0 AS depth, CAST(NULL AS SIGNED) AS parent_concept_id,
+                   CAST(c.concept_id AS CHAR(500)) AS path
+            FROM math_concepts c
+            WHERE c.concept_id = #{rootConceptId}
+            UNION ALL
+            SELECT child.concept_id, child.name, child.semester, child.description, child.chapter,
+                   ct.depth + 1 AS depth, ct.concept_id AS parent_concept_id,
+                   CONCAT(ct.path, ',', child.concept_id) AS path
+            FROM concept_tree ct
+            JOIN math_concept_edges e ON e.from_concept_id = ct.concept_id
+            JOIN math_concepts child ON child.concept_id = e.to_concept_id
+            WHERE ct.depth &lt; 3
+              AND FIND_IN_SET(child.concept_id, ct.path) = 0
+        ),
+		dedup AS (
+            SELECT concept_id, name, semester, description, chapter,
+                   depth, parent_concept_id
+            FROM (
+                SELECT concept_id, name, semester, description, chapter,
+                       depth, parent_concept_id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY concept_id
+                           ORDER BY depth ASC, parent_concept_id ASC
+                       ) AS rn
+                FROM concept_tree
+            ) ranked
+            WHERE rn = 1
+        )
+        SELECT d.concept_id AS conceptId,
+               d.name AS name,
+               d.semester AS semester,
+               d.description AS description,
+               d.chapter AS chapter,
+               d.depth AS depth,
+               d.parent_concept_id AS parentConceptId,
+               COALESCE(s.solved_count, 0) AS solvedCount,
+               COALESCE(s.correct_count, 0) AS correctCount
+        FROM dedup d
+        LEFT JOIN (
+            SELECT p.concept_id,
+                   COUNT(*) AS solved_count,
+                   SUM(CASE WHEN dtl.is_correct = 1 THEN 1 ELSE 0 END) AS correct_count
+            FROM study_log_detail dtl
+            JOIN math_problems p ON p.problem_id = dtl.problem_id
+            WHERE dtl.member_id = #{memberId}
+            GROUP BY p.concept_id
+        ) s ON s.concept_id = d.concept_id
+        ORDER BY d.depth ASC, d.concept_id ASC
+    </select>
+
+    <select id="findTwinProblems" resultType="ProblemListItemResponse">
+        SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester,
+               p.category, p.problem_type, p.difficulty,
+               p.concept_id, c.name AS concept_name, p.question_text
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE p.concept_id = #{conceptId}
+          AND p.problem_id &lt;&gt; #{problemId}
+        ORDER BY FIELD(p.difficulty, '중', '하', '상'), p.problem_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findSteppingStoneProblems" resultType="ProblemListItemResponse">
+        SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester,
+               p.category, p.problem_type, p.difficulty,
+               p.concept_id, c.name AS concept_name, p.question_text
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE p.concept_id IN
+        <foreach collection="prereqIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY FIELD(p.difficulty, '하', '중', '상'), p.problem_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 3분 개념 진단: 학교급 기준 영역당 1문항씩 골고루 추출 (객관식 · 하/중 우선) -->
+    <select id="findDiagnosticProblems" resultType="ProblemDetailResponse">
+        SELECT t.problem_id, t.problem_code, t.school, t.grade, t.semester,
+               t.category, t.problem_type, t.difficulty, t.achievement_standard,
+               t.question_text, t.choices, t.answer, t.solution,
+               t.concept_id, t.concept_name, t.concept_semester
+        FROM (
+            SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester,
+                   p.category, p.problem_type, p.difficulty, p.achievement_standard,
+                   p.question_text, p.choices, p.answer, p.solution,
+                   p.concept_id, c.name AS concept_name, c.semester AS concept_semester,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY p.category
+                       ORDER BY FIELD(p.problem_type, '객관식', '주관식'),
+                                FIELD(p.difficulty, '중', '하', '상'),
+                                RAND()
+                   ) AS rn
+            FROM math_problems p
+            JOIN math_concepts c ON c.concept_id = p.concept_id
+            <where>
+                <if test="school != null and school != ''">AND p.school = #{school}</if>
+            </where>
+        ) t
+        ORDER BY t.rn ASC, RAND()
+        LIMIT #{limit}
+    </select>
+
+    <select id="findConceptById" resultType="ConceptSummaryResponse">
+        SELECT concept_id, name, semester, description, chapter
+        FROM math_concepts
+        WHERE concept_id = #{conceptId}
+    </select>
+
+    <select id="findDirectPrerequisites" resultType="ConceptSummaryResponse">
+        SELECT c.concept_id, c.name, c.semester, c.description, c.chapter
+        FROM math_concept_edges e
+        JOIN math_concepts c ON c.concept_id = e.to_concept_id
+        WHERE e.from_concept_id = #{conceptId}
+        ORDER BY c.concept_id ASC
+    </select>
+
+    <select id="findDirectNextConcepts" resultType="ConceptSummaryResponse">
+        SELECT c.concept_id, c.name, c.semester, c.description, c.chapter
+        FROM math_concept_edges e
+        JOIN math_concepts c ON c.concept_id = e.from_concept_id
+        WHERE e.to_concept_id = #{conceptId}
+        ORDER BY c.concept_id ASC
+    </select>
+
+    <select id="findProblemsByConceptId" resultType="ProblemListItemResponse">
+        SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester,
+               p.category, p.problem_type, p.difficulty,
+               p.concept_id, c.name AS concept_name, p.question_text
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE p.concept_id = #{conceptId}
+        ORDER BY FIELD(p.difficulty, '하', '중', '상'), p.problem_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findDistinctSchools" resultType="string">
+        SELECT DISTINCT school FROM math_problems ORDER BY FIELD(school, '중학교', '고등학교', '대학교')
+    </select>
+
+    <select id="findDistinctCategories" resultType="string">
+        SELECT DISTINCT category FROM math_problems ORDER BY category ASC
+    </select>
+    
+    <select id="findFallbackSteppingStones" resultType="ProblemListItemResponse">
+        SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester,
+               p.category, p.problem_type, p.difficulty,
+               p.concept_id, c.name AS concept_name, p.question_text
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE p.category = #{category}
+          AND p.problem_id &lt;&gt; #{problemId}
+          AND p.concept_id &lt;&gt; #{conceptId}
+        ORDER BY FIELD(p.difficulty, '하', '중', '상'), p.problem_id ASC
+        LIMIT #{limit}
+    </select>
+</mapper>

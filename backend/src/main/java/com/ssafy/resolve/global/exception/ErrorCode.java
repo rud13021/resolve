@@ -46,8 +46,24 @@ public enum ErrorCode {
     BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다."),
     NOT_BOARD_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 게시글만 수정 · 삭제할 수 있습니다."),
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),
-    NOT_COMMENT_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 댓글만 수정 · 삭제할 수 있습니다.");
+    NOT_COMMENT_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 댓글만 수정 · 삭제할 수 있습니다."),
 
+	// 문제 · 개념
+    CONCEPT_NOT_FOUND(HttpStatus.NOT_FOUND, "수학 개념을 찾을 수 없습니다."),
+
+    // 학습 기록 · 오답노트
+    STUDY_LOG_NOT_FOUND(HttpStatus.NOT_FOUND, "학습 기록을 찾을 수 없습니다."),
+    NOT_STUDY_LOG_OWNER(HttpStatus.FORBIDDEN, "본인의 학습 기록만 조회 · 수정 · 삭제할 수 있습니다."),
+    WRONG_NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "오답노트 항목을 찾을 수 없습니다."),
+    NOT_WRONG_NOTE_OWNER(HttpStatus.FORBIDDEN, "본인의 오답노트만 수정 · 삭제할 수 있습니다."),
+    INVALID_WRONG_REASON(HttpStatus.BAD_REQUEST, "오답 원인은 개념부족, 계산실수, 문제오독, 시간부족 중 하나여야 합니다."),
+    TWIN_PROBLEM_MISMATCH(HttpStatus.BAD_REQUEST, "동일 개념의 쌍둥이 문제로만 극복 인증을 진행할 수 있습니다."),
+
+    // AI 서버 연동
+    AI_SERVER_ERROR(HttpStatus.BAD_GATEWAY, "AI 서버 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."),
+    AI_REPORT_NO_STUDY_DATA(HttpStatus.BAD_REQUEST, "최근 학습 기록이 없어 주간 리포트를 생성할 수 없습니다."),
+    INVALID_IMAGE_FILE(HttpStatus.BAD_REQUEST, "JPG, PNG, WEBP 형식의 이미지 파일만 업로드할 수 있습니다.");
+	
     private final HttpStatus status;
     private final String message;
 }

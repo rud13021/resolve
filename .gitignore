@@ -16,6 +16,7 @@ venv/
 .gradle/
 build/
 target/
+backend/bin/
 *.class
 .idea/
 .settings/
