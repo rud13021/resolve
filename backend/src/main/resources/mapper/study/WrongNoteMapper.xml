@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.study.mapper.WrongNoteMapper">
+
+    <sql id="wrongNoteWhere">
+        WHERE d.member_id = #{memberId}
+          AND d.is_wrong_note = 1
+        <if test="category != null and category != ''">AND p.category = #{category}</if>
+        <if test="wrongReason != null and wrongReason != ''">AND d.wrong_reason = #{wrongReason}</if>
+        <if test="resolved != null">AND d.is_resolved = #{resolved}</if>
+    </sql>
+
+    <select id="findWrongNotes" resultType="WrongNoteItemResponse">
+        SELECT d.detail_id,
+               d.log_id,
+               d.problem_id,
+               p.problem_code,
+               p.school,
+               p.grade,
+               p.category,
+               p.problem_type,
+               p.difficulty,
+               p.concept_id,
+               c.name AS concept_name,
+               p.question_text,
+               d.submitted_answer,
+               p.answer AS correct_answer,
+               d.is_resolved AS resolved,
+               d.wrong_reason,
+               d.wrong_memo,
+               d.solved_seconds,
+               d.solved_at,
+               COALESCE(acl.coaching_count, 0) AS coaching_count,
+               acl.latest_partial_score
+        FROM study_log_detail d
+        JOIN math_problems p ON p.problem_id = d.problem_id
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        LEFT JOIN (
+            SELECT problem_id,
+                   COUNT(*) AS coaching_count,
+                   MAX(CASE WHEN coaching_type = 'VISION_GRADING' THEN partial_score END) AS latest_partial_score
+            FROM ai_coaching_log
+            WHERE member_id = #{memberId}
+            GROUP BY problem_id
+        ) acl ON acl.problem_id = d.problem_id
+        <include refid="wrongNoteWhere"/>
+        ORDER BY d.is_resolved ASC, d.solved_at DESC, d.detail_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countWrongNotes" resultType="long">
+        SELECT COUNT(*)
+        FROM study_log_detail d
+        JOIN math_problems p ON p.problem_id = d.problem_id
+        <include refid="wrongNoteWhere"/>
+    </select>
+
+    <select id="findWrongNoteById" resultType="WrongNoteItemResponse">
+        SELECT d.detail_id,
+               d.log_id,
+               d.problem_id,
+               p.problem_code,
+               p.school,
+               p.grade,
+               p.category,
+               p.problem_type,
+               p.difficulty,
+               p.concept_id,
+               c.name AS concept_name,
+               p.question_text,
+               d.submitted_answer,
+               p.answer AS correct_answer,
+               d.is_resolved AS resolved,
+               d.wrong_reason,
+               d.wrong_memo,
+               d.solved_seconds,
+               d.solved_at,
+               COALESCE(acl.coaching_count, 0) AS coaching_count,
+               acl.latest_partial_score
+        FROM study_log_detail d
+        JOIN math_problems p ON p.problem_id = d.problem_id
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        LEFT JOIN (
+            SELECT problem_id,
+                   COUNT(*) AS coaching_count,
+                   MAX(CASE WHEN coaching_type = 'VISION_GRADING' THEN partial_score END) AS latest_partial_score
+            FROM ai_coaching_log
+            WHERE member_id = #{memberId}
+            GROUP BY problem_id
+        ) acl ON acl.problem_id = d.problem_id
+        WHERE d.detail_id = #{detailId}
+          AND d.member_id = #{memberId}
+          AND d.is_wrong_note = 1
+    </select>
+
+	<select id="findDetailById" resultType="StudyLogDetail">
+        SELECT detail_id, log_id, member_id, problem_id, submitted_answer,
+               is_correct AS correct,
+               is_wrong_note AS wrong_note,
+               is_resolved AS resolved,
+               wrong_reason, wrong_memo, solved_seconds, solved_at
+        FROM study_log_detail
+        WHERE detail_id = #{detailId}
+    </select>
+
+    <update id="updateWrongNote">
+        UPDATE study_log_detail
+        <set>
+            <if test="wrongReason != null">wrong_reason = #{wrongReason},</if>
+            <if test="wrongMemo != null">wrong_memo = #{wrongMemo},</if>
+            <if test="resolved != null">is_resolved = #{resolved},</if>
+        </set>
+        WHERE detail_id = #{detailId}
+    </update>
+
+    <update id="markResolved">
+        UPDATE study_log_detail
+        SET is_resolved = 1
+        WHERE detail_id = #{detailId}
+    </update>
+
+    <update id="removeWrongNote">
+        UPDATE study_log_detail
+        SET is_wrong_note = 0
+        WHERE detail_id = #{detailId}
+    </update>
+</mapper>

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.study.mapper.StudyLogMapper">
+
+    <select id="findLogsByMember" resultType="StudyLogSummaryResponse">
+        SELECT l.log_id,
+               l.study_date,
+               l.title,
+               l.memo,
+               COUNT(d.detail_id) AS solved_count,
+               COALESCE(SUM(CASE WHEN d.is_correct = 1 THEN 1 ELSE 0 END), 0) AS correct_count,
+               l.created_at
+        FROM study_log l
+        LEFT JOIN study_log_detail d ON d.log_id = l.log_id
+        WHERE l.member_id = #{memberId}
+        <if test="fromDate != null">AND l.study_date &gt;= #{fromDate}</if>
+        <if test="toDate != null">AND l.study_date &lt;= #{toDate}</if>
+        GROUP BY l.log_id, l.study_date, l.title, l.memo, l.created_at
+        ORDER BY l.study_date DESC, l.log_id DESC
+    </select>
+
+    <select id="findById" resultType="StudyLog">
+        SELECT log_id, member_id, study_date, title, memo, created_at, updated_at
+        FROM study_log
+        WHERE log_id = #{logId}
+    </select>
+
+    <select id="findLatestByMemberAndDate" resultType="StudyLog">
+        SELECT log_id, member_id, study_date, title, memo, created_at, updated_at
+        FROM study_log
+        WHERE member_id = #{memberId}
+          AND study_date = #{studyDate}
+        ORDER BY log_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="findDetailsByLogId" resultType="StudyDetailItemResponse">
+        SELECT d.detail_id,
+               d.problem_id,
+               p.school,
+               p.grade,
+               p.category,
+               p.difficulty,
+               p.concept_id,
+               c.name AS concept_name,
+               p.question_text,
+               d.submitted_answer,
+               p.answer AS correct_answer,
+               d.is_correct AS correct,
+               d.is_wrong_note AS wrong_note,
+               d.is_resolved AS resolved,
+               d.wrong_reason,
+               d.wrong_memo,
+               d.solved_seconds,
+               d.solved_at
+        FROM study_log_detail d
+        JOIN math_problems p ON p.problem_id = d.problem_id
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE d.log_id = #{logId}
+        ORDER BY d.solved_at ASC, d.detail_id ASC
+    </select>
+
+    <insert id="insertLog" parameterType="StudyLog" useGeneratedKeys="true" keyProperty="logId">
+        INSERT INTO study_log (member_id, study_date, title, memo)
+        VALUES (#{memberId}, #{studyDate}, #{title}, #{memo})
+    </insert>
+
+    <update id="updateLog" parameterType="StudyLog">
+        UPDATE study_log
+        SET title = #{title},
+            memo  = #{memo}
+        WHERE log_id = #{logId}
+    </update>
+
+    <delete id="deleteLog">
+        DELETE FROM study_log WHERE log_id = #{logId}
+    </delete>
+
+	<insert id="insertDetail" parameterType="StudyLogDetail" useGeneratedKeys="true" keyProperty="detailId">
+        INSERT INTO study_log_detail (
+            log_id, member_id, problem_id, submitted_answer,
+            is_correct, is_wrong_note, is_resolved, wrong_reason, wrong_memo, solved_seconds
+        ) VALUES (
+            #{logId}, #{memberId}, #{problemId}, #{submittedAnswer},
+            #{correct}, #{wrongNote}, #{resolved}, #{wrongReason}, #{wrongMemo}, #{solvedSeconds}
+        )
+    </insert>
+
+    <!-- 진행 중인 관련 챌린지 달성 수치 및 진행률 자동 반영 -->
+    <update id="incrementActiveChallengeProgress">
+        UPDATE challenge_participant cp
+        JOIN challenge c ON c.challenge_id = cp.challenge_id
+        SET cp.current_count = LEAST(cp.current_count + 1, c.target_count),
+            cp.progress_rate = ROUND(cp.current_count * 100.0 / c.target_count, 2),
+            cp.status = CASE
+                WHEN cp.current_count &gt;= c.target_count THEN 'COMPLETED'
+                ELSE cp.status
+            END
+        WHERE cp.member_id = #{memberId}
+          AND cp.status = 'IN_PROGRESS'
+          AND c.target_count &gt; 0
+          AND CURDATE() BETWEEN c.start_date AND c.end_date
+          AND (
+              c.category IS NULL
+              OR c.category = ''
+              OR c.category = '전체'
+              OR c.category = #{category}
+          )
+    </update>
+</mapper>

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.dashboard.mapper.DashboardMapper">
+
+    <select id="findSummaryStats" resultType="map">
+        SELECT COUNT(*) AS totalSolvedCount,
+               COALESCE(SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END), 0) AS totalCorrectCount,
+               COALESCE(SUM(CASE WHEN DATE(solved_at) = CURDATE() THEN 1 ELSE 0 END), 0) AS todaySolvedCount,
+               COALESCE(SUM(CASE WHEN is_wrong_note = 1 AND is_resolved = 0 THEN 1 ELSE 0 END), 0) AS unresolvedWrongCount,
+               COALESCE(SUM(CASE WHEN is_wrong_note = 1 AND is_resolved = 1 THEN 1 ELSE 0 END), 0) AS resolvedWrongCount
+        FROM study_log_detail
+        WHERE member_id = #{memberId}
+    </select>
+
+    <select id="findVisionSummary" resultType="map">
+        SELECT COUNT(*) AS visionGradingCount,
+               ROUND(AVG(partial_score), 1) AS avgVisionPartialScore
+        FROM ai_coaching_log
+        WHERE member_id = #{memberId}
+          AND coaching_type = 'VISION_GRADING'
+          AND partial_score IS NOT NULL
+    </select>
+
+    <select id="findRecentStudyDatesDesc" resultType="java.time.LocalDate">
+        SELECT DISTINCT DATE(solved_at) AS study_date
+        FROM study_log_detail
+        WHERE member_id = #{memberId}
+        ORDER BY study_date DESC
+        LIMIT 60
+    </select>
+
+    <!-- 영역별 정답률 + Vision 부분점수 분리 집계 (조인 중복 방지) -->
+    <select id="findCategoryBalances" resultType="map">
+        SELECT s.category AS category,
+               s.solved_count AS solvedCount,
+               s.correct_count AS correctCount,
+               v.avg_partial_score AS avgPartialScore,
+               COALESCE(v.vision_count, 0) AS visionCount
+        FROM (
+            SELECT p.category,
+                   COUNT(*) AS solved_count,
+                   SUM(CASE WHEN d.is_correct = 1 THEN 1 ELSE 0 END) AS correct_count
+            FROM study_log_detail d
+            JOIN math_problems p ON p.problem_id = d.problem_id
+            WHERE d.member_id = #{memberId}
+            GROUP BY p.category
+        ) s
+        LEFT JOIN (
+            SELECT p.category,
+                   COUNT(*) AS vision_count,
+                   ROUND(AVG(a.partial_score), 1) AS avg_partial_score
+            FROM ai_coaching_log a
+            JOIN math_problems p ON p.problem_id = a.problem_id
+            WHERE a.member_id = #{memberId}
+              AND a.coaching_type = 'VISION_GRADING'
+              AND a.partial_score IS NOT NULL
+            GROUP BY p.category
+        ) v ON v.category = s.category
+        ORDER BY s.solved_count DESC, s.category ASC
+    </select>
+
+    <select id="findWeakConcepts" resultType="map">
+        SELECT p.concept_id AS conceptId,
+               c.name AS conceptName,
+               c.semester AS semester,
+               MAX(p.category) AS category,
+               SUM(CASE WHEN d.is_correct = 0 THEN 1 ELSE 0 END) AS wrongCount,
+               COUNT(*) AS solvedCount
+        FROM study_log_detail d
+        JOIN math_problems p ON p.problem_id = d.problem_id
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE d.member_id = #{memberId}
+        GROUP BY p.concept_id, c.name, c.semester
+        HAVING SUM(CASE WHEN d.is_correct = 0 THEN 1 ELSE 0 END) &gt; 0
+        ORDER BY wrongCount DESC, (SUM(CASE WHEN d.is_correct = 1 THEN 1 ELSE 0 END) / COUNT(*)) ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findDailyTrends" resultType="map">
+        SELECT DATE(solved_at) AS studyDate,
+               COUNT(*) AS solvedCount,
+               COALESCE(SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END), 0) AS correctCount
+        FROM study_log_detail
+        WHERE member_id = #{memberId}
+          AND DATE(solved_at) &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(solved_at)
+        ORDER BY studyDate ASC
+    </select>
+</mapper>
