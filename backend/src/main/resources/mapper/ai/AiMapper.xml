@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.ai.mapper.AiMapper">
+
+    <insert id="insertCoachingLog" parameterType="AiCoachingLog" useGeneratedKeys="true" keyProperty="coachingId">
+        INSERT INTO ai_coaching_log (
+            member_id, detail_id, problem_id, coaching_type,
+            handwriting_image_url, ocr_extracted_text, traced_concept_ids,
+            ai_feedback, partial_score
+        ) VALUES (
+            #{memberId}, #{detailId}, #{problemId}, #{coachingType},
+            #{handwritingImageUrl}, #{ocrExtractedText}, #{tracedConceptIds},
+            #{aiFeedback}, #{partialScore}
+        )
+    </insert>
+
+    <sql id="coachingLogWhere">
+        WHERE a.member_id = #{memberId}
+        <if test="problemId != null">AND a.problem_id = #{problemId}</if>
+        <if test="coachingType != null and coachingType != ''">AND a.coaching_type = #{coachingType}</if>
+    </sql>
+
+    <select id="findCoachingLogs" resultType="AiCoachingLogRow">
+        SELECT a.coaching_id,
+               a.member_id,
+               a.detail_id,
+               a.problem_id,
+               p.problem_code,
+               p.school,
+               p.grade,
+               p.category,
+               p.concept_id,
+               c.name AS concept_name,
+               a.coaching_type,
+               a.handwriting_image_url,
+               a.ocr_extracted_text,
+               a.traced_concept_ids,
+               a.ai_feedback,
+               a.partial_score,
+               a.created_at
+        FROM ai_coaching_log a
+        JOIN math_problems p ON p.problem_id = a.problem_id
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        <include refid="coachingLogWhere"/>
+        ORDER BY a.created_at DESC, a.coaching_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countCoachingLogs" resultType="long">
+        SELECT COUNT(*)
+        FROM ai_coaching_log a
+        <include refid="coachingLogWhere"/>
+    </select>
+
+    <select id="findCoachingLogById" resultType="AiCoachingLogRow">
+        SELECT a.coaching_id,
+               a.member_id,
+               a.detail_id,
+               a.problem_id,
+               p.problem_code,
+               p.school,
+               p.grade,
+               p.category,
+               p.concept_id,
+               c.name AS concept_name,
+               a.coaching_type,
+               a.handwriting_image_url,
+               a.ocr_extracted_text,
+               a.traced_concept_ids,
+               a.ai_feedback,
+               a.partial_score,
+               a.created_at
+        FROM ai_coaching_log a
+        JOIN math_problems p ON p.problem_id = a.problem_id
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        WHERE a.coaching_id = #{coachingId}
+    </select>
+
+    <!-- 동일 주간(member_id, week_start_date) 재생성 시 최신 결과로 원자적 갱신 -->
+    <insert id="upsertWeeklyReport" parameterType="AiWeeklyReport">
+        INSERT INTO ai_weekly_report (
+            member_id, week_start_date, week_end_date,
+            weak_category, root_concept_id, summary_json, ai_report_content
+        ) VALUES (
+            #{memberId}, #{weekStartDate}, #{weekEndDate},
+            #{weakCategory}, #{rootConceptId}, #{summaryJson}, #{aiReportContent}
+        ) AS new_val
+        ON DUPLICATE KEY UPDATE
+            week_end_date     = new_val.week_end_date,
+            weak_category     = new_val.weak_category,
+            root_concept_id   = new_val.root_concept_id,
+            summary_json      = new_val.summary_json,
+            ai_report_content = new_val.ai_report_content,
+            created_at        = CURRENT_TIMESTAMP
+    </insert>
+
+    <select id="findWeeklyReportByMemberAndStartDate" resultType="AiWeeklyReportRow">
+        SELECT r.report_id,
+               r.member_id,
+               r.week_start_date,
+               r.week_end_date,
+               r.weak_category,
+               r.root_concept_id,
+               c.name AS root_concept_name,
+               c.semester AS root_concept_semester,
+               r.summary_json,
+               r.ai_report_content,
+               r.created_at
+        FROM ai_weekly_report r
+        LEFT JOIN math_concepts c ON c.concept_id = r.root_concept_id
+        WHERE r.member_id = #{memberId}
+          AND r.week_start_date = #{weekStartDate}
+    </select>
+
+    <select id="findWeeklyReportsByMember" resultType="AiWeeklyReportRow">
+        SELECT r.report_id,
+               r.member_id,
+               r.week_start_date,
+               r.week_end_date,
+               r.weak_category,
+               r.root_concept_id,
+               c.name AS root_concept_name,
+               c.semester AS root_concept_semester,
+               r.summary_json,
+               r.ai_report_content,
+               r.created_at
+        FROM ai_weekly_report r
+        LEFT JOIN math_concepts c ON c.concept_id = r.root_concept_id
+        WHERE r.member_id = #{memberId}
+        ORDER BY r.week_end_date DESC, r.report_id DESC
+    </select>
+
+    <select id="findWeeklyReportById" resultType="AiWeeklyReportRow">
+        SELECT r.report_id,
+               r.member_id,
+               r.week_start_date,
+               r.week_end_date,
+               r.weak_category,
+               r.root_concept_id,
+               c.name AS root_concept_name,
+               c.semester AS root_concept_semester,
+               r.summary_json,
+               r.ai_report_content,
+               r.created_at
+        FROM ai_weekly_report r
+        LEFT JOIN math_concepts c ON c.concept_id = r.root_concept_id
+        WHERE r.report_id = #{reportId}
+    </select>
+</mapper>

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.trail.mapper.TrailMapper">
+
+    <!-- 영역별 문제 보유 개념을 학교급·학년·학기 순으로 정렬하고 회원 숙련도·선수 개념 수 결합 -->
+    <select id="findTrailConceptNodes" resultType="map">
+        SELECT base.category AS category,
+               base.concept_id AS conceptId,
+               c.name AS conceptName,
+               base.school AS school,
+               base.grade AS grade,
+               c.semester AS semester,
+               c.chapter AS chapter,
+               c.description AS description,
+               base.problem_count AS problemCount,
+               COALESCE(s.solved_count, 0) AS solvedCount,
+               COALESCE(s.correct_count, 0) AS correctCount,
+               COALESCE(pe.prereq_count, 0) AS prerequisiteCount
+        FROM (
+            SELECT p.category,
+                   p.concept_id,
+                   MIN(CASE p.school
+                       WHEN '중학교' THEN 1
+                       WHEN '고등학교' THEN 2
+                       WHEN '대학교' THEN 3
+                       ELSE 4
+                   END) AS school_rank,
+                   CASE MIN(CASE p.school
+                       WHEN '중학교' THEN 1
+                       WHEN '고등학교' THEN 2
+                       WHEN '대학교' THEN 3
+                       ELSE 4
+                   END)
+                       WHEN 1 THEN '중학교'
+                       WHEN 2 THEN '고등학교'
+                       WHEN 3 THEN '대학교'
+                       ELSE MIN(p.school)
+                   END AS school,
+                   MIN(p.grade) AS grade,
+                   MIN(p.semester) AS problem_semester,
+                   COUNT(*) AS problem_count
+            FROM math_problems p
+            <where>
+                <if test="category != null and category != ''">AND p.category = #{category}</if>
+                <if test="school != null and school != ''">AND p.school = #{school}</if>
+            </where>
+            GROUP BY p.category, p.concept_id
+        ) base
+        JOIN math_concepts c ON c.concept_id = base.concept_id
+        LEFT JOIN (
+            SELECT p.concept_id,
+                   COUNT(*) AS solved_count,
+                   SUM(CASE WHEN d.is_correct = 1 THEN 1 ELSE 0 END) AS correct_count
+            FROM study_log_detail d
+            JOIN math_problems p ON p.problem_id = d.problem_id
+            WHERE d.member_id = #{memberId}
+            GROUP BY p.concept_id
+        ) s ON s.concept_id = base.concept_id
+        LEFT JOIN (
+            SELECT from_concept_id AS concept_id,
+                   COUNT(*) AS prereq_count
+            FROM math_concept_edges
+            GROUP BY from_concept_id
+        ) pe ON pe.concept_id = base.concept_id
+        ORDER BY base.category ASC,
+                 base.school_rank ASC,
+                 base.grade ASC,
+                 base.problem_semester ASC,
+                 base.concept_id ASC
+    </select>
+
+    <!-- 특정 개념 노드의 단계별 연습 문제 (하 -> 중 -> 상) + 내 풀이/정답 여부 -->
+    <select id="findTrailNodeProblems" resultType="TrailNodeProblemResponse">
+        SELECT p.problem_id,
+               p.problem_code,
+               p.school,
+               p.grade,
+               p.semester,
+               p.category,
+               p.problem_type,
+               p.difficulty,
+               p.concept_id,
+               c.name AS concept_name,
+               p.question_text,
+               CASE WHEN COALESCE(s.attempt_count, 0) &gt; 0 THEN TRUE ELSE FALSE END AS solved,
+               CASE WHEN COALESCE(s.correct_count, 0) &gt; 0 THEN TRUE ELSE FALSE END AS ever_correct,
+               COALESCE(s.attempt_count, 0) AS attempt_count
+        FROM math_problems p
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        LEFT JOIN (
+            SELECT problem_id,
+                   COUNT(*) AS attempt_count,
+                   SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS correct_count
+            FROM study_log_detail
+            WHERE member_id = #{memberId}
+            GROUP BY problem_id
+        ) s ON s.problem_id = p.problem_id
+        WHERE p.concept_id = #{conceptId}
+        <if test="school != null and school != ''">AND p.school = #{school}</if>
+        ORDER BY FIELD(p.difficulty, '하', '중', '상'), p.problem_id ASC
+    </select>
+</mapper>
