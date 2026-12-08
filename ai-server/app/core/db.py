@@ -1,3 +1,4 @@
+import random
 import pymysql
 from pymysql.cursors import DictCursor
 from app.core.config import settings
@@ -60,37 +61,67 @@ def fetch_problem_and_prereqs(problem_id: int, max_depth: int = 3):
         conn.close()
 
 
+def _fetch_problems_by_ids(cur, problem_ids: list[int]) -> list[dict]:
+    if not problem_ids:
+        return []
+    placeholders = ",".join(["%s"] * len(problem_ids))
+    cur.execute(
+        f"""
+        SELECT problem_id, problem_code, school, grade, category, difficulty, concept_id
+        FROM math_problems
+        WHERE problem_id IN ({placeholders})
+        """,
+        tuple(problem_ids),
+    )
+    rows_by_id = {row["problem_id"]: row for row in cur.fetchall()}
+    return [rows_by_id[pid] for pid in problem_ids if pid in rows_by_id]
+
+
 def fetch_recommended_problems(problem_id: int, concept_id: int, prereq_ids: list[int], limit: int = 3):
-    """쌍둥이 문제(동일 개념) & 징검다리 문제(선수 개념 중 쉬운 문항) 조회"""
+    """쌍둥이 문제(동일 개념) & 징검다리 문제(선수 개념 중 쉬운 문항) 조회 — ORDER BY RAND() 미사용"""
     conn = get_connection()
     try:
         with conn.cursor() as cur:
+            # 1) 쌍둥이 문제: 후보 ID만 조회 후 메모리에서 샘플링
             cur.execute(
                 """
-                SELECT problem_id, problem_code, school, grade, category, difficulty, concept_id
+                SELECT problem_id
                 FROM math_problems
                 WHERE concept_id = %s AND problem_id != %s
-                ORDER BY RAND()
-                LIMIT %s
                 """,
-                (concept_id, problem_id, limit),
+                (concept_id, problem_id),
             )
-            twin_problems = cur.fetchall()
+            twin_candidates = [row["problem_id"] for row in cur.fetchall()]
+            sampled_twin_ids = random.sample(twin_candidates, min(limit, len(twin_candidates)))
+            twin_problems = _fetch_problems_by_ids(cur, sampled_twin_ids)
 
+            # 2) 징검다리 문제: 난이도 '하' -> '중' -> '상' 순으로 우선 샘플링
             stepping_stones = []
             if prereq_ids:
                 placeholders = ",".join(["%s"] * len(prereq_ids))
                 cur.execute(
                     f"""
-                    SELECT problem_id, problem_code, school, grade, category, difficulty, concept_id
+                    SELECT problem_id, difficulty
                     FROM math_problems
                     WHERE concept_id IN ({placeholders}) AND problem_id != %s
-                    ORDER BY FIELD(difficulty, '하', '중', '상'), RAND()
-                    LIMIT %s
                     """,
-                    (*prereq_ids, problem_id, limit),
+                    (*prereq_ids, problem_id),
                 )
-                stepping_stones = cur.fetchall()
+                buckets: dict[str, list[int]] = {"하": [], "중": [], "상": [], "기타": []}
+                for row in cur.fetchall():
+                    diff = row["difficulty"] if row["difficulty"] in ("하", "중", "상") else "기타"
+                    buckets[diff].append(row["problem_id"])
+
+                sampled_step_ids: list[int] = []
+                for diff in ("하", "중", "상", "기타"):
+                    remaining = limit - len(sampled_step_ids)
+                    if remaining <= 0:
+                        break
+                    pool = buckets[diff]
+                    if pool:
+                        sampled_step_ids.extend(random.sample(pool, min(remaining, len(pool))))
+
+                stepping_stones = _fetch_problems_by_ids(cur, sampled_step_ids)
 
             return twin_problems, stepping_stones
     finally:

@@ -1,6 +1,9 @@
+import asyncio
 import base64
 import json
+import logging
 import re
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,9 +13,22 @@ from app.core.db import (
     fetch_recommended_problems,
     fetch_weekly_study_summary,
 )
-from app.core.llm_client import call_llm
+from app.core.llm_client import call_llm, close_llm_clients
 
-app = FastAPI(title="Re:Solve AI Server", version="0.2.0")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await close_llm_clients()
+
+
+app = FastAPI(title="Re:Solve AI Server", version="0.2.1", lifespan=lifespan)
 
 # Spring Boot(8080) & Vue 3(5173) CORS 허용
 app.add_middleware(
@@ -38,6 +54,7 @@ class WeeklyReportRequest(BaseModel):
 _LATEX_COLLISION_RE = re.compile(
     r'(?<!\\)\\(times|text|theta|tan|to|tau|triangle|frac|forall|beta|binom|begin|bar|big|right|rho|neq|ne|nabla|nu|not)\b'
 )
+_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def _extract_json_block(text: str) -> dict | None:
@@ -51,32 +68,52 @@ def _extract_json_block(text: str) -> dict | None:
         target = candidate if attempt == 0 else re.sub(r'(?<!\\)\\(?!["\\/bfnrtu])', r'\\\\', candidate)
         try:
             return json.loads(target)
-        except Exception:
+        except json.JSONDecodeError:
             brace = re.search(r"(\{.*\})", target, re.DOTALL)
             if brace:
                 try:
                     return json.loads(brace.group(1))
-                except Exception:
+                except json.JSONDecodeError:
                     pass
+    logger.warning("Vision JSON 응답 파싱 실패 — 원문 텍스트로 폴백합니다.")
     return None
 
+
+def safe_parse_score(raw_score, default: int = 0) -> int:
+    """LLM이 '85점', '85/100', None 등을 반환해도 0~100 정수로 안전 변환"""
+    if raw_score is None or isinstance(raw_score, bool):
+        return default
+    if isinstance(raw_score, (int, float)):
+        return max(0, min(100, int(round(raw_score))))
+    match = _NUMBER_RE.search(str(raw_score).strip())
+    if not match:
+        return default
+    try:
+        return max(0, min(100, int(round(float(match.group(0))))))
+    except ValueError:
+        return default
+
+
 @app.get("/health")
-def health_check():
-    return {"status": "ok", "service": "resolve-ai-server", "version": "0.2.0"}
+async def health_check():
+    return {"status": "ok", "service": "resolve-ai-server", "version": "0.2.1"}
 
 
 # ============================================================================
 # 1. 쌍둥이 & 징검다리 문제 추천 API
 # ============================================================================
 @app.get("/api/ai/recommend/{problem_id}")
-def recommend_problems(problem_id: int):
-    problem, prereqs = fetch_problem_and_prereqs(problem_id)
+async def recommend_problems(problem_id: int):
+    problem, prereqs = await asyncio.to_thread(fetch_problem_and_prereqs, problem_id)
     if not problem:
         raise HTTPException(status_code=404, detail="문제를 찾을 수 없습니다.")
 
     prereq_ids = [c["concept_id"] for c in prereqs if c["depth"] >= 1]
-    twins, stepping_stones = fetch_recommended_problems(
-        problem_id=problem_id, concept_id=problem["concept_id"], prereq_ids=prereq_ids
+    twins, stepping_stones = await asyncio.to_thread(
+        fetch_recommended_problems,
+        problem_id=problem_id,
+        concept_id=problem["concept_id"],
+        prereq_ids=prereq_ids,
     )
     return {
         "problem_id": problem_id,
@@ -91,8 +128,8 @@ def recommend_problems(problem_id: int):
 # 2. 선수 개념 역추적 RAG 튜터 API
 # ============================================================================
 @app.post("/api/ai/tutor/diagnose")
-def rag_tutor_diagnose(req: TutorRequest):
-    problem, prereqs = fetch_problem_and_prereqs(req.problem_id)
+async def rag_tutor_diagnose(req: TutorRequest):
+    problem, prereqs = await asyncio.to_thread(fetch_problem_and_prereqs, req.problem_id)
     if not problem:
         raise HTTPException(status_code=404, detail="문제를 찾을 수 없습니다.")
 
@@ -127,7 +164,7 @@ def rag_tutor_diagnose(req: TutorRequest):
 3. **다음 학습 팁** (핵심 개념 복습 포인트)
 """
 
-    feedback, used_model = call_llm(
+    feedback, used_model = await call_llm(
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
@@ -156,7 +193,7 @@ async def vision_grade_handwriting(
     if image.content_type not in {"image/jpeg", "image/png", "image/webp", "image/jpg"}:
         raise HTTPException(status_code=400, detail="JPG, PNG, WEBP 이미지 파일만 업로드 가능합니다.")
 
-    problem, prereqs = fetch_problem_and_prereqs(problem_id)
+    problem, prereqs = await asyncio.to_thread(fetch_problem_and_prereqs, problem_id)
     if not problem:
         raise HTTPException(status_code=404, detail="문제를 찾을 수 없습니다.")
 
@@ -201,7 +238,7 @@ async def vision_grade_handwriting(
 }}
 """
 
-    raw_output, used_model = call_llm(
+    raw_output, used_model = await call_llm(
         messages=[
             {"role": "system", "content": system_prompt},
             {
@@ -232,7 +269,7 @@ async def vision_grade_handwriting(
         "traced_concept_ids": [c["concept_id"] for c in prereqs],
         "ocr_extracted_text": parsed.get("ocr_extracted_text", ""),
         "is_correct": bool(parsed.get("is_correct", False)),
-        "partial_score": max(0, min(100, int(parsed.get("partial_score", 0)))),
+        "partial_score": safe_parse_score(parsed.get("partial_score"), default=0),
         "error_step": parsed.get("error_step"),
         "ai_feedback": parsed.get("ai_feedback", raw_output),
     }
@@ -242,8 +279,8 @@ async def vision_grade_handwriting(
 # 4. AI 주간 메타인지 학습 리포트 API
 # ============================================================================
 @app.post("/api/ai/report/weekly")
-def generate_weekly_report(req: WeeklyReportRequest):
-    summary = fetch_weekly_study_summary(req.member_id, req.days)
+async def generate_weekly_report(req: WeeklyReportRequest):
+    summary = await asyncio.to_thread(fetch_weekly_study_summary, req.member_id, req.days)
     if summary is None:
         raise HTTPException(status_code=404, detail="회원을 찾을 수 없습니다.")
 
@@ -298,7 +335,7 @@ def generate_weekly_report(req: WeeklyReportRequest):
 4. **코치의 한 줄 응원**
 """
 
-    report_md, used_model = call_llm(
+    report_md, used_model = await call_llm(
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
