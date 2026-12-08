@@ -6,6 +6,7 @@ import AppPagination from '@/components/common/AppPagination.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
+import { formatMathPreview } from '@/utils/mathPreview'
 
 const REASONS = ['', '개념부족', '계산실수', '문제오독', '시간부족']
 
@@ -58,15 +59,7 @@ async function handleRemove(detailId) {
 }
 
 function previewText(raw) {
-  if (!raw) return ''
-  const plain = raw
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/```html[\s\S]*?```/gi, ' [표 포함] ')
-    .replace(/<table[\s\S]*?<\/table>/gi, ' [표 포함] ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return plain.length > 120 ? `${plain.slice(0, 120)}…` : plain
+  return formatMathPreview(raw, 120)
 }
 
 onMounted(() => fetchList(0))
@@ -136,12 +129,18 @@ onMounted(() => fetchList(0))
           <MathContent :content="previewText(item.questionText)" class="preview" />
 
           <div class="answer-line">
-            <span>내 답안: <strong>
+            <span>
+              내 답안:
+              <strong>
                 <MathContent :content="item.submittedAnswer" inline />
-              </strong></span>
-            <span>정답: <strong>
+              </strong>
+            </span>
+            <span>
+              정답:
+              <strong>
                 <MathContent :content="item.correctAnswer" inline />
-              </strong></span>
+              </strong>
+            </span>
             <span v-if="item.wrongMemo" class="memo-text">메모: {{ item.wrongMemo }}</span>
           </div>
 

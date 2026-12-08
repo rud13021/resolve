@@ -43,7 +43,7 @@ WHERE problem_code IN (
     'KMMLU_Math_test_289'
 );
 
--- 4) KMMLU 행렬 지수·역행렬 평문 표기 보정 (2건)
+-- 4) KMMLU 개별 오타 및 행렬 지수·역행렬 표기 보정
 UPDATE math_problems
 SET question_text = REPLACE(question_text, 'A2+(3A-1)2', 'A²+(3A⁻¹)²')
 WHERE problem_code = 'KMMLU_Math_test_187';
@@ -52,7 +52,277 @@ UPDATE math_problems
 SET question_text = REPLACE(question_text, 'A2+B2', 'A²+B²')
 WHERE problem_code = 'KMMLU_Math_test_208';
 
--- 5) 비표준 LaTeX 매크로(\differentialD -> \mathrm{d}) 일괄 표준화 (개념 사전 & 문제 본문/해설)
+UPDATE math_problems
+SET question_text = REPLACE(question_text, 'B)1,2)', 'B(1,2)')
+WHERE problem_code = 'KMMLU_Math_test_10';
+
+-- 5) KMMLU 평문 거듭제곱(한 자리 및 두~세 자리 지수) 위첨자 일괄 보정 (LaTeX 미포함 평문 한정)
+-- 5-1) 소괄호·가우스 대괄호 뒤 거듭제곱: (x-1)2 -> (x-1)², 2[x]2 -> 2[x]², (x+1)10 -> (x+1)¹⁰
+UPDATE math_problems
+SET question_text = CASE
+        WHEN question_text NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(question_text,
+                              '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])1(?=[0-9])', '$1¹', 1, 0, 'c'),
+                            '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])2', '$1²', 1, 0, 'c'),
+                          '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])3', '$1³', 1, 0, 'c'),
+                        '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])4', '$1⁴', 1, 0, 'c'),
+                      '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])5', '$1⁵', 1, 0, 'c'),
+                    '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])6', '$1⁶', 1, 0, 'c'),
+                  '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])7', '$1⁷', 1, 0, 'c'),
+                '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])8', '$1⁸', 1, 0, 'c'),
+              '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])9', '$1⁹', 1, 0, 'c')
+        ELSE question_text
+    END,
+    choices = CASE
+        WHEN choices IS NOT NULL AND choices NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(choices,
+                              '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])1(?=[0-9])', '$1¹', 1, 0, 'c'),
+                            '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])2', '$1²', 1, 0, 'c'),
+                          '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])3', '$1³', 1, 0, 'c'),
+                        '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])4', '$1⁴', 1, 0, 'c'),
+                      '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])5', '$1⁵', 1, 0, 'c'),
+                    '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])6', '$1⁶', 1, 0, 'c'),
+                  '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])7', '$1⁷', 1, 0, 'c'),
+                '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])8', '$1⁸', 1, 0, 'c'),
+              '(?<=[a-zA-Z0-9\\)\\]ᶜ²³⁴])([\\)\\]])9', '$1⁹', 1, 0, 'c')
+        ELSE choices
+    END
+WHERE problem_code LIKE 'KMMLU_%';
+
+-- 5-2) 주요 변수(x, y, z, t) 거듭제곱: x2 -> x², t3 -> t³, x11 -> x¹1 (5-4에서 x¹¹ 완성)
+UPDATE math_problems
+SET question_text = CASE
+        WHEN question_text NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(question_text,
+                              '(?<!ma|co|de|qr|in)([xyzt])1(?=[0-9])', '$1¹', 1, 0, 'c'),
+                            '(?<!ma|co|de|qr|in)([xyzt])2', '$1²', 1, 0, 'c'),
+                          '(?<!ma|co|de|qr|in)([xyzt])3', '$1³', 1, 0, 'c'),
+                        '(?<!ma|co|de|qr|in)([xyzt])4', '$1⁴', 1, 0, 'c'),
+                      '(?<!ma|co|de|qr|in)([xyzt])5', '$1⁵', 1, 0, 'c'),
+                    '(?<!ma|co|de|qr|in)([xyzt])6', '$1⁶', 1, 0, 'c'),
+                  '(?<!ma|co|de|qr|in)([xyzt])7', '$1⁷', 1, 0, 'c'),
+                '(?<!ma|co|de|qr|in)([xyzt])8', '$1⁸', 1, 0, 'c'),
+              '(?<!ma|co|de|qr|in)([xyzt])9', '$1⁹', 1, 0, 'c')
+        ELSE question_text
+    END,
+    choices = CASE
+        WHEN choices IS NOT NULL AND choices NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(choices,
+                              '(?<!ma|co|de|qr|in)([xyzt])1(?=[0-9])', '$1¹', 1, 0, 'c'),
+                            '(?<!ma|co|de|qr|in)([xyzt])2', '$1²', 1, 0, 'c'),
+                          '(?<!ma|co|de|qr|in)([xyzt])3', '$1³', 1, 0, 'c'),
+                        '(?<!ma|co|de|qr|in)([xyzt])4', '$1⁴', 1, 0, 'c'),
+                      '(?<!ma|co|de|qr|in)([xyzt])5', '$1⁵', 1, 0, 'c'),
+                    '(?<!ma|co|de|qr|in)([xyzt])6', '$1⁶', 1, 0, 'c'),
+                  '(?<!ma|co|de|qr|in)([xyzt])7', '$1⁷', 1, 0, 'c'),
+                '(?<!ma|co|de|qr|in)([xyzt])8', '$1⁸', 1, 0, 'c'),
+              '(?<!ma|co|de|qr|in)([xyzt])9', '$1⁹', 1, 0, 'c')
+        ELSE choices
+    END
+WHERE problem_code LIKE 'KMMLU_%'
+  AND NOT REGEXP_LIKE(
+      CONCAT(question_text, ' ', IFNULL(choices, '')),
+      '(?<![a-zA-Z])[xyzt][01](?![0-9])',
+      'c'
+  );
+
+-- 5-3) 상수·매개변수(a, b, c, k, r, p, q) 거듭제곱 (수열 문항 및 0/1 첨자 문항 제외)
+UPDATE math_problems
+SET question_text = CASE
+        WHEN question_text NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(question_text,
+                              '(?<!se|cs|ar|ex)([abckrpq])1(?=[0-9])', '$1¹', 1, 0, 'c'),
+                            '(?<!se|cs|ar|ex)([abckrpq])2', '$1²', 1, 0, 'c'),
+                          '(?<!se|cs|ar|ex)([abckrpq])3', '$1³', 1, 0, 'c'),
+                        '(?<!se|cs|ar|ex)([abckrpq])4', '$1⁴', 1, 0, 'c'),
+                      '(?<!se|cs|ar|ex)([abckrpq])5', '$1⁵', 1, 0, 'c'),
+                    '(?<!se|cs|ar|ex)([abckrpq])6', '$1⁶', 1, 0, 'c'),
+                  '(?<!se|cs|ar|ex)([abckrpq])7', '$1⁷', 1, 0, 'c'),
+                '(?<!se|cs|ar|ex)([abckrpq])8', '$1⁸', 1, 0, 'c'),
+              '(?<!se|cs|ar|ex)([abckrpq])9', '$1⁹', 1, 0, 'c')
+        ELSE question_text
+    END,
+    choices = CASE
+        WHEN choices IS NOT NULL AND choices NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(choices,
+                              '(?<!se|cs|ar|ex)([abckrpq])1(?=[0-9])', '$1¹', 1, 0, 'c'),
+                            '(?<!se|cs|ar|ex)([abckrpq])2', '$1²', 1, 0, 'c'),
+                          '(?<!se|cs|ar|ex)([abckrpq])3', '$1³', 1, 0, 'c'),
+                        '(?<!se|cs|ar|ex)([abckrpq])4', '$1⁴', 1, 0, 'c'),
+                      '(?<!se|cs|ar|ex)([abckrpq])5', '$1⁵', 1, 0, 'c'),
+                    '(?<!se|cs|ar|ex)([abckrpq])6', '$1⁶', 1, 0, 'c'),
+                  '(?<!se|cs|ar|ex)([abckrpq])7', '$1⁷', 1, 0, 'c'),
+                '(?<!se|cs|ar|ex)([abckrpq])8', '$1⁸', 1, 0, 'c'),
+              '(?<!se|cs|ar|ex)([abckrpq])9', '$1⁹', 1, 0, 'c')
+        ELSE choices
+    END
+WHERE problem_code LIKE 'KMMLU_%'
+  AND NOT REGEXP_LIKE(
+      CONCAT(question_text, ' ', IFNULL(choices, '')),
+      '수열|등차|등비|첫째항|일반항',
+      'c'
+  )
+  AND NOT REGEXP_LIKE(
+      CONCAT(question_text, ' ', IFNULL(choices, '')),
+      '(?<![a-zA-Z])[abckrpq][01](?![0-9])',
+      'c'
+  );
+
+-- 5-4) 두~세 자리 지수의 후속 숫자(0~9) 위첨자 연쇄 변환 (x¹1 -> x¹¹, x¹00 -> x¹⁰⁰)
+UPDATE math_problems
+SET question_text = CASE
+        WHEN question_text NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(
+                              REGEXP_REPLACE(question_text,
+                                '([⁰¹²³⁴⁵⁶⁷⁸⁹])0', '$1⁰', 1, 0, 'c'),
+                              '([⁰¹²³⁴⁵⁶⁷⁸⁹])1', '$1¹', 1, 0, 'c'),
+                            '([⁰¹²³⁴⁵⁶⁷⁸⁹])2', '$1²', 1, 0, 'c'),
+                          '([⁰¹²³⁴⁵⁶⁷⁸⁹])3', '$1³', 1, 0, 'c'),
+                        '([⁰¹²³⁴⁵⁶⁷⁸⁹])4', '$1⁴', 1, 0, 'c'),
+                      '([⁰¹²³⁴⁵⁶⁷⁸⁹])5', '$1⁵', 1, 0, 'c'),
+                    '([⁰¹²³⁴⁵⁶⁷⁸⁹])6', '$1⁶', 1, 0, 'c'),
+                  '([⁰¹²³⁴⁵⁶⁷⁸⁹])7', '$1⁷', 1, 0, 'c'),
+                '([⁰¹²³⁴⁵⁶⁷⁸⁹])8', '$1⁸', 1, 0, 'c'),
+              '([⁰¹²³⁴⁵⁶⁷⁸⁹])9', '$1⁹', 1, 0, 'c')
+        ELSE question_text
+    END,
+    choices = CASE
+        WHEN choices IS NOT NULL AND choices NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(
+                              REGEXP_REPLACE(choices,
+                                '([⁰¹²³⁴⁵⁶⁷⁸⁹])0', '$1⁰', 1, 0, 'c'),
+                              '([⁰¹²³⁴⁵⁶⁷⁸⁹])1', '$1¹', 1, 0, 'c'),
+                            '([⁰¹²³⁴⁵⁶⁷⁸⁹])2', '$1²', 1, 0, 'c'),
+                          '([⁰¹²³⁴⁵⁶⁷⁸⁹])3', '$1³', 1, 0, 'c'),
+                        '([⁰¹²³⁴⁵⁶⁷⁸⁹])4', '$1⁴', 1, 0, 'c'),
+                      '([⁰¹²³⁴⁵⁶⁷⁸⁹])5', '$1⁵', 1, 0, 'c'),
+                    '([⁰¹²³⁴⁵⁶⁷⁸⁹])6', '$1⁶', 1, 0, 'c'),
+                  '([⁰¹²³⁴⁵⁶⁷⁸⁹])7', '$1⁷', 1, 0, 'c'),
+                '([⁰¹²³⁴⁵⁶⁷⁸⁹])8', '$1⁸', 1, 0, 'c'),
+              '([⁰¹²³⁴⁵⁶⁷⁸⁹])9', '$1⁹', 1, 0, 'c')
+        ELSE choices
+    END
+WHERE problem_code LIKE 'KMMLU_%'
+  AND CONCAT(question_text, ' ', IFNULL(choices, '')) REGEXP '[⁰¹²³⁴⁵⁶⁷⁸⁹][0-9]';
+
+-- 3자리 지수(예: x¹⁰0 -> x¹⁰⁰)까지 마무리 변환
+UPDATE math_problems
+SET question_text = CASE
+        WHEN question_text NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(
+                              REGEXP_REPLACE(question_text,
+                                '([⁰¹²³⁴⁵⁶⁷⁸⁹])0', '$1⁰', 1, 0, 'c'),
+                              '([⁰¹²³⁴⁵⁶⁷⁸⁹])1', '$1¹', 1, 0, 'c'),
+                            '([⁰¹²³⁴⁵⁶⁷⁸⁹])2', '$1²', 1, 0, 'c'),
+                          '([⁰¹²³⁴⁵⁶⁷⁸⁹])3', '$1³', 1, 0, 'c'),
+                        '([⁰¹²³⁴⁵⁶⁷⁸⁹])4', '$1⁴', 1, 0, 'c'),
+                      '([⁰¹²³⁴⁵⁶⁷⁸⁹])5', '$1⁵', 1, 0, 'c'),
+                    '([⁰¹²³⁴⁵⁶⁷⁸⁹])6', '$1⁶', 1, 0, 'c'),
+                  '([⁰¹²³⁴⁵⁶⁷⁸⁹])7', '$1⁷', 1, 0, 'c'),
+                '([⁰¹²³⁴⁵⁶⁷⁸⁹])8', '$1⁸', 1, 0, 'c'),
+              '([⁰¹²³⁴⁵⁶⁷⁸⁹])9', '$1⁹', 1, 0, 'c')
+        ELSE question_text
+    END,
+    choices = CASE
+        WHEN choices IS NOT NULL AND choices NOT LIKE '%$%' THEN
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(
+                    REGEXP_REPLACE(
+                      REGEXP_REPLACE(
+                        REGEXP_REPLACE(
+                          REGEXP_REPLACE(
+                            REGEXP_REPLACE(
+                              REGEXP_REPLACE(choices,
+                                '([⁰¹²³⁴⁵⁶⁷⁸⁹])0', '$1⁰', 1, 0, 'c'),
+                              '([⁰¹²³⁴⁵⁶⁷⁸⁹])1', '$1¹', 1, 0, 'c'),
+                            '([⁰¹²³⁴⁵⁶⁷⁸⁹])2', '$1²', 1, 0, 'c'),
+                          '([⁰¹²³⁴⁵⁶⁷⁸⁹])3', '$1³', 1, 0, 'c'),
+                        '([⁰¹²³⁴⁵⁶⁷⁸⁹])4', '$1⁴', 1, 0, 'c'),
+                      '([⁰¹²³⁴⁵⁶⁷⁸⁹])5', '$1⁵', 1, 0, 'c'),
+                    '([⁰¹²³⁴⁵⁶⁷⁸⁹])6', '$1⁶', 1, 0, 'c'),
+                  '([⁰¹²³⁴⁵⁶⁷⁸⁹])7', '$1⁷', 1, 0, 'c'),
+                '([⁰¹²³⁴⁵⁶⁷⁸⁹])8', '$1⁸', 1, 0, 'c'),
+              '([⁰¹²³⁴⁵⁶⁷⁸⁹])9', '$1⁹', 1, 0, 'c')
+        ELSE choices
+    END
+WHERE problem_code LIKE 'KMMLU_%'
+  AND CONCAT(question_text, ' ', IFNULL(choices, '')) REGEXP '[⁰¹²³⁴⁵⁶⁷⁸⁹][0-9]';
+
+-- 6) 비표준 LaTeX 매크로(\differentialD -> \mathrm{d}) 일괄 표준화 (개념 사전 & 문제 본문/해설)
 UPDATE math_concepts
 SET name = REPLACE(name, '\\differentialD', '\\mathrm{d}'),
     description = CASE
@@ -71,13 +341,13 @@ SET question_text = REPLACE(question_text, '\\differentialD', '\\mathrm{d}'),
 WHERE INSTR(question_text, '\\differentialD') > 0
    OR (solution IS NOT NULL AND INSTR(solution, '\\differentialD') > 0);
 
--- 6) 정답 문항이 오답노트로 잘못 등록된 기존 테스트 레코드 정리
+-- 7) 정답 문항이 오답노트로 잘못 등록된 기존 테스트 레코드 정리
 UPDATE study_log_detail
 SET is_wrong_note = 0
 WHERE is_correct = 1
   AND is_wrong_note = 1;
 
--- 7) 이미지 필수 · 조건 누락 · 표 셀 수식 깨짐 불량 문항 안전 삭제
+-- 8) 이미지 필수 · 조건 누락 · 표 셀 수식 깨짐 불량 문항 안전 삭제
 --    (이미 풀이/AI로그/게시글에 참조된 문항은 FK 보호를 위해 자동 제외)
 DELETE FROM math_problems
 WHERE (
@@ -96,10 +366,14 @@ WHERE (
 
 SET SQL_SAFE_UPDATES = 1;
 
--- [실행 후] 정제 완료 문항 수 및 학교급·영역별 분포 확인
+-- [실행 후] 최종 문항 수 및 방금 수정된 샘플 검증
 SELECT COUNT(*) AS after_problem_count FROM math_problems;
 
-SELECT school, category, COUNT(*) AS cnt
+SELECT problem_id, problem_code, question_text
 FROM math_problems
-GROUP BY school, category
-ORDER BY school, category;
+WHERE problem_code IN (
+    'KMMLU_Math_train_5',
+    'KMMLU_Math_train_9',
+    'KMMLU_Math_test_10'
+)
+ORDER BY problem_id;

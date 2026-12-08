@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { getTrailNodeDetail } from '@/api/trail'
 import MathContent from '@/components/common/MathContent.vue'
 import { getErrorMessage } from '@/utils/error'
+import { formatMathPreview } from '@/utils/mathPreview'
 
 const route = useRoute()
 
@@ -26,15 +27,7 @@ function formatDesc(desc) {
 }
 
 function previewText(raw) {
-  if (!raw) return ''
-  const plain = raw
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/```html[\s\S]*?```/gi, ' [표 포함] ')
-    .replace(/<table[\s\S]*?<\/table>/gi, ' [표 포함] ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return plain.length > 110 ? `${plain.slice(0, 110)}…` : plain
+  return formatMathPreview(raw, 110)
 }
 
 async function fetchNode() {

@@ -5,6 +5,7 @@ import { getProblemFilters, getProblems } from '@/api/problem'
 import AppPagination from '@/components/common/AppPagination.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import { getErrorMessage } from '@/utils/error'
+import { formatMathPreview } from '@/utils/mathPreview'
 
 const route = useRoute()
 const router = useRouter()
@@ -96,15 +97,7 @@ async function fetchList() {
 }
 
 function previewQuestion(raw) {
-  if (!raw) return ''
-  const plain = raw
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/```html[\s\S]*?```/gi, ' [표 포함] ')
-    .replace(/<table[\s\S]*?<\/table>/gi, ' [표 포함] ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return plain.length > 130 ? `${plain.slice(0, 130)}…` : plain
+  return formatMathPreview(raw, 130)
 }
 
 function diffClass(difficulty) {
@@ -131,7 +124,7 @@ onMounted(fetchFilters)
       <div>
         <h1 class="page-title">수학 문제은행</h1>
         <p class="page-sub">
-          중·고·대학 2,010문항 · 풀고 틀리면 선수 개념 역추적과 손글씨 AI 첨삭까지 한 번에 연결돼요.
+          중·고·대학 1,956문항 · 풀고 틀리면 선수 개념 역추적과 손글씨 AI 첨삭까지 한 번에 연결돼요.
         </p>
       </div>
       <div class="head-actions">
