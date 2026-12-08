@@ -65,10 +65,11 @@
         VALUES (#{memberId}, #{studyDate}, #{title}, #{memo})
     </insert>
 
-    <update id="updateLog" parameterType="StudyLog">
+	<update id="updateLog" parameterType="StudyLog">
         UPDATE study_log
-        SET title = #{title},
-            memo  = #{memo}
+        SET study_date = #{studyDate},
+            title      = #{title},
+            memo       = #{memo}
         WHERE log_id = #{logId}
     </update>
 

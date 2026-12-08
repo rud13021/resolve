@@ -67,6 +67,9 @@ public class StudyLogService {
     @Transactional
     public void updateLog(Long memberId, Long logId, StudyLogRequest request) {
         StudyLog log = getOwnedLog(memberId, logId);
+        if (request.studyDate() != null) {
+            log.setStudyDate(request.studyDate());
+        }
         if (request.title() != null && !request.title().isBlank()) {
             log.setTitle(request.title().trim());
         }
