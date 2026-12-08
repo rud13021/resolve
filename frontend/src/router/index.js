@@ -74,6 +74,59 @@ const router = createRouter({
       component: () => import('@/views/challenge/ChallengeListView.vue'),
     },
 
+    // 문제은행 · 풀이 · 개념 트레일 · 오답 클리닉 · 대시보드 (최경환)
+    {
+      path: '/problems',
+      name: 'problems',
+      component: () => import('@/views/problem/ProblemListView.vue'),
+    },
+    {
+      path: '/problems/:problemId(\\d+)',
+      name: 'problem-solve',
+      component: () => import('@/views/problem/ProblemSolveView.vue'),
+    },
+    {
+      path: '/trails',
+      name: 'trails',
+      component: () => import('@/views/trail/TrailListView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/trails/nodes/:conceptId(\\d+)',
+      name: 'trail-node',
+      component: () => import('@/views/trail/TrailNodeView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/trails/:category',
+      name: 'trail-detail',
+      component: () => import('@/views/trail/TrailDetailView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/wrong-notes',
+      name: 'wrong-notes',
+      component: () => import('@/views/wrongnote/WrongNoteListView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/wrong-notes/:detailId(\\d+)',
+      name: 'wrong-note-detail',
+      component: () => import('@/views/wrongnote/WrongNoteDetailView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/dashboard',
+      name: 'dashboard',
+      component: () => import('@/views/dashboard/DashboardView.vue'),
+      meta: { requiresAuth: true },
+    },
+    // 3분 개념 진단 (최경환)
+    {
+      path: '/diagnostic',
+      name: 'diagnostic',
+      component: () => import('@/views/diagnostic/DiagnosticView.vue'),
+    },
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',

@@ -94,7 +94,7 @@ public class StudyLogService {
 
         Long targetLogId = resolveOrCreateLogId(memberId, request.logId());
         boolean correct = AnswerGrader.isCorrect(request.submittedAnswer(), problem.answer());
-        boolean wrongNote = request.addToWrongNote() != null ? request.addToWrongNote() : !correct;
+        boolean wrongNote = !correct && !Boolean.FALSE.equals(request.addToWrongNote());
 
         StudyLogDetail detail = StudyLogDetail.builder()
                 .logId(targetLogId)

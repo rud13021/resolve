@@ -14,6 +14,7 @@ import 'katex/dist/katex.min.css'
 const props = defineProps({
   content: { type: String, default: '' },
   mode: { type: String, default: 'text' },
+  inline: { type: Boolean, default: false },
 })
 
 const el = ref(null)
@@ -24,6 +25,10 @@ const MATH_DELIMITERS = [
   { left: '\\(', right: '\\)', display: false },
   { left: '$', right: '$', display: false },
 ]
+
+const KATEX_MACROS = {
+  '\\differentialD': '\\mathrm{d}',
+}
 
 function escapeHtml(text) {
   return text
@@ -37,19 +42,20 @@ function escapeHtml(text) {
 const safeHtml = computed(() => {
   const content = props.content ?? ''
   if (props.mode === 'html') {
-    // 줄바꿈(\n)은 <br> 로 바꾸고, 스크립트 · 이벤트 속성 등은 제거한다. (table 의 style 속성은 유지)
     return DOMPurify.sanitize(content.replace(/\n/g, '<br>'), {
       FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'],
     })
   }
-  return escapeHtml(content).replace(/\n/g, '<br>')
+  const escaped = escapeHtml(content)
+  return props.inline ? escaped : escaped.replace(/\n/g, '<br>')
 })
 
 function renderMath() {
   if (!el.value) return
   renderMathInElement(el.value, {
     delimiters: MATH_DELIMITERS,
-    throwOnError: false, // 잘못된 수식은 빨간 원문으로 표시하고 화면은 깨지지 않게
+    macros: KATEX_MACROS,
+    throwOnError: false,
     ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
   })
 }
@@ -60,13 +66,20 @@ watch(safeHtml, () => nextTick(renderMath))
 
 <template>
   <!-- eslint-disable-next-line vue/no-v-html -- DOMPurify / escapeHtml 로 정제된 HTML 만 넣는다 -->
-  <div ref="el" class="math-content" v-html="safeHtml"></div>
+  <span v-if="inline" ref="el" class="math-content math-inline" v-html="safeHtml" />
+  <!-- eslint-disable-next-line vue/no-v-html -- DOMPurify / escapeHtml 로 정제된 HTML 만 넣는다 -->
+  <div v-else ref="el" class="math-content" v-html="safeHtml" />
 </template>
 
 <style scoped>
 .math-content {
   line-height: 1.8;
   overflow-wrap: anywhere;
+}
+
+.math-content.math-inline {
+  display: inline;
+  line-height: inherit;
 }
 
 .math-content :deep(table) {

@@ -1,8 +1,8 @@
 # 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (for 팀원 & AI)
 
 > **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD, 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
-> **관련 파일**: `docs/schema.sql`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/output_csv/*.csv`  
-> **최종 데이터 버전**: `v2.0` (2026-12-01 전수 무결성 보정 완료 — **1,976문항**)
+> **관련 파일**: `docs/schema.sql`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
+> **최종 데이터 버전**: `v2.1` (2026-12-08 3차 SQL 일괄 정제 완료 — **1,956문항**)
 
 ---
 
@@ -10,11 +10,11 @@
 
 - **DBMS**: MySQL 8.4 (InnoDB)
 - **Database Name**: `resolve_db`
-- **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤` 원형 보존)
-- **마스터 데이터 적재 현황 (`v2.0` 최종)**:
+- **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 위첨자 `ᶜ` 원형 보존)
+- **마스터 데이터 적재 현황 (`v2.1` 최종)**:
   - `math_concepts`: **1,631건** (초·중·고 수학 개념 사전)
   - `math_concept_edges`: **3,446건** (상위 → 선수 개념 지식 그래프)
-  - `math_problems`: **1,976건** (중학교 821 / 고등학교 954 / 대학교 201 — 객관식 1,520 / 주관식 456)
+  - `math_problems`: **1,956건** (중학교 801 / 고등학교 954 / 대학교 201)
 
 ---
 
@@ -30,10 +30,11 @@
    - CSV에 있던 `math_concept_edges.(from_name, to_name)`과 `math_problems.concept_name`은 중복 컬럼이므로 테이블에 저장하지 않습니다. 개념명이 필요할 때는 `math_concepts`와 `JOIN`해서 조회합니다.
 3. **문제 PK 및 본문 렌더링 주의**
    - `math_problems`의 PK는 자동 증가 정수 **`problem_id` (`BIGINT`)**이며, 원본 코드 `problem_code`는 `UNIQUE` 키입니다. API 경로와 FK 참조는 모두 `problem_id`를 사용합니다.
-   - `question_text`와 `solution`은 `MEDIUMTEXT`이며, **LaTeX 수식(`$...$`, `\[...\]`)과 HTML `<table>` 태그**가 함께 들어 있습니다. 프론트엔드에서 KaTeX/MathJax + HTML 안전 렌더링을 함께 처리해야 합니다.
+   - `question_text`와 `solution`은 `MEDIUMTEXT`이며, **LaTeX 수식(`$...$`, `\[...\]`)과 HTML `<table>` 태그**가 함께 들어 있습니다. 프론트엔드에서 `MathContent`(KaTeX + DOMPurify)로 안전 렌더링을 처리하며, 개념명·정답에도 `$...$` 수식이 포함될 수 있으므로 `inline` 모드를 사용합니다.
    - 객관식 정답(`answer`)은 `①~⑤` 단일 문자로 통일되어 있으며, 주관식의 `choices` 컬럼은 `NULL`입니다.
 4. **카테고리 표기 통일 & 대시보드 조회 최적화**
    - `category`는 총 11개 정제 영역으로 통일되어 있습니다. (`문자와 식`, `확률과 통계`, `고등심화(대수/미적분)`, `문자와 식(대수)`, `수와 연산`, `대학수학(미적분/선형대수)`, `대학수학(현대대수)`, `함수와 수열`, `기하`, `함수`, `미적분`)
+   - 슬래시(`/`)가 포함된 영역명(`고등심화(대수/미적분)`, `대학수학(미적분/선형대수)`) 조회 시 URL Path 인코딩 차단을 피하기 위해 쿼리 파라미터 엔드포인트(`GET /api/trails/detail?category=...`)를 사용합니다.
    - `study_log_detail` 테이블은 오답노트 및 영역별 취약점 대시보드 조회 성능(`JOIN` 최소화)을 위해 `member_id` 컬럼을 의도적으로 포함(역정규화)했습니다.
 
 ---
@@ -72,21 +73,21 @@ erDiagram
 
 ## 📋 4. 도메인별 테이블 요약
 
-| 도메인          | 테이블명                | 주요 역할 및 핵심 컬럼                                                                                                         | 대응 요구사항    |
-| :-------------- | :---------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :--------------- |
-| **수학 마스터** | `math_concepts`         | 초·중·고 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`)                                                | 지식 그래프 노드 |
-| **수학 마스터** | `math_concept_edges`    | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                 | 지식 그래프 엣지 |
-| **수학 마스터** | `math_problems`         | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`)                       | 문제 풀이 / 추천 |
-| **회원/소셜**   | `member`                | 회원 정보 (`email` 로그인 ID, `password` BCrypt, `school_level`, `daily_goal_count`, `status`)                                 | F1306~F1310      |
-| **회원/소셜**   | `member_follow`         | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                             | F1311            |
-| **학습/오답**   | `study_log`             | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                     | F1301~F1304      |
-| **학습/오답**   | `study_log_detail`      | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                         | F1301~F1305      |
-| **챌린지**      | `challenge`             | 학습 챌린지 (`creator_id`, `category`, `target_count`, `start_date`, `end_date`)                                               | F1312            |
-| **챌린지**      | `challenge_participant` | 참여자 및 달성률 (`current_count`, `progress_rate`, `status`)                                                                  | F1313            |
-| **커뮤니티**    | `board`                 | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그)                                          | F1314            |
-| **커뮤니티**    | `comment`               | 게시글 댓글 (`board_id`, `member_id`, `content`)                                                                               | F1315            |
-| **AI 심화**     | `ai_coaching_log`       | RAG 튜터 & Vision 손글씨 채점 로그 (`coaching_type`: `RAG_TUTOR`/`VISION_GRADING`, `traced_concept_ids` JSON, `partial_score`) | F1316~F1317      |
-| **AI 심화**     | `ai_weekly_report`      | 주간 메타인지 리포트 (`weak_category`, `root_concept_id`, `summary_json` JSON, `ai_report_content`)                            | 주간 AI 리포트   |
+| 도메인          | 테이블명                | 주요 역할 및 핵심 컬럼                                                                                                         | 대응 요구사항             |
+| :-------------- | :---------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :------------------------ |
+| **수학 마스터** | `math_concepts`         | 초·중·고 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`)                                                | 지식 그래프 노드          |
+| **수학 마스터** | `math_concept_edges`    | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                 | 지식 그래프 엣지          |
+| **수학 마스터** | `math_problems`         | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`)                       | 문제 풀이 / 추천 / 트레일 |
+| **회원/소셜**   | `member`                | 회원 정보 (`email` 로그인 ID, `password` BCrypt, `school_level`, `daily_goal_count`, `status`)                                 | F1306~F1310               |
+| **회원/소셜**   | `member_follow`         | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                             | F1311                     |
+| **학습/오답**   | `study_log`             | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                     | F1301~F1304               |
+| **학습/오답**   | `study_log_detail`      | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                         | F1301~F1305               |
+| **챌린지**      | `challenge`             | 학습 챌린지 (`creator_id`, `category`, `target_count`, `start_date`, `end_date`)                                               | F1312                     |
+| **챌린지**      | `challenge_participant` | 참여자 및 달성률 (`current_count`, `progress_rate`, `status`)                                                                  | F1313                     |
+| **커뮤니티**    | `board`                 | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그)                                          | F1314                     |
+| **커뮤니티**    | `comment`               | 게시글 댓글 (`board_id`, `member_id`, `content`)                                                                               | F1315                     |
+| **AI 심화**     | `ai_coaching_log`       | RAG 튜터 & Vision 손글씨 채점 로그 (`coaching_type`: `RAG_TUTOR`/`VISION_GRADING`, `traced_concept_ids` JSON, `partial_score`) | F1316~F1317               |
+| **AI 심화**     | `ai_weekly_report`      | 주간 메타인지 리포트 (`weak_category`, `root_concept_id`, `summary_json` JSON, `ai_report_content`)                            | 주간 AI 리포트            |
 
 ---
 
@@ -121,7 +122,7 @@ ORDER BY depth ASC, concept_id ASC;
 
 ## 🚀 6. 팀원용 로컬 DB 세팅 & 업데이트 가이드
 
-> **안내**: 보정이 완료된 최종 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`fix_data_bugs.py`는 다시 실행할 필요가 없습니다.**
+> **안내**: 보정이 완료된 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`fix_data_bugs.py`는 다시 실행할 필요가 없습니다.** 적재 후 `data_pipeline/sql/clean_math_problems.sql`만 1회 실행하면 최종 `v2.1`(1,956문항) 상태가 됩니다.
 
 ### Case A. 로컬 DB를 처음 세팅하는 경우 (3분 완료)
 
@@ -137,34 +138,22 @@ ORDER BY depth ASC, concept_id ASC;
    winpty python load_csv_to_mysql.py   # Windows Git Bash
    # python load_csv_to_mysql.py        # PowerShell / CMD / macOS
    ```
+5. **3차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행
 
-### Case B. 기존 `v1.0` (2,010건)을 이미 적재해 둔 경우 (1분 갱신)
+### Case B. 기존 `v2.0` (1,976건)을 이미 적재해 둔 경우 (10초 갱신 — 권장)
 
-불량 문항 34건이 삭제되었으므로 `math_problems`만 한 번 비운 뒤 다시 적재해야 정확히 1,976건으로 맞춰집니다.
+기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 오타·표기·불량 문항만 안전하게 정리합니다(`TRUNCATE` 불필요).
 
 1. **최신 코드 받기**: `git pull origin main`
-2. **MySQL에서 `math_problems` 초기화**:
-   ```sql
-   USE resolve_db;
-   SET FOREIGN_KEY_CHECKS = 0;
-   TRUNCATE TABLE math_problems;
-   SET FOREIGN_KEY_CHECKS = 1;
-   ```
-3. **재적재 실행**:
-   ```bash
-   cd data_pipeline
-   winpty python load_csv_to_mysql.py
-   ```
+2. **3차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(멱등 스크립트로 여러 번 실행해도 안전)_
 
 ### ✅ 최종 정상 적재 확인 (공통)
 
-터미널에 아래 건수가 출력되면 완료입니다.
-
 ```text
-=== DB 적재 검증 ===
+=== DB 적재 최종 검증 (v2.1) ===
  - math_concepts: 1,631건
  - math_concept_edges: 3,446건
- - math_problems: 1,976건
+ - math_problems: 1,956건 (중학교 801 / 고등학교 954 / 대학교 201)
 ```
 
 ---
@@ -177,3 +166,9 @@ ORDER BY depth ASC, concept_id ASC;
   - 주관식 `choices` 오염 및 `answer` 앞 원문자(`①~⑤`)·`=` 기호 37건 정리
   - HTML 태그·더미 문구 제거 및 학년/단원 필터링 TF-IDF로 `concept_id` 정밀 재매핑
   - `math_concepts.name` 리터럴 `\n` 노이즈 5건 제거
+- **`v2.1` (2026-12-08)**: 실화면 QA 기반 3차 SQL 일괄 정제 (`data_pipeline/sql/clean_math_problems.sql` 적용)
+  - 본문 OCR 오타 일괄 교정 (`옿지`→`옳지`, `앝은`→`않은`, `올지 않은`→`옳지 않은`, `qkswlfmadl`→`반지름이`)
+  - 객관식 보기 `⑤` 중복 표기 4건 정리
+  - KMMLU 집합·여사건 평문 여집합 표기 6건 위첨자(`Ac`→`Aᶜ`, `Bc`→`Bᶜ`, `)c`→`)ᶜ`) 일괄 교정 (`KMMLU_Math_train_14`, `18`, `41`, `test_171`, `220`, `289`)
+  - 이미지 필수·조건 누락·표 셀 수식 깨짐 불량 문항 20건 안전 삭제 (`1,976건 → 1,956건`, 중학교 801 / 고등학교 954 / 대학교 201)
+  - 정답 문항이 오답노트로 잘못 등록된 기존 테스트 레코드 정리
