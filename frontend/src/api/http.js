@@ -7,7 +7,8 @@ import { getToken } from '@/utils/token'
  *   PC(localhost:5173)와 모바일(192.168.x.x:5173) 모두 CORS·방화벽 없이 정상 동작한다.
  * - 요청: 저장된 accessToken 이 있으면 Authorization: Bearer <token> 자동 첨부
  * - 응답: 백엔드 공통 포맷 { success, data, message } 를 그대로 반환
- * - 401: 로그인 상태를 지우고 로그인 페이지로 이동 (로그인 요청 자체의 401 은 제외)
+ * - 401: 로그인 상태를 지우고 로그인 페이지로 이동 (로그인 · Google 로그인 등 /api/auth/ 요청의 401 은 제외)
+ *        로그인돼 있다가 401 을 받은 경우 reason=expired 를 붙여 만료 안내를 보여 준다.
  */
 const baseURL = import.meta.env.DEV ? '' : import.meta.env.VITE_API_BASE_URL || ''
 
@@ -27,18 +28,25 @@ http.interceptors.request.use((config) => {
 http.interceptors.response.use(
   (response) => response.data,
   async (error) => {
-    const isLoginRequest = error.config?.url?.includes('/api/auth/login')
-    if (error.response?.status === 401 && !isLoginRequest) {
+    // /api/auth/ 의 401 은 "로그인에 실패했다" 는 뜻이지 세션이 만료된 것이 아니므로, 화면이 직접 안내한다.
+    const isAuthRequest = error.config?.url?.includes('/api/auth/')
+    if (error.response?.status === 401 && !isAuthRequest) {
       // 순환 import 를 피하기 위해 store · router 는 필요할 때 불러온다.
       const [{ useAuthStore }, { default: router }] = await Promise.all([
         import('@/stores/auth'),
         import('@/router'),
       ])
-      useAuthStore().clearAuth()
+      const auth = useAuthStore()
+      const wasLoggedIn = auth.isLoggedIn
+      if (wasLoggedIn) auth.expireSession()
+      else auth.clearAuth()
 
       const current = router.currentRoute.value
       if (current.meta.requiresAuth) {
-        router.push({ name: 'login', query: { redirect: current.fullPath } })
+        router.push({
+          name: 'login',
+          query: { redirect: current.fullPath, reason: wasLoggedIn ? 'expired' : 'required' },
+        })
       }
     }
     return Promise.reject(error)

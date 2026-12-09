@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.auth.verification.EmailVerificationMapper">
+
+    <insert id="insert" parameterType="com.ssafy.resolve.domain.auth.verification.EmailVerification"
+            useGeneratedKeys="true" keyProperty="verificationId">
+        INSERT INTO email_verification (email, purpose, code_hash, attempt_count, expires_at, created_at)
+        VALUES (#{email}, #{purpose}, #{codeHash}, #{attemptCount}, #{expiresAt}, #{createdAt})
+    </insert>
+
+    <select id="findLatest" resultType="com.ssafy.resolve.domain.auth.verification.EmailVerification">
+        SELECT verification_id, email, purpose, code_hash, attempt_count, expires_at, verified_at, created_at
+        FROM email_verification
+        WHERE email = #{email} AND purpose = #{purpose}
+        ORDER BY created_at DESC, verification_id DESC
+        LIMIT 1
+    </select>
+
+    <delete id="deleteByEmailAndPurpose">
+        DELETE FROM email_verification
+        WHERE email = #{email} AND purpose = #{purpose}
+    </delete>
+
+    <update id="increaseAttemptCount">
+        UPDATE email_verification
+        SET attempt_count = attempt_count + 1
+        WHERE verification_id = #{verificationId}
+    </update>
+
+    <update id="markVerified">
+        UPDATE email_verification
+        SET verified_at = #{verifiedAt}
+        WHERE verification_id = #{verificationId} AND verified_at IS NULL
+    </update>
+</mapper>

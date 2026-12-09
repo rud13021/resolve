@@ -162,6 +162,47 @@ h4 {
   color: var(--color-danger);
 }
 
+/* 필드 아래 상태 안내 (중복 확인 결과 · 비밀번호 일치 여부 등) */
+.field .field-status {
+  font-size: 13px;
+  color: var(--color-text-sub);
+}
+
+.field .field-status.success {
+  color: var(--color-success);
+}
+
+/* 체크박스 한 줄 (약관 동의 등) */
+.field label.check,
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.check input[type='checkbox'] {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--color-primary);
+}
+
+/* 글자처럼 보이는 버튼 (약관 보기 등) */
+.btn-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .input {
   width: 100%;
   min-height: 44px;
@@ -288,6 +329,11 @@ h4 {
   background: var(--color-success-bg);
   border-color: #a7f3d0;
   color: var(--color-success);
+}
+
+.alert-info {
+  background: #edf2ff;
+  color: var(--color-primary-hover);
 }
 
 .text-link {

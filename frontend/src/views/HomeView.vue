@@ -1,10 +1,15 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { getDashboardSummary } from '@/api/dashboard'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+
+// 가입 직후(?welcome=1)에만 환영 메시지를 보여 준다. 새로고침하면 다시 뜨지 않게 쿼리는 바로 지운다.
+const welcome = ref(false)
 
 const summary = ref(null)
 const loadingSummary = ref(false)
@@ -68,11 +73,22 @@ async function fetchSummary() {
 }
 
 watch(() => auth.isLoggedIn, fetchSummary)
-onMounted(fetchSummary)
+onMounted(() => {
+  if (route.query.welcome && auth.isLoggedIn) {
+    welcome.value = true
+    router.replace({ name: 'home' })
+  }
+  fetchSummary()
+})
 </script>
 
 <template>
   <div class="home-page">
+    <p v-if="welcome" class="alert alert-success welcome" role="status">
+      {{ auth.member?.nickname ? `${auth.member.nickname}님, ` : '' }}가입을 환영해요! 이제 오답의
+      원인을 함께 찾아봐요.
+    </p>
+
     <!-- 1. 비대칭 수학 노트 Hero + 라이브 프리뷰 카드 -->
     <section class="hero">
       <div class="hero-copy">
@@ -281,6 +297,10 @@ onMounted(fetchSummary)
 </template>
 
 <style scoped>
+.welcome {
+  margin: 0;
+}
+
 .home-page {
   display: flex;
   flex-direction: column;
