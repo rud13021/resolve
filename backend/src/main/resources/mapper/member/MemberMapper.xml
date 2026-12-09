@@ -3,15 +3,15 @@
 <mapper namespace="com.ssafy.resolve.domain.member.mapper.MemberMapper">
 
     <sql id="memberColumns">
-        member_id, email, password, name, nickname, school_level, grade, target_level,
+        member_id, email, login_id, password, provider, provider_id, name, nickname, school_level, grade, target_level,
         daily_goal_count, role, status, created_at, updated_at
     </sql>
 
     <insert id="insert" parameterType="Member" useGeneratedKeys="true" keyProperty="memberId">
-        INSERT INTO member (email, password, name, nickname, school_level, grade, target_level,
-                            daily_goal_count, role, status)
-        VALUES (#{email}, #{password}, #{name}, #{nickname}, #{schoolLevel}, #{grade}, #{targetLevel},
-                #{dailyGoalCount}, #{role}, #{status})
+        INSERT INTO member (email, login_id, password, provider, provider_id, name, nickname, school_level, grade,
+                            target_level, daily_goal_count, role, status)
+        VALUES (#{email}, #{loginId}, #{password}, #{provider}, #{providerId}, #{name}, #{nickname}, #{schoolLevel}, #{grade},
+                #{targetLevel}, #{dailyGoalCount}, #{role}, #{status})
     </insert>
 
     <select id="findById" resultType="Member">
@@ -26,8 +26,24 @@
         WHERE email = #{email}
     </select>
 
+    <select id="findByLoginId" resultType="Member">
+        SELECT <include refid="memberColumns"/>
+        FROM member
+        WHERE login_id = #{loginId}
+    </select>
+
+    <select id="findByProvider" resultType="Member">
+        SELECT <include refid="memberColumns"/>
+        FROM member
+        WHERE provider = #{provider} AND provider_id = #{providerId}
+    </select>
+
     <select id="existsByEmail" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM member WHERE email = #{email})
+    </select>
+
+    <select id="existsByLoginId" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM member WHERE login_id = #{loginId})
     </select>
 
     <select id="existsByNickname" resultType="boolean">
@@ -50,6 +66,11 @@
             <if test="dailyGoalCount != null">daily_goal_count = #{dailyGoalCount},</if>
         </set>
         WHERE member_id = #{memberId}
+    </update>
+
+    <!-- 아이디가 아직 없는 회원만 설정된다. (이미 있으면 0행 → 서비스에서 "이미 설정됨"으로 처리) -->
+    <update id="updateLoginId">
+        UPDATE member SET login_id = #{loginId} WHERE member_id = #{memberId} AND login_id IS NULL
     </update>
 
     <update id="updatePassword">

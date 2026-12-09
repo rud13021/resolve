@@ -23,6 +23,18 @@ public class Member {
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_INACTIVE = "INACTIVE";
 
+    /** 가입 방식. LOCAL = 이메일 · 비밀번호, GOOGLE = Google 계정 (비밀번호 없음) */
+    public static final String PROVIDER_LOCAL = "LOCAL";
+    public static final String PROVIDER_GOOGLE = "GOOGLE";
+
+    /**
+     * 로그인 아이디 규칙: 영문 소문자로 시작, 영문 소문자 · 숫자 · 밑줄(_), 4~20자.
+     * '@' 를 허용하지 않아 로그인 입력값이 이메일인지 아이디인지 구분할 수 있다.
+     * 프론트 constants/member.js 의 LOGIN_ID_PATTERN 과 같은 규칙.
+     */
+    public static final String LOGIN_ID_REGEX = "^[a-z][a-z0-9_]{3,19}$";
+    public static final String LOGIN_ID_MESSAGE = "아이디는 영문 소문자로 시작하는 4~20자의 영문 소문자 · 숫자 · 밑줄(_)로 입력해 주세요.";
+
     /**
      * 탈퇴한 회원의 글 · 댓글 작성자 표시용 닉네임.
      * 일반 회원이 이 닉네임을 쓰면 탈퇴 회원과 구분할 수 없으므로 가입 · 수정에서 막는다.
@@ -47,7 +59,11 @@ public class Member {
 
     private Long memberId;
     private String email;
+    /** 로그인 아이디. Google 로 가입한 회원과 아이디 도입 전에 가입한 회원은 null */
+    private String loginId;
     private String password;
+    private String provider;
+    private String providerId;
     private String name;
     private String nickname;
     private String schoolLevel;
@@ -61,5 +77,10 @@ public class Member {
 
     public boolean isActive() {
         return STATUS_ACTIVE.equals(status);
+    }
+
+    /** Google 로 가입한 회원은 비밀번호가 없다. (비밀번호 로그인 · 변경 불가) */
+    public boolean hasPassword() {
+        return password != null;
     }
 }

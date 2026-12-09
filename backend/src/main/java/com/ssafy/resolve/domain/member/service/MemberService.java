@@ -90,6 +90,29 @@ public class MemberService {
         return MemberResponse.from(memberMapper.findById(memberId));
     }
 
+    /**
+     * 아이디 설정. 아이디 없이 가입한 회원이 한 번만 정할 수 있고, 정한 뒤에는 바꿀 수 없다.
+     * Google 로 가입한 회원은 비밀번호가 없어 아이디로 로그인할 수 없으므로 설정하지 않는다.
+     */
+    @Transactional
+    public MemberResponse setLoginId(Long memberId, String loginId) {
+        Member member = getActiveMember(memberId);
+        if (!member.hasPassword()) {
+            throw new BusinessException(ErrorCode.LOGIN_ID_NOT_ALLOWED);
+        }
+        if (member.getLoginId() != null) {
+            throw new BusinessException(ErrorCode.LOGIN_ID_ALREADY_SET);
+        }
+        if (memberMapper.existsByLoginId(loginId)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        }
+        // 조회와 저장 사이에 다른 요청이 먼저 아이디를 넣었으면 0행이 된다.
+        if (memberMapper.updateLoginId(memberId, loginId) == 0) {
+            throw new BusinessException(ErrorCode.LOGIN_ID_ALREADY_SET);
+        }
+        return MemberResponse.from(memberMapper.findById(memberId));
+    }
+
     /** F1309 회원 탈퇴 (Soft Delete: status = 'INACTIVE') */
     @Transactional
     public void withdraw(Long memberId) {
@@ -115,6 +138,9 @@ public class MemberService {
     }
 
     private void changePassword(Member member, String currentPassword, String newPassword) {
+        if (!member.hasPassword()) {
+            throw new BusinessException(ErrorCode.PASSWORD_NOT_SET);
+        }
         if (!StringUtils.hasText(currentPassword)) {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_REQUIRED);
         }

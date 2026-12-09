@@ -1,5 +1,6 @@
 package com.ssafy.resolve.domain.member.controller;
 
+import com.ssafy.resolve.domain.member.dto.LoginIdRequest;
 import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
@@ -46,6 +47,14 @@ public class MemberController {
     public ApiResponse<MemberResponse> updateMe(@LoginMember Long memberId,
                                                 @Valid @RequestBody MemberUpdateRequest request) {
         return ApiResponse.ok(memberService.updateMe(memberId, request), "회원 정보가 수정되었습니다.");
+    }
+
+    @Operation(summary = "아이디 설정",
+            description = "아이디 없이 가입한 회원이 로그인에 쓸 아이디를 한 번만 정합니다. 정한 뒤에는 바꿀 수 없고, Google 가입 회원은 설정할 수 없습니다.")
+    @PutMapping("/me/login-id")
+    public ApiResponse<MemberResponse> setLoginId(@LoginMember Long memberId,
+                                                  @Valid @RequestBody LoginIdRequest request) {
+        return ApiResponse.ok(memberService.setLoginId(memberId, request.loginId()), "아이디가 설정되었습니다.");
     }
 
     @Operation(summary = "회원 탈퇴", description = "F1309 · 계정을 비활성화(INACTIVE)합니다. 이후 로그인할 수 없습니다.")

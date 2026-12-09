@@ -86,7 +86,10 @@ const router = createRouter({
 router.beforeEach((to) => {
   const auth = useAuthStore()
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
-    return { name: 'login', query: { redirect: to.fullPath } }
+    // 로그인 화면이 "왜 여기로 왔는지" 안내할 수 있게 reason 을 함께 넘긴다.
+    // (새로고침 직후 토큰이 만료된 것으로 확인된 경우에도 만료 안내가 나오도록 store 의 sessionExpired 를 본다)
+    const reason = auth.sessionExpired ? 'expired' : 'required'
+    return { name: 'login', query: { redirect: to.fullPath, reason } }
   }
   if (to.meta.guestOnly && auth.isLoggedIn) {
     return { name: 'home' }
