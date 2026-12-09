@@ -52,4 +52,14 @@ public class TrailController {
             @RequestParam(required = false) String school) {
         return ApiResponse.ok(trailService.getTrailNodeDetail(memberId, conceptId, school));
     }
+    
+    @Operation(summary = "특정 영역 개념 트레일 로드맵 상세 (쿼리 파라미터 방식)",
+            description = "영역명에 '/'가 포함된 경우에도 안전하게 로드맵을 조회합니다.")
+    @GetMapping("/detail")
+    public ApiResponse<TrailDetailResponse> getTrailDetailByQuery(
+            @LoginMember Long memberId,
+            @RequestParam String category,
+            @RequestParam(required = false) String school) {
+        return ApiResponse.ok(trailService.getTrailDetail(memberId, category, school));
+    }
 }
