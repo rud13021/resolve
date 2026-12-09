@@ -33,7 +33,7 @@ public class ValidPasswordValidator implements ConstraintValidator<ValidPassword
             return "비밀번호는 8~64자로 입력해 주세요.";
         }
         if (PasswordPolicy.utf8Length(password) > PasswordPolicy.MAX_BYTES) {
-            return "비밀번호가 너무 깁니다. (한글은 1자에 3바이트, 최대 72바이트)";
+            return "비밀번호가 너무 깁니다. 한글·이모지를 줄이거나 더 짧게 입력해 주세요.";
         }
         return null;
     }

@@ -1,14 +1,13 @@
 package com.ssafy.resolve.global.exception;
 
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
 /**
  * 서비스 전역 에러 코드. 도메인별 에러는 이 enum 에 추가한다.
+ * 오류가 특정 입력 필드 때문이면 세 번째 인자로 필드 이름을 적는다. → 응답 data.field 로 내려가 프론트가 그 입력란 아래에 표시한다.
  */
 @Getter
-@RequiredArgsConstructor
 public enum ErrorCode {
 
     // 공통
@@ -23,15 +22,48 @@ public enum ErrorCode {
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다."),
 
     // 회원 · 인증
-    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
-    DUPLICATE_NICKNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
-    LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 일치하지 않습니다."),
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일입니다.", "email"),
+    DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다.", "loginId"),
+    DUPLICATE_NICKNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.", "nickname"),
+    LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디(이메일) 또는 비밀번호가 일치하지 않습니다."),
     INACTIVE_MEMBER(HttpStatus.UNAUTHORIZED, "탈퇴했거나 존재하지 않는 회원입니다."),
+    /** 로그인에서 비밀번호까지 맞았지만 탈퇴한 계정일 때. 프론트는 이 403 을 보고 복구할지 묻는다. */
+    WITHDRAWN_MEMBER(HttpStatus.FORBIDDEN, "탈퇴한 계정입니다. 계정을 복구하면 다시 이용할 수 있습니다."),
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."),
-    PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다."),
-    CURRENT_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "비밀번호를 변경하려면 현재 비밀번호를 입력해야 합니다."),
-    NEW_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "새 비밀번호를 입력해 주세요."),
-    RESERVED_NICKNAME(HttpStatus.BAD_REQUEST, "사용할 수 없는 닉네임입니다."),
+    PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다.", "currentPassword"),
+    CURRENT_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "비밀번호를 변경하려면 현재 비밀번호를 입력해야 합니다.", "currentPassword"),
+    NEW_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "새 비밀번호를 입력해 주세요.", "newPassword"),
+    RESERVED_NICKNAME(HttpStatus.BAD_REQUEST, "사용할 수 없는 닉네임입니다.", "nickname"),
+    LOGIN_ID_ALREADY_SET(HttpStatus.CONFLICT, "아이디는 한 번 정하면 바꿀 수 없습니다.", "loginId"),
+    LOGIN_ID_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Google 계정으로 가입한 회원은 아이디를 설정할 수 없습니다."),
+    PASSWORD_NOT_SET(HttpStatus.BAD_REQUEST, "Google 계정으로 가입한 회원은 비밀번호를 변경할 수 없습니다."),
+
+    // 이메일 인증번호 (회원가입 · 탈퇴 계정 복구)
+    EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "이메일 인증을 완료해 주세요.", "code"),
+    EMAIL_CODE_NOT_REQUESTED(HttpStatus.BAD_REQUEST, "인증번호를 먼저 받아 주세요.", "code"),
+    EMAIL_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증번호가 만료되었습니다. 인증번호를 다시 받아 주세요.", "code"),
+    EMAIL_CODE_ATTEMPTS_EXCEEDED(HttpStatus.BAD_REQUEST, "인증번호를 5회 틀렸습니다. 인증번호를 다시 받아 주세요.", "code"),
+    EMAIL_CODE_MISMATCH(HttpStatus.BAD_REQUEST, "인증번호가 일치하지 않습니다.", "code"),
+    EMAIL_CODE_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "인증번호를 방금 보냈습니다. 잠시 후 다시 받아 주세요."),
+    MAIL_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "메일 발송이 아직 설정되지 않았습니다."),
+    MAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "인증 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    ACCOUNT_ALREADY_ACTIVE(HttpStatus.CONFLICT, "탈퇴한 계정이 아닙니다. 그대로 로그인해 주세요."),
+
+    // Google 로그인
+    GOOGLE_LOGIN_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "Google 로그인이 아직 설정되지 않았습니다."),
+    GOOGLE_LOGIN_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "Google 인증 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    INVALID_GOOGLE_TOKEN(HttpStatus.UNAUTHORIZED, "Google 인증에 실패했습니다. 다시 시도해 주세요."),
+    GOOGLE_EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "이메일 인증이 완료된 Google 계정만 사용할 수 있습니다."),
+    EMAIL_REGISTERED_WITH_PASSWORD(HttpStatus.CONFLICT,
+            "이미 이메일과 비밀번호로 가입된 계정입니다. 이메일로 로그인해 주세요."),
+    /**
+     * Google 로 들어왔는데 같은 이메일로 이메일 · 비밀번호 가입했다가 탈퇴한 계정이 있을 때.
+     * Google 이 이메일 소유를 확인해 준 경우에만 쓰므로 탈퇴 사실을 알려 준다.
+     * 같은 409 인 EMAIL_REGISTERED_WITH_PASSWORD · DUPLICATE_EMAIL 과 구분하도록 응답 data.code 로 코드 이름을 내려 준다.
+     */
+    WITHDRAWN_PASSWORD_ACCOUNT(HttpStatus.CONFLICT,
+            "이 이메일로 가입했다가 탈퇴한 계정이 있습니다. 이메일과 비밀번호로 로그인하면 계정을 복구할 수 있습니다.",
+            null, true),
 
     // 팔로우
     CANNOT_FOLLOW_SELF(HttpStatus.BAD_REQUEST, "자기 자신은 팔로우할 수 없습니다."),
@@ -66,4 +98,26 @@ public enum ErrorCode {
 	
     private final HttpStatus status;
     private final String message;
+    /** 이 오류와 연결된 요청 필드 이름. 특정 필드의 문제가 아니면 null */
+    private final String field;
+    /**
+     * true 면 응답 data.code 로 이 코드의 이름을 내려 준다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있을 때만 켠다.
+     * (나머지 오류의 응답 형식은 그대로 둔다)
+     */
+    private final boolean codeExposed;
+
+    ErrorCode(HttpStatus status, String message) {
+        this(status, message, null);
+    }
+
+    ErrorCode(HttpStatus status, String message, String field) {
+        this(status, message, field, false);
+    }
+
+    ErrorCode(HttpStatus status, String message, String field, boolean codeExposed) {
+        this.status = status;
+        this.message = message;
+        this.field = field;
+        this.codeExposed = codeExposed;
+    }
 }

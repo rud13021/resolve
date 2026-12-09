@@ -17,3 +17,26 @@ export function getErrorMessage(
   }
   return fallback
 }
+
+/**
+ * 서버 오류가 어느 입력 필드에 대한 것인지 꺼낸다.
+ * 백엔드는 특정 필드의 오류(검증 실패 · 중복 등)일 때 { success: false, data: { field }, message } 로 응답한다.
+ * @returns 요청 필드 이름 (예: 'email', 'newPassword'). 특정 필드의 오류가 아니면 null
+ */
+export function getErrorField(error) {
+  return error?.response?.data?.data?.field ?? null
+}
+
+/**
+ * 같은 상태 코드의 오류를 구분해야 할 때 백엔드가 내려 주는 오류 코드 이름. { data: { code } }
+ * (백엔드 ErrorCode 중 codeExposed 인 것만 내려온다)
+ * @returns 오류 코드 이름 (예: 'WITHDRAWN_PASSWORD_ACCOUNT'). 없으면 null
+ */
+export function getErrorCode(error) {
+  return error?.response?.data?.data?.code ?? null
+}
+
+/** Google 로 들어왔는데 같은 이메일의 탈퇴한 이메일 · 비밀번호 계정이 있음 (409) */
+export function isWithdrawnPasswordAccountError(error) {
+  return error?.response?.status === 409 && getErrorCode(error) === 'WITHDRAWN_PASSWORD_ACCOUNT'
+}

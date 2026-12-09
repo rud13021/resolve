@@ -1,6 +1,7 @@
 package com.ssafy.resolve.global.exception;
 
 import com.ssafy.resolve.global.common.ApiResponse;
+import com.ssafy.resolve.global.common.ErrorDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
@@ -18,22 +19,28 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 전역 예외 처리 — 모든 오류를 { success: false, data: null, message } 형태로 응답한다.
+ * 오류가 특정 입력 필드 때문이면 data 에 { field } 를 담아, 프론트가 그 입력란 아래에 메시지를 보여 줄 수 있게 한다.
  */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
-        return toResponse(e.getErrorCode(), e.getMessage());
+    public ResponseEntity<ApiResponse<ErrorDetail>> handleBusiness(BusinessException e) {
+        ErrorCode errorCode = e.getErrorCode();
+        String code = errorCode.isCodeExposed() ? errorCode.name() : null;
+        return ResponseEntity.status(errorCode.getStatus())
+                .body(ApiResponse.fail(e.getMessage(), e.getField(), code));
     }
 
-    /** @Valid 검증 실패 → 첫 번째 필드 오류 메시지를 반환 */
+    /** @Valid 검증 실패 → 첫 번째 필드 오류의 메시지와 필드 이름을 반환 */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
+    public ResponseEntity<ApiResponse<ErrorDetail>> handleValidation(MethodArgumentNotValidException e) {
         FieldError fieldError = e.getBindingResult().getFieldError();
-        String message = fieldError != null ? fieldError.getDefaultMessage() : ErrorCode.INVALID_INPUT.getMessage();
-        return toResponse(ErrorCode.INVALID_INPUT, message);
+        if (fieldError == null) {
+            return toResponse(ErrorCode.INVALID_INPUT, ErrorCode.INVALID_INPUT.getMessage(), null);
+        }
+        return toResponse(ErrorCode.INVALID_INPUT, fieldError.getDefaultMessage(), fieldError.getField());
     }
 
     @ExceptionHandler({
@@ -79,5 +86,9 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ApiResponse<Void>> toResponse(ErrorCode errorCode, String message) {
         return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(message));
+    }
+
+    private ResponseEntity<ApiResponse<ErrorDetail>> toResponse(ErrorCode errorCode, String message, String field) {
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(message, field));
     }
 }

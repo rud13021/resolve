@@ -19,7 +19,7 @@ class PasswordValidationTest {
     private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
     private static SignupRequest signup(String password, String name) {
-        return new SignupRequest("a@b.com", password, name, "닉네임", "고등학교", null, null, null);
+        return new SignupRequest("a@b.com", "user01", password, name, "닉네임", "고등학교", null, null, null, true);
     }
 
     private static MemberUpdateRequest update(String newPassword) {
@@ -91,6 +91,6 @@ class PasswordValidationTest {
         assertThat(passwordMessages(VALIDATOR.validate(signup("short1", "이름"))))
                 .containsExactly("비밀번호는 8~64자로 입력해 주세요.");
         assertThat(passwordMessages(VALIDATOR.validate(signup("가".repeat(25), "이름"))))
-                .containsExactly("비밀번호가 너무 깁니다. (한글은 1자에 3바이트, 최대 72바이트)");
+                .containsExactly("비밀번호가 너무 깁니다. 한글·이모지를 줄이거나 더 짧게 입력해 주세요.");
     }
 }

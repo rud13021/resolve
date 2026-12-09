@@ -72,6 +72,18 @@ class MemberServiceUpdatePasswordTest {
     }
 
     @Test
+    void Google_로_가입해_비밀번호가_없는_회원은_비밀번호를_변경할_수_없다() {
+        when(memberMapper.findById(2L)).thenReturn(Member.builder()
+                .memberId(2L).nickname("구글회원").password(null).provider(Member.PROVIDER_GOOGLE)
+                .status(Member.STATUS_ACTIVE).build());
+        MemberUpdateRequest request = new MemberUpdateRequest(null, null, null, null, null, "anything", "password1");
+
+        assertThatThrownBy(() -> memberService.updateMe(2L, request))
+                .extracting("errorCode").isEqualTo(ErrorCode.PASSWORD_NOT_SET);
+        verify(memberMapper, never()).updatePassword(anyLong(), anyString());
+    }
+
+    @Test
     void 현재_비밀번호와_새_비밀번호를_함께_보내면_변경한다() {
         when(passwordEncoder.matches("current-pw", "hash")).thenReturn(true);
         when(passwordEncoder.encode("password1")).thenReturn("new-hash");

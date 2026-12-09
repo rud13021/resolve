@@ -32,6 +32,7 @@ public class SecurityConfig {
 
     /** 인증 없이 호출 가능한 GET API */
     private static final String[] PUBLIC_GET_PATHS = {
+            "/api/auth/check-email", "/api/auth/check-login-id", "/api/auth/check-nickname",
             "/api/problems", "/api/problems/**",
             "/api/concepts/**",
             "/api/challenges", "/api/challenges/*",
@@ -57,7 +58,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(SWAGGER_PATHS).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login", "/api/auth/restore",
+                                "/api/auth/restore/send-code", "/api/auth/email/send-code", "/api/auth/email/verify-code",
+                                "/api/auth/google", "/api/auth/google/signup", "/api/auth/google/restore",
+                                "/api/auth/google/restore/send-code").permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
