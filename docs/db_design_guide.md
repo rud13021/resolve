@@ -2,7 +2,7 @@
 
 > **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD, 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
 > **관련 파일**: `docs/schema.sql`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
-> **최종 데이터 버전**: `v2.1` (2026-12-08 3차 SQL 일괄 정제 완료 — **1,956문항**)
+> **최종 데이터 버전**: `v2.2` (2026-12-09 4차 정밀 QA SQL 일괄 정제 완료 — **1,951문항**)
 
 ---
 
@@ -10,17 +10,17 @@
 
 - **DBMS**: MySQL 8.4 (InnoDB)
 - **Database Name**: `resolve_db`
-- **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 위첨자 `ᶜ` 원형 보존)
-- **마스터 데이터 적재 현황 (`v2.1` 최종)**:
+- **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 유니코드 위·아래첨자 `²`, `ᶜ`, `ₙ` 원형 보존)
+- **마스터 데이터 적재 현황 (`v2.2` 최종)**:
   - `math_concepts`: **1,631건** (초·중·고 수학 개념 사전)
   - `math_concept_edges`: **3,446건** (상위 → 선수 개념 지식 그래프)
-  - `math_problems`: **1,956건** (중학교 801 / 고등학교 954 / 대학교 201)
+  - `math_problems`: **1,951건** (중학교 800 / 고등학교 950 / 대학교 201)
 
 ---
 
 ## 🚨 2. 개발자 & AI 필독 핵심 규칙 (주의사항)
 
-백엔드(Spring Boot/MyBatis), 프론트엔드(Vue 3), AI 서버(FastAPI) 구현 시 아래 4가지를 반드시 준수해야 합니다.
+백엔드(Spring Boot/MyBatis), 프론트엔드(Vue 3), AI 서버(FastAPI) 구현 시 아래 5가지를 반드시 준수해야 합니다.
 
 1. **`math_concept_edges` 방향성 주의 (가장 중요)**
    - **`from_concept_id` = 상위(후속) 개념**, **`to_concept_id` = 하위(선수) 개념**입니다.
@@ -30,12 +30,14 @@
    - CSV에 있던 `math_concept_edges.(from_name, to_name)`과 `math_problems.concept_name`은 중복 컬럼이므로 테이블에 저장하지 않습니다. 개념명이 필요할 때는 `math_concepts`와 `JOIN`해서 조회합니다.
 3. **문제 PK 및 본문 렌더링 주의**
    - `math_problems`의 PK는 자동 증가 정수 **`problem_id` (`BIGINT`)**이며, 원본 코드 `problem_code`는 `UNIQUE` 키입니다. API 경로와 FK 참조는 모두 `problem_id`를 사용합니다.
-   - `question_text`와 `solution`은 `MEDIUMTEXT`이며, **LaTeX 수식(`$...$`, `\[...\]`)과 HTML `<table>` 태그**가 함께 들어 있습니다. 프론트엔드에서 `MathContent`(KaTeX + DOMPurify)로 안전 렌더링을 처리하며, 개념명·정답에도 `$...$` 수식이 포함될 수 있으므로 `inline` 모드를 사용합니다.
+   - `question_text`와 `solution`은 `MEDIUMTEXT`이며, **LaTeX 수식(`$...$`, `\[...\]`)과 HTML `<table>` 태그**가 함께 들어 있습니다. 프론트엔드에서 `MathContent`(KaTeX + DOMPurify)로 안전 렌더링을 처리하고, 카드 미리보기 말줄임 시에는 `utils/mathPreview.js`를 사용해 수식·표 중간 절단을 방지합니다.
    - 객관식 정답(`answer`)은 `①~⑤` 단일 문자로 통일되어 있으며, 주관식의 `choices` 컬럼은 `NULL`입니다.
 4. **카테고리 표기 통일 & 대시보드 조회 최적화**
    - `category`는 총 11개 정제 영역으로 통일되어 있습니다. (`문자와 식`, `확률과 통계`, `고등심화(대수/미적분)`, `문자와 식(대수)`, `수와 연산`, `대학수학(미적분/선형대수)`, `대학수학(현대대수)`, `함수와 수열`, `기하`, `함수`, `미적분`)
    - 슬래시(`/`)가 포함된 영역명(`고등심화(대수/미적분)`, `대학수학(미적분/선형대수)`) 조회 시 URL Path 인코딩 차단을 피하기 위해 쿼리 파라미터 엔드포인트(`GET /api/trails/detail?category=...`)를 사용합니다.
    - `study_log_detail` 테이블은 오답노트 및 영역별 취약점 대시보드 조회 성능(`JOIN` 최소화)을 위해 `member_id` 컬럼을 의도적으로 포함(역정규화)했습니다.
+5. **스키마 변경 시 데이터 보존 주의**
+   - `docs/schema.sql` 상단에는 13개 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 컬럼 추가(예: 소셜 로그인) 시에는 `ALTER TABLE` 마이그레이션 구문을 공유하고, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 3단계(DDL → Python CSV 적재 → `clean_math_problems.sql`)를 순서대로 수행합니다.
 
 ---
 
@@ -78,7 +80,7 @@ erDiagram
 | **수학 마스터** | `math_concepts`         | 초·중·고 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`)                                                | 지식 그래프 노드          |
 | **수학 마스터** | `math_concept_edges`    | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                 | 지식 그래프 엣지          |
 | **수학 마스터** | `math_problems`         | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`)                       | 문제 풀이 / 추천 / 트레일 |
-| **회원/소셜**   | `member`                | 회원 정보 (`email` 로그인 ID, `password` BCrypt, `school_level`, `daily_goal_count`, `status`)                                 | F1306~F1310               |
+| **회원/소셜**   | `member`                | 회원 정보 (`email` 로그인 ID, `password` BCrypt, `school_level`, `daily_goal_count`, `role`, `status`)                         | F1306~F1310               |
 | **회원/소셜**   | `member_follow`         | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                             | F1311                     |
 | **학습/오답**   | `study_log`             | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                     | F1301~F1304               |
 | **학습/오답**   | `study_log_detail`      | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                         | F1301~F1305               |
@@ -122,9 +124,9 @@ ORDER BY depth ASC, concept_id ASC;
 
 ## 🚀 6. 팀원용 로컬 DB 세팅 & 업데이트 가이드
 
-> **안내**: 보정이 완료된 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`fix_data_bugs.py`는 다시 실행할 필요가 없습니다.** 적재 후 `data_pipeline/sql/clean_math_problems.sql`만 1회 실행하면 최종 `v2.1`(1,956문항) 상태가 됩니다.
+> **안내**: 2차 보정이 완료된 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`fix_data_bugs.py`는 다시 실행할 필요가 없습니다.** 적재 후 `data_pipeline/sql/clean_math_problems.sql`만 1회 실행하면 최종 `v2.2`(1,951문항) 상태가 됩니다.
 
-### Case A. 로컬 DB를 처음 세팅하는 경우 (3분 완료)
+### Case A. 로컬 DB를 처음 세팅하거나 `schema.sql`을 재실행하는 경우 (3분 완료)
 
 1. **최신 코드 받기**: `git pull origin main`
 2. **스키마 및 테이블 생성**: MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 13개 테이블 생성)
@@ -138,37 +140,44 @@ ORDER BY depth ASC, concept_id ASC;
    winpty python load_csv_to_mysql.py   # Windows Git Bash
    # python load_csv_to_mysql.py        # PowerShell / CMD / macOS
    ```
-5. **3차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행
+5. **3~4차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행
 
-### Case B. 기존 `v2.0` (1,976건)을 이미 적재해 둔 경우 (10초 갱신 — 권장)
+### Case B. 기존 `v2.0` / `v2.1`을 이미 적재해 둔 경우 (10초 갱신 — 권장)
 
-기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 오타·표기·불량 문항만 안전하게 정리합니다(`TRUNCATE` 불필요).
+기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 오타·수식·보기·불량 문항만 안전하게 정리합니다(`TRUNCATE` 불필요).
 
 1. **최신 코드 받기**: `git pull origin main`
-2. **3차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(멱등 스크립트로 여러 번 실행해도 안전)_
+2. **SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(멱등 스크립트로 여러 번 실행해도 안전)_
 
 ### ✅ 최종 정상 적재 확인 (공통)
 
 ```text
-=== DB 적재 최종 검증 (v2.1) ===
+=== DB 적재 최종 검증 (v2.2) ===
  - math_concepts: 1,631건
  - math_concept_edges: 3,446건
- - math_problems: 1,956건 (중학교 801 / 고등학교 954 / 대학교 201)
+ - math_problems: 1,951건 (중학교 800 / 고등학교 950 / 대학교 201)
 ```
+
+> _(참고: 기존 로컬 DB에 삭제 대상 문항의 테스트 풀이·AI 로그가 남아 있으면 FK 보호로 해당 문항만 삭제가 보류될 수 있으며, 해당 테스트 로그를 정리한 뒤 재실행하면 정확히 1,951건이 됩니다.)_
 
 ---
 
 ## 📝 7. 데이터 변경 이력 (Changelog)
 
-- **`v2.0` (2026-12-01)**: 전수 무결성 2차 보정 (`data_pipeline/fix_data_bugs.py` 적용)
+- **`v2.0` (2026-12-01)**: 전수 무결성 2차 보정 (`data_pipeline/fix_data_bugs.py`)
   - HTML 표 OCR 숫자 손상(30건) 및 수식 누락(4건) 총 34문항 제거 (`2,010건 → 1,976건`)
   - 2022 개정 교육과정 성취기준 기반 `category` 오분류 217건 교정 (중1 통계/고1 복소수/중2 일차함수·기하 등)
   - 주관식 `choices` 오염 및 `answer` 앞 원문자(`①~⑤`)·`=` 기호 37건 정리
   - HTML 태그·더미 문구 제거 및 학년/단원 필터링 TF-IDF로 `concept_id` 정밀 재매핑
   - `math_concepts.name` 리터럴 `\n` 노이즈 5건 제거
-- **`v2.1` (2026-12-08)**: 실화면 QA 기반 3차 SQL 일괄 정제 (`data_pipeline/sql/clean_math_problems.sql` 적용)
-  - 본문 OCR 오타 일괄 교정 (`옿지`→`옳지`, `앝은`→`않은`, `올지 않은`→`옳지 않은`, `qkswlfmadl`→`반지름이`)
-  - 객관식 보기 `⑤` 중복 표기 4건 정리
-  - KMMLU 집합·여사건 평문 여집합 표기 6건 위첨자(`Ac`→`Aᶜ`, `Bc`→`Bᶜ`, `)c`→`)ᶜ`) 일괄 교정 (`KMMLU_Math_train_14`, `18`, `41`, `test_171`, `220`, `289`)
-  - 이미지 필수·조건 누락·표 셀 수식 깨짐 불량 문항 20건 안전 삭제 (`1,976건 → 1,956건`, 중학교 801 / 고등학교 954 / 대학교 201)
+- **`v2.1` (2026-12-08)**: 실화면 QA 기반 3차 SQL 일괄 정제 (`data_pipeline/sql/clean_math_problems.sql`)
+  - 본문 OCR 오타(`옿지`→`옳지`, `앝은`→`않은`, `올지 않은`→`옳지 않은`, `qkswlfmadl`→`반지름이`) 및 `⑤` 보기 중복 4건 교정
+  - KMMLU 여집합(`Aᶜ`), 행렬 지수·역행렬(`A²+(3A⁻¹)²`), 오타(`B(1,2)`), 평문 1~3자리 거듭제곱(`2[x]²`, `x¹¹` 등) 위첨자 일괄 보정
+  - KaTeX 미지원 `\differentialD` → `\mathrm{d}` 표준화 (`math_concepts`, `math_problems`)
+  - 이미지 필수·조건 누락·표 셀 수식 깨짐 불량 문항 20건 FK 보호 삭제 (`1,976건 → 1,956건`)
   - 정답 문항이 오답노트로 잘못 등록된 기존 테스트 레코드 정리
+- **`v2.2` (2026-12-09)**: 정밀 QA 기반 4차 SQL 일괄 정제 (`data_pipeline/sql/clean_math_problems.sql` 통합)
+  - KMMLU 수열 제곱/오타 5건 수학적 검산 선교정(`S₄ - S₂ = a₂²`, `2n²-n`, `r²+1`, `a₁=1, a₂=2,`, `2ᵐ×3ⁿ`) 및 문자별 첨자 신호 가드 기반 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 일괄 보정
+  - S3 객관식 보기 `$` 짝 깨짐(`S3_고등_1_020480`), 누락 번호(`S3_중등_3_015382`), HTML 잔여 태그, 중복/빈 번호, HWP 사설 유니코드 깨짐 문자(`U+E000~U+F8FF`) 전수 교정
+  - MMMLU `high_school_mathematics` 평문 LaTeX 보기 43건 `$` 자동 래핑 및 `college_mathematics` 엑셀 날짜 오염 보기 8건(`2-Jan`, `Feb-69`, `12-Jul` 등) 분수 원복
+  - 조건 누락·출제 오류·보기 전면 파손 불량 문항 5건 FK 보호 삭제 (`1,956건 → 1,951건`, 최종 보기 회귀 검증 **0건** 달성)

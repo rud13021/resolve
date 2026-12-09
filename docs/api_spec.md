@@ -1,7 +1,7 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.1`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.2`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
-> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md`
+> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.2`)
 
 ---
 
@@ -39,7 +39,7 @@
 ## 👤 2. 회원 관리 & 팔로우 (`F1306 ~ F1311`) — 담당: 김영효
 
 | 기능 ID | Method   | Endpoint                         | 인증 | 설명                                                                                                        |
-| :------ | :------- | :------------------------------- | :--: | :---------------------------------------------------------------------------------------------------------- | ---------- |
+| :------ | :------- | :------------------------------- | :--: | :---------------------------------------------------------------------------------------------------------- |
 | F1306   | `POST`   | `/api/auth/signup`               |  X   | 회원가입 (`email`, `password`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`) |
 | F1310   | `POST`   | `/api/auth/login`                |  X   | 로그인 (`email`, `password`) → JWT `accessToken` + 회원 요약 반환                                           |
 | F1310   | `POST`   | `/api/auth/logout`               |  O   | 로그아웃                                                                                                    |
@@ -49,7 +49,7 @@
 | F1307   | `GET`    | `/api/members/{memberId}`        | 선택 | 회원 공개 프로필 조회 (팔로우 수 · 내 팔로우 여부 포함)                                                     |
 | F1311   | `POST`   | `/api/members/{targetId}/follow` |  O   | 특정 회원 팔로우 추가                                                                                       |
 | F1311   | `DELETE` | `/api/members/{targetId}/follow` |  O   | 팔로우 취소                                                                                                 |
-| F1311   | `GET`    | `/api/members/me/follows`        |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following                                                              | follower`) |
+| F1311   | `GET`    | `/api/members/me/follows`        |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower`)                                                  |
 
 > **검증 규칙**: 비밀번호(`password`, `newPassword`)는 8~64자 · UTF-8 72바이트 이하(한글 1자 = 3바이트) · 공백만 / 앞뒤 공백 불가(NBSP 등 유니코드 공백 포함) → 위반 시 `400`. 빈 비밀번호는 가입 시 `"비밀번호를 입력해 주세요."`, 수정 시 `newPassword: ""`는 `"새 비밀번호를 입력해 주세요."` (`400`). `newPassword`를 보내면 반드시 변경을 시도하고, `currentPassword`만 보내면 `"새 비밀번호를 입력해 주세요."` (`400`). 닉네임 `탈퇴한 회원`은 예약어로 가입 · 수정 불가 (`400`) — 공백 · 보이지 않는 문자(U+200B~U+200D, U+FEFF)를 지운 값으로 비교하므로 `탈퇴한회원` 같은 변형도 막습니다.
 
@@ -83,15 +83,15 @@
 
 ### 4-1. 학습 기록 · 자동 채점 (`F1301 ~ F1304`)
 
-| 기능 ID | Method   | Endpoint                            | 인증 | 설명                                                                                                                                                                                                                                                                                                                                                            |
-| :------ | :------- | :---------------------------------- | :--: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1302   | `GET`    | `/api/study-logs`                   |  O   | 내 학습 세션 목록 조회 (`?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`)                                                                                                                                                                                                                                                                                               |
-| F1302   | `GET`    | `/api/study-logs/{logId}`           |  O   | 특정 학습 세션 상세 + 소속 문제 풀이 목록 조회                                                                                                                                                                                                                                                                                                                  |
-| F1301   | `POST`   | `/api/study-logs`                   |  O   | 일일 학습 세션 생성 (`studyDate`, `title`, `memo`) → `{ logId }`                                                                                                                                                                                                                                                                                                |
-| F1303   | `PUT`    | `/api/study-logs/{logId}`           |  O   | 학습 세션 수정 (`studyDate`, `title`, `memo` 모두 수정 허용)                                                                                                                                                                                                                                                                                                    |
-| F1304   | `DELETE` | `/api/study-logs/{logId}`           |  O   | 학습 세션 삭제 (`CASCADE`로 하위 풀이 내역 함께 삭제)                                                                                                                                                                                                                                                                                                           |
-| F1301   | `POST`   | `/api/study-logs/submit`            |  O   | **문제 답안 제출 & 자동 채점**<br>Body: `{ "logId": null, "problemId": 2, "submittedAnswer": "④", "solvedSeconds": 45, "addToWrongNote": true }`<br>• `logId` 생략 시 오늘 날짜 세션 자동 생성·연결<br>• **오답일 때만** 오답노트 자동 등록 (`addToWrongNote=false`이면 미등록)<br>• 진행 중인 관련 챌린지 달성 수치(`current_count`/`progress_rate`) 자동 증가 |
-| F1301   | `POST`   | `/api/study-logs/diagnostic-submit` |  O   | **3분 개념 진단 일괄 제출**<br>Body: `{ "items": [{ "problemId": 1, "submittedAnswer": "②", "solvedSeconds": 30 }, ...] }`<br>→ 5문항 일괄 채점, 진단 세션 생성, 영역별 정답률 및 `weakestCategory` 반환                                                                                                                                                        |
+| 기능 ID | Method   | Endpoint                            | 인증 | 설명                                                                                                                                                                                                                                                                                                                                                                                                             |
+| :------ | :------- | :---------------------------------- | :--: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1302   | `GET`    | `/api/study-logs`                   |  O   | 내 학습 세션 목록 조회 (`?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`)                                                                                                                                                                                                                                                                                                                                                |
+| F1302   | `GET`    | `/api/study-logs/{logId}`           |  O   | 특정 학습 세션 상세 + 소속 문제 풀이 목록 조회                                                                                                                                                                                                                                                                                                                                                                   |
+| F1301   | `POST`   | `/api/study-logs`                   |  O   | 일일 학습 세션 생성 (`studyDate`, `title`, `memo`) → `{ logId }`                                                                                                                                                                                                                                                                                                                                                 |
+| F1303   | `PUT`    | `/api/study-logs/{logId}`           |  O   | 학습 세션 수정 (`studyDate`, `title`, `memo` 모두 수정 허용)                                                                                                                                                                                                                                                                                                                                                     |
+| F1304   | `DELETE` | `/api/study-logs/{logId}`           |  O   | 학습 세션 삭제 (`CASCADE`로 하위 풀이 내역 함께 삭제)                                                                                                                                                                                                                                                                                                                                                            |
+| F1301   | `POST`   | `/api/study-logs/submit`            |  O   | **문제 답안 제출 & 자동 채점**<br>Body: `{ "logId": null, "problemId": 2, "submittedAnswer": "④", "solvedSeconds": 45, "addToWrongNote": true }`<br>• `logId` 생략 시 오늘 날짜 **일반 학습 세션** 자동 생성·연결 (`3분 개념 진단` 세션과 분리 유지)<br>• **오답일 때만** 오답노트 자동 등록 (`addToWrongNote=false`이면 미등록)<br>• 진행 중인 관련 챌린지 달성 수치(`current_count`/`progress_rate`) 자동 증가 |
+| F1301   | `POST`   | `/api/study-logs/diagnostic-submit` |  O   | **3분 개념 진단 일괄 제출**<br>Body: `{ "items": [{ "problemId": 1, "submittedAnswer": "②", "solvedSeconds": 30 }, ...] }`<br>→ 5문항 일괄 채점, 독립 진단 세션 생성, 영역별 정답률 및 `weakestCategory` 반환                                                                                                                                                                                                    |
 
 > **자동 채점 정규화 규칙 (`AnswerGrader`)**:
 >
@@ -124,9 +124,9 @@
 ## 🏆 5. 학습 습관 챌린지 (`F1312 ~ F1313`) — 담당: 김영효
 
 | 기능 ID | Method   | Endpoint                                 | 인증 | 설명                                                                                                |
-| :------ | :------- | :--------------------------------------- | :--: | :-------------------------------------------------------------------------------------------------- | -------- | -------------------- |
+| :------ | :------- | :--------------------------------------- | :--: | :-------------------------------------------------------------------------------------------------- |
 | F1312   | `POST`   | `/api/challenges`                        |  O   | 챌린지 개설 (`title`, `description`, `category`, `targetCount`, `imageUrl`, `startDate`, `endDate`) |
-| F1312   | `GET`    | `/api/challenges`                        |  X   | 챌린지 목록 조회 (`?status=ongoing                                                                  | upcoming | ended&category=...`) |
+| F1312   | `GET`    | `/api/challenges`                        |  X   | 챌린지 목록 조회 (`?status=ongoing\|upcoming\|ended&category=...`)                                  |
 | F1312   | `GET`    | `/api/challenges/{challengeId}`          |  X   | 챌린지 상세 및 참여자 랭킹/달성률 목록 조회                                                         |
 | F1312   | `DELETE` | `/api/challenges/{challengeId}`          |  O   | 챌린지 삭제 (개설자 본인만 가능)                                                                    |
 | F1313   | `POST`   | `/api/challenges/{challengeId}/join`     |  O   | 챌린지 참여 신청                                                                                    |
@@ -137,17 +137,17 @@
 
 ## 💬 6. 수학 질문방 & 풀이 공유 커뮤니티 (`F1314 ~ F1315`) — 담당: 김영효
 
-| 기능 ID | Method   | Endpoint                         | 인증 | 설명                                                                         |
-| :------ | :------- | :------------------------------- | :--: | :--------------------------------------------------------------------------- | -------- | ----------------------------------------------- |
-| F1314   | `GET`    | `/api/boards`                    |  X   | 게시글 목록 조회 (`?boardType=QUESTION                                       | SOLUTION | FREE&problemId=...&keyword=...&page=0&size=20`) |
-| F1314   | `GET`    | `/api/boards/{boardId}`          |  X   | 게시글 상세 조회 (조회수 +1, 태그된 `problemId` 요약 정보 및 댓글 목록 포함) |
-| F1314   | `POST`   | `/api/boards`                    |  O   | 게시글 작성 (`boardType`, `problemId`(선택), `title`, `content`)             |
-| F1314   | `PUT`    | `/api/boards/{boardId}`          |  O   | 게시글 수정 (작성자 본인)                                                    |
-| F1314   | `DELETE` | `/api/boards/{boardId}`          |  O   | 게시글 삭제 (작성자 본인)                                                    |
-| F1315   | `GET`    | `/api/boards/{boardId}/comments` |  X   | 특정 게시글의 댓글 목록 조회                                                 |
-| F1315   | `POST`   | `/api/boards/{boardId}/comments` |  O   | 댓글 작성 (`content`)                                                        |
-| F1315   | `PUT`    | `/api/comments/{commentId}`      |  O   | 댓글 수정 (작성자 본인)                                                      |
-| F1315   | `DELETE` | `/api/comments/{commentId}`      |  O   | 댓글 삭제 (작성자 본인)                                                      |
+| 기능 ID | Method   | Endpoint                         | 인증 | 설명                                                                                              |
+| :------ | :------- | :------------------------------- | :--: | :------------------------------------------------------------------------------------------------ |
+| F1314   | `GET`    | `/api/boards`                    |  X   | 게시글 목록 조회 (`?boardType=QUESTION\|SOLUTION\|FREE&problemId=...&keyword=...&page=0&size=20`) |
+| F1314   | `GET`    | `/api/boards/{boardId}`          |  X   | 게시글 상세 조회 (조회수 +1, 태그된 `problemId` 요약 정보 및 댓글 목록 포함)                      |
+| F1314   | `POST`   | `/api/boards`                    |  O   | 게시글 작성 (`boardType`, `problemId`(선택), `title`, `content`)                                  |
+| F1314   | `PUT`    | `/api/boards/{boardId}`          |  O   | 게시글 수정 (작성자 본인)                                                                         |
+| F1314   | `DELETE` | `/api/boards/{boardId}`          |  O   | 게시글 삭제 (작성자 본인)                                                                         |
+| F1315   | `GET`    | `/api/boards/{boardId}/comments` |  X   | 특정 게시글의 댓글 목록 조회                                                                      |
+| F1315   | `POST`   | `/api/boards/{boardId}/comments` |  O   | 댓글 작성 (`content`)                                                                             |
+| F1315   | `PUT`    | `/api/comments/{commentId}`      |  O   | 댓글 수정 (작성자 본인)                                                                           |
+| F1315   | `DELETE` | `/api/comments/{commentId}`      |  O   | 댓글 삭제 (작성자 본인)                                                                           |
 
 > **작성자 필드**: 게시글 · 댓글의 `writer`는 `{ memberId, nickname, withdrawn }`입니다. 탈퇴한 회원이면 `withdrawn: true`, `nickname`은 표시용 `"탈퇴한 회원"` — 탈퇴 여부는 닉네임이 아니라 `withdrawn`으로 판단합니다.
 
@@ -158,10 +158,10 @@
 ### 7-1. Spring Boot 외부 API (프론트엔드가 호출 → FastAPI 연동 + DB 저장)
 
 | Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                   |
-| :----- | :----------------------------------- | :--: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| :----- | :----------------------------------- | :--: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 반환                                                                    |
 | `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(jpg/png/webp, ≤10MB), `detailId`(선택), `submittedAnswer`(선택)<br>→ FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 반환 |
-| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR                                                                                                                                                                                           | VISION_GRADING&page=0&size=20`) |
+| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                          |
 | `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                |
 | `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → `ai_weekly_report` 저장(`UPSERT`) 및 반환                                                                                                                                                                 |
 | `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                             |

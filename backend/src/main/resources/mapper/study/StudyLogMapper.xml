@@ -25,14 +25,16 @@
         WHERE log_id = #{logId}
     </select>
 
-    <select id="findLatestByMemberAndDate" resultType="StudyLog">
-        SELECT log_id, member_id, study_date, title, memo, created_at, updated_at
-        FROM study_log
-        WHERE member_id = #{memberId}
-          AND study_date = #{studyDate}
-        ORDER BY log_id DESC
-        LIMIT 1
-    </select>
+	<select id="findLatestByMemberAndDate" resultType="com.ssafy.resolve.domain.study.dto.StudyLog">
+	    SELECT log_id, member_id, study_date, title, memo, created_at, updated_at
+	    FROM study_log
+	    WHERE member_id = #{memberId}
+	      AND study_date = #{studyDate}
+	      AND (title IS NULL OR title NOT LIKE '%3분 개념 진단%')
+	      AND (memo IS NULL OR memo NOT LIKE '%빠른 진단 결과%')
+	    ORDER BY log_id DESC
+	    LIMIT 1
+	</select>
 
     <select id="findDetailsByLogId" resultType="StudyDetailItemResponse">
         SELECT d.detail_id,

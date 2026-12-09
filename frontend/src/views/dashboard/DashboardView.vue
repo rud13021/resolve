@@ -1,12 +1,18 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { generateWeeklyReport, getWeeklyReports } from '@/api/ai'
 import { getDashboardOverview } from '@/api/dashboard'
 import MathContent from '@/components/common/MathContent.vue'
 import MarkdownMath from '@/components/study/MarkdownMath.vue'
+import StudyLogPanel from '@/components/study/StudyLogPanel.vue'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
+
+const route = useRoute()
+const router = useRouter()
+
+const activeTab = ref(route.query.tab === 'logs' ? 'logs' : 'overview')
 
 const overview = ref(null)
 const reports = ref([])
@@ -22,6 +28,21 @@ const maxDailyCount = computed(() => {
   return Math.max(1, ...trends.map((t) => t.solvedCount || 0))
 })
 
+function switchTab(tab) {
+  activeTab.value = tab
+  router.replace({
+    name: 'dashboard',
+    query: tab === 'logs' ? { tab: 'logs' } : {},
+  })
+}
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    activeTab.value = tab === 'logs' ? 'logs' : 'overview'
+  },
+)
+
 async function fetchAll() {
   loading.value = true
   errorMessage.value = ''
@@ -34,6 +55,15 @@ async function fetchAll() {
     errorMessage.value = getErrorMessage(error, '대시보드 데이터를 불러오지 못했어요.')
   } finally {
     loading.value = false
+  }
+}
+
+async function refreshOverviewQuietly() {
+  try {
+    const { data } = await getDashboardOverview()
+    overview.value = data
+  } catch {
+    // 백그라운드 갱신 실패는 무시
   }
 }
 
@@ -72,7 +102,7 @@ onMounted(fetchAll)
       <div>
         <h1 class="page-title">입체 학습 대시보드</h1>
         <p class="page-sub">
-          정답률·손글씨 과정 부분점수·뿌리 선수 개념 분석으로 나의 수학 성장을 한눈에 확인하세요.
+          정답률·손글씨 과정 부분점수·뿌리 선수 개념 분석과 일일 학습 일지를 한곳에서 관리하세요.
         </p>
       </div>
       <div class="head-actions">
@@ -81,183 +111,201 @@ onMounted(fetchAll)
       </div>
     </div>
 
-    <p v-if="loading" class="state-box">학습 데이터를 분석하는 중…</p>
-    <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
+    <!-- 상단 메인 탭 -->
+    <div class="dash-tabs" role="tablist">
+      <button type="button" role="tab" :aria-selected="activeTab === 'overview'" class="dash-tab"
+        :class="{ active: activeTab === 'overview' }" @click="switchTab('overview')">
+        입체 분석 · AI 리포트
+      </button>
+      <button type="button" role="tab" :aria-selected="activeTab === 'logs'" class="dash-tab"
+        :class="{ active: activeTab === 'logs' }" @click="switchTab('logs')">
+        내 학습 일지 관리
+      </button>
+    </div>
 
-    <template v-else-if="overview">
-      <!-- 1. 요약 KPI 4카드 -->
-      <div class="kpi-grid">
-        <article class="kpi-card">
-          <span class="kpi-label">누적 풀이 / 정답률</span>
-          <strong class="kpi-value">{{ overview.summary.totalSolvedCount }}문항</strong>
-          <span class="kpi-sub">정답률 {{ overview.summary.overallAccuracyRate }}%</span>
-        </article>
+    <!-- 탭 2: 일일 학습 일지 CRUD -->
+    <StudyLogPanel v-if="activeTab === 'logs'" @changed="refreshOverviewQuietly" />
 
-        <article class="kpi-card">
-          <span class="kpi-label">오늘 목표 · 연속 학습</span>
-          <strong class="kpi-value">
-            {{ overview.summary.todaySolvedCount }} / {{ overview.summary.dailyGoalCount }}
-          </strong>
-          <span class="kpi-sub">
-            연속 {{ overview.summary.streakDays }}일째 ({{ overview.summary.dailyGoalRate }}%)
-          </span>
-        </article>
+    <!-- 탭 1: 입체 분석 & 주간 리포트 -->
+    <template v-else>
+      <p v-if="loading" class="state-box">학습 데이터를 분석하는 중…</p>
+      <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
-        <article class="kpi-card">
-          <span class="kpi-label">오답 클리닉 현황</span>
-          <strong class="kpi-value">{{ overview.summary.resolvedWrongCount }}건 극복</strong>
-          <span class="kpi-sub">미극복 오답 {{ overview.summary.unresolvedWrongCount }}건</span>
-        </article>
+      <template v-else-if="overview">
+        <!-- 1. 요약 KPI 4카드 -->
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label">누적 풀이 / 정답률</span>
+            <strong class="kpi-value">{{ overview.summary.totalSolvedCount }}문항</strong>
+            <span class="kpi-sub">정답률 {{ overview.summary.overallAccuracyRate }}%</span>
+          </article>
 
-        <article class="kpi-card">
-          <span class="kpi-label">손글씨 Vision 평균 점수</span>
-          <strong class="kpi-value">
-            {{
-              overview.summary.avgVisionPartialScore != null
-                ? `${overview.summary.avgVisionPartialScore}점`
-                : '기록 없음'
-            }}
-          </strong>
-          <span class="kpi-sub">과정 채점 {{ overview.summary.visionGradingCount }}회 완료</span>
-        </article>
-      </div>
+          <article class="kpi-card">
+            <span class="kpi-label">오늘 목표 · 연속 학습</span>
+            <strong class="kpi-value">
+              {{ overview.summary.todaySolvedCount }} / {{ overview.summary.dailyGoalCount }}
+            </strong>
+            <span class="kpi-sub">
+              연속 {{ overview.summary.streakDays }}일째 ({{ overview.summary.dailyGoalRate }}%)
+            </span>
+          </article>
 
-      <!-- 2. 영역별 입체 밸런스 & 최근 7일 추이 -->
-      <div class="two-col">
+          <article class="kpi-card">
+            <span class="kpi-label">오답 클리닉 현황</span>
+            <strong class="kpi-value">{{ overview.summary.resolvedWrongCount }}건 극복</strong>
+            <span class="kpi-sub">미극복 오답 {{ overview.summary.unresolvedWrongCount }}건</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">손글씨 Vision 평균 점수</span>
+            <strong class="kpi-value">
+              {{
+                overview.summary.avgVisionPartialScore != null
+                  ? `${overview.summary.avgVisionPartialScore}점`
+                  : '기록 없음'
+              }}
+            </strong>
+            <span class="kpi-sub">과정 채점 {{ overview.summary.visionGradingCount }}회 완료</span>
+          </article>
+        </div>
+
+        <!-- 2. 영역별 입체 밸런스 & 최근 7일 추이 -->
+        <div class="two-col">
+          <article class="card">
+            <h2 class="section-title">영역별 밸런스 (정답률 vs Vision 과정 점수)</h2>
+            <p v-if="!overview.categoryBalances?.length" class="empty-sm">
+              아직 풀이 기록이 없습니다. 문제를 풀면 영역별 진단이 표시됩니다.
+            </p>
+            <ul v-else class="balance-list">
+              <li v-for="cat in overview.categoryBalances" :key="cat.category" class="balance-item">
+                <div class="balance-top">
+                  <strong>{{ cat.category }}</strong>
+                  <span class="diag-tag">{{ cat.diagnosisTag }}</span>
+                </div>
+                <div class="bar-group">
+                  <div class="bar-row">
+                    <span class="bar-label">정답률 {{ cat.accuracyRate }}%</span>
+                    <div class="bar-track">
+                      <div class="bar-fill bar-acc" :style="{ width: `${cat.accuracyRate}%` }"></div>
+                    </div>
+                  </div>
+                  <div v-if="cat.avgPartialScore != null" class="bar-row">
+                    <span class="bar-label">Vision {{ cat.avgPartialScore }}점</span>
+                    <div class="bar-track">
+                      <div class="bar-fill bar-vis" :style="{ width: `${cat.avgPartialScore}%` }"></div>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <h2 class="section-title">최근 7일 학습 추이</h2>
+            <div class="trend-chart">
+              <div v-for="day in overview.recentTrends" :key="day.studyDate" class="trend-col">
+                <div class="trend-count">{{ day.solvedCount }}</div>
+                <div class="trend-bar-wrap">
+                  <div class="trend-bar" :style="{ height: `${Math.round((day.solvedCount / maxDailyCount) * 100)}%` }"
+                    :title="`${day.studyDate}: 풀이 ${day.solvedCount} / 정답 ${day.correctCount}`">
+                    <div class="trend-bar-correct" :style="{
+                      height: day.solvedCount
+                        ? `${Math.round((day.correctCount / day.solvedCount) * 100)}%`
+                        : '0%',
+                    }"></div>
+                  </div>
+                </div>
+                <div class="trend-date">{{ shortDate(day.studyDate) }}</div>
+              </div>
+            </div>
+            <div class="trend-legend">
+              <span><i class="dot dot-total"></i> 전체 풀이</span>
+              <span><i class="dot dot-correct"></i> 정답</span>
+            </div>
+          </article>
+        </div>
+
+        <!-- 3. 취약 개념 TOP 5 & 뿌리 선수 개념 역추적 -->
         <article class="card">
-          <h2 class="section-title">영역별 밸런스 (정답률 vs Vision 과정 점수)</h2>
-          <p v-if="!overview.categoryBalances?.length" class="empty-sm">
-            아직 풀이 기록이 없습니다. 문제를 풀면 영역별 진단이 표시됩니다.
+          <h2 class="section-title">취약 개념 TOP 5 & 뿌리 선수 개념 처방</h2>
+          <p v-if="!overview.weakConcepts?.length" class="empty-sm">
+            반복 오답이 쌓인 취약 개념이 아직 없습니다.
           </p>
-          <ul v-else class="balance-list">
-            <li v-for="cat in overview.categoryBalances" :key="cat.category" class="balance-item">
-              <div class="balance-top">
-                <strong>{{ cat.category }}</strong>
-                <span class="diag-tag">{{ cat.diagnosisTag }}</span>
-              </div>
-              <div class="bar-group">
-                <div class="bar-row">
-                  <span class="bar-label">정답률 {{ cat.accuracyRate }}%</span>
-                  <div class="bar-track">
-                    <div class="bar-fill bar-acc" :style="{ width: `${cat.accuracyRate}%` }"></div>
-                  </div>
+          <ul v-else class="weak-list">
+            <li v-for="wc in overview.weakConcepts" :key="wc.conceptId" class="weak-item">
+              <div class="weak-main">
+                <div class="weak-title-row">
+                  <span class="pill-cat">{{ wc.category }}</span>
+                  <strong>
+                    <MathContent :content="wc.conceptName" inline />
+                  </strong>
+                  <span class="sem-sub">({{ wc.semester }})</span>
                 </div>
-                <div v-if="cat.avgPartialScore != null" class="bar-row">
-                  <span class="bar-label">Vision {{ cat.avgPartialScore }}점</span>
-                  <div class="bar-track">
-                    <div class="bar-fill bar-vis" :style="{ width: `${cat.avgPartialScore}%` }"></div>
-                  </div>
-                </div>
+                <p class="weak-stat">
+                  오답 {{ wc.wrongCount }}회 / 전체 {{ wc.solvedCount }}회 (정답률 {{ wc.accuracyRate }}%)
+                </p>
+                <p v-if="wc.rootPrereqConceptId" class="root-line">
+                  역추적 뿌리 개념:
+                  <RouterLink :to="{ name: 'trail-node', params: { conceptId: wc.rootPrereqConceptId } }"
+                    class="text-link">
+                    <MathContent :content="wc.rootPrereqConceptName" inline />
+                    ({{ wc.rootPrereqSemester }}) →
+                  </RouterLink>
+                </p>
               </div>
+              <RouterLink :to="{ name: 'trail-node', params: { conceptId: wc.conceptId } }"
+                class="btn btn-secondary btn-sm">
+                개념 복습하기
+              </RouterLink>
             </li>
           </ul>
         </article>
 
-        <article class="card">
-          <h2 class="section-title">최근 7일 학습 추이</h2>
-          <div class="trend-chart">
-            <div v-for="day in overview.recentTrends" :key="day.studyDate" class="trend-col">
-              <div class="trend-count">{{ day.solvedCount }}</div>
-              <div class="trend-bar-wrap">
-                <div class="trend-bar" :style="{ height: `${Math.round((day.solvedCount / maxDailyCount) * 100)}%` }"
-                  :title="`${day.studyDate}: 풀이 ${day.solvedCount} / 정답 ${day.correctCount}`">
-                  <div class="trend-bar-correct" :style="{
-                    height: day.solvedCount
-                      ? `${Math.round((day.correctCount / day.solvedCount) * 100)}%`
-                      : '0%',
-                  }"></div>
-                </div>
-              </div>
-              <div class="trend-date">{{ shortDate(day.studyDate) }}</div>
-            </div>
-          </div>
-          <div class="trend-legend">
-            <span><i class="dot dot-total"></i> 전체 풀이</span>
-            <span><i class="dot dot-correct"></i> 정답</span>
-          </div>
-        </article>
-      </div>
-
-      <!-- 3. 취약 개념 TOP 5 & 뿌리 선수 개념 역추적 -->
-      <article class="card">
-        <h2 class="section-title">취약 개념 TOP 5 & 뿌리 선수 개념 처방</h2>
-        <p v-if="!overview.weakConcepts?.length" class="empty-sm">
-          반복 오답이 쌓인 취약 개념이 아직 없습니다.
-        </p>
-        <ul v-else class="weak-list">
-          <li v-for="wc in overview.weakConcepts" :key="wc.conceptId" class="weak-item">
-            <div class="weak-main">
-              <div class="weak-title-row">
-                <span class="pill-cat">{{ wc.category }}</span>
-                <strong>
-                  <MathContent :content="wc.conceptName" inline />
-                </strong>
-                <span class="sem-sub">({{ wc.semester }})</span>
-              </div>
-              <p class="weak-stat">
-                오답 {{ wc.wrongCount }}회 / 전체 {{ wc.solvedCount }}회 (정답률 {{ wc.accuracyRate }}%)
-              </p>
-              <p v-if="wc.rootPrereqConceptId" class="root-line">
-                역추적 뿌리 개념:
-                <RouterLink :to="{ name: 'trail-node', params: { conceptId: wc.rootPrereqConceptId } }"
-                  class="text-link">
-                  <MathContent :content="wc.rootPrereqConceptName" inline />
-                  ({{ wc.rootPrereqSemester }}) →
-                </RouterLink>
+        <!-- 4. AI 주간 메타인지 학습 리포트 -->
+        <article class="card report-card">
+          <div class="report-head">
+            <div>
+              <h2 class="section-title">AI 주간 메타인지 학습 리포트</h2>
+              <p class="section-sub">
+                최근 7일간의 영역별 성적과 반복 오답·뿌리 개념을 종합해 다음 주 실천 루틴을 처방합니다.
               </p>
             </div>
-            <RouterLink :to="{ name: 'trail-node', params: { conceptId: wc.conceptId } }"
-              class="btn btn-secondary btn-sm">
-              개념 복습하기
-            </RouterLink>
-          </li>
-        </ul>
-      </article>
-
-      <!-- 4. AI 주간 메타인지 학습 리포트 -->
-      <article class="card report-card">
-        <div class="report-head">
-          <div>
-            <h2 class="section-title">AI 주간 메타인지 학습 리포트</h2>
-            <p class="section-sub">
-              최근 7일간의 영역별 성적과 반복 오답·뿌리 개념을 종합해 다음 주 실천 루틴을 처방합니다.
-            </p>
-          </div>
-          <button type="button" class="btn btn-primary" :disabled="generating" @click="handleGenerateReport">
-            {{ generating ? 'AI 리포트 생성 중 (10~20초)…' : '이번 주 AI 리포트 생성' }}
-          </button>
-        </div>
-
-        <p v-if="reportError" class="alert alert-error" role="alert">{{ reportError }}</p>
-
-        <p v-if="reports.length === 0" class="empty-sm">
-          생성된 주간 리포트가 없습니다. 위 버튼을 눌러 첫 AI 주간 리포트를 받아보세요.
-        </p>
-
-        <template v-else>
-          <div class="report-tabs">
-            <button v-for="r in reports" :key="r.reportId" type="button" class="report-tab"
-              :class="{ active: selectedReport?.reportId === r.reportId }" @click="selectedReport = r">
-              {{ r.weekStartDate }} ~ {{ r.weekEndDate }}
+            <button type="button" class="btn btn-primary" :disabled="generating" @click="handleGenerateReport">
+              {{ generating ? 'AI 리포트 생성 중 (10~20초)…' : '이번 주 AI 리포트 생성' }}
             </button>
           </div>
 
-          <div v-if="selectedReport" class="report-body">
-            <div class="report-meta">
-              <span>최취약 영역: <strong>{{ selectedReport.weakCategory || '-' }}</strong></span>
-              <span v-if="selectedReport.rootConceptId">
-                뿌리 선수 개념:
-                <RouterLink :to="{ name: 'trail-node', params: { conceptId: selectedReport.rootConceptId } }"
-                  class="text-link">
-                  <MathContent :content="selectedReport.rootConceptName" inline />
-                </RouterLink>
-              </span>
-              <span class="meta-date">생성: {{ formatDateTime(selectedReport.createdAt) }}</span>
+          <p v-if="reportError" class="alert alert-error" role="alert">{{ reportError }}</p>
+
+          <p v-if="reports.length === 0" class="empty-sm">
+            생성된 주간 리포트가 없습니다. 위 버튼을 눌러 첫 AI 주간 리포트를 받아보세요.
+          </p>
+
+          <template v-else>
+            <div class="report-tabs">
+              <button v-for="r in reports" :key="r.reportId" type="button" class="report-tab"
+                :class="{ active: selectedReport?.reportId === r.reportId }" @click="selectedReport = r">
+                {{ r.weekStartDate }} ~ {{ r.weekEndDate }}
+              </button>
             </div>
-            <MarkdownMath :content="selectedReport.aiReportContent" />
-          </div>
-        </template>
-      </article>
+
+            <div v-if="selectedReport" class="report-body">
+              <div class="report-meta">
+                <span>최취약 영역: <strong>{{ selectedReport.weakCategory || '-' }}</strong></span>
+                <span v-if="selectedReport.rootConceptId">
+                  뿌리 선수 개념:
+                  <RouterLink :to="{ name: 'trail-node', params: { conceptId: selectedReport.rootConceptId } }"
+                    class="text-link">
+                    <MathContent :content="selectedReport.rootConceptName" inline />
+                  </RouterLink>
+                </span>
+                <span class="meta-date">생성: {{ formatDateTime(selectedReport.createdAt) }}</span>
+              </div>
+              <MarkdownMath :content="selectedReport.aiReportContent" />
+            </div>
+          </template>
+        </article>
+      </template>
     </template>
   </section>
 </template>
@@ -291,6 +339,31 @@ onMounted(fetchAll)
 .head-actions {
   display: flex;
   gap: 8px;
+}
+
+.dash-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 10px;
+}
+
+.dash-tab {
+  padding: 8px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-sub);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dash-tab.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
 }
 
 .state-box {
