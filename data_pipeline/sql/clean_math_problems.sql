@@ -670,6 +670,15 @@ UPDATE math_problems
 SET choices = REPLACE(choices, '⑤ 10 10', '⑤ 10')
 WHERE problem_code = 'S3_중등_3_015696';
 
+-- 7-5) 본문 HTML 태그 오인 방어 (생성 부분군 <p> -> ⟨p⟩, 공백 없는 부등호 보정)
+UPDATE math_problems
+SET question_text = REPLACE(question_text, '<p>', '⟨p⟩')
+WHERE problem_code = 'MMMLU_abstract_algebra_1';
+
+UPDATE math_problems
+SET question_text = REPLACE(question_text, '0≤a≤b<c<12', '0 ≤ a ≤ b < c < 12')
+WHERE problem_code = 'KMMLU_Math_test_135';
+
 -- ============================================================================
 -- [8] 비표준 LaTeX 매크로(\differentialD -> \mathrm{d}) 일괄 표준화
 -- ============================================================================

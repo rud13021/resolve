@@ -1,7 +1,7 @@
 # 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (for 팀원 & AI)
 
 > **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD, 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
-> **관련 파일**: `docs/schema.sql`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
+> **관련 파일**: `docs/schema.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
 > **최종 데이터 버전**: `v2.2` (2026-12-09 4차 정밀 QA SQL 일괄 정제 완료 — **1,951문항**)
 
 ---
@@ -10,7 +10,7 @@
 
 - **DBMS**: MySQL 8.4 (InnoDB)
 - **Database Name**: `resolve_db`
-- **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 유니코드 위·아래첨자 `²`, `ᶜ`, `ₙ` 원형 보존)
+- **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 수학 꺾쇠 `⟨p⟩`, 유니코드 위·아래첨자 `²`, `ᶜ`, `ₙ` 원형 보존)
 - **마스터 데이터 적재 현황 (`v2.2` 최종)**:
   - `math_concepts`: **1,631건** (초·중·고 수학 개념 사전)
   - `math_concept_edges`: **3,446건** (상위 → 선수 개념 지식 그래프)
@@ -124,7 +124,7 @@ ORDER BY depth ASC, concept_id ASC;
 
 ## 🚀 6. 팀원용 로컬 DB 세팅 & 업데이트 가이드
 
-> **안내**: 2차 보정이 완료된 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`fix_data_bugs.py`는 다시 실행할 필요가 없습니다.** 적재 후 `data_pipeline/sql/clean_math_problems.sql`만 1회 실행하면 최종 `v2.2`(1,951문항) 상태가 됩니다.
+> **안내**: 2차 보정이 완료된 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`build_math_dataset.ipynb`나 `fix_data_bugs.py`는 다시 실행할 필요가 없습니다.** 적재 후 `data_pipeline/sql/clean_math_problems.sql`만 1회 실행하면 최종 `v2.2`(1,951문항) 상태가 됩니다.
 
 ### Case A. 로컬 DB를 처음 세팅하거나 `schema.sql`을 재실행하는 경우 (3분 완료)
 
@@ -144,7 +144,7 @@ ORDER BY depth ASC, concept_id ASC;
 
 ### Case B. 기존 `v2.0` / `v2.1`을 이미 적재해 둔 경우 (10초 갱신 — 권장)
 
-기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 오타·수식·보기·불량 문항만 안전하게 정리합니다(`TRUNCATE` 불필요).
+기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 오타·수식·보기·HTML 오인·불량 문항만 안전하게 정리합니다(`TRUNCATE` 불필요).
 
 1. **최신 코드 받기**: `git pull origin main`
 2. **SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(멱등 스크립트로 여러 번 실행해도 안전)_
@@ -176,8 +176,10 @@ ORDER BY depth ASC, concept_id ASC;
   - KaTeX 미지원 `\differentialD` → `\mathrm{d}` 표준화 (`math_concepts`, `math_problems`)
   - 이미지 필수·조건 누락·표 셀 수식 깨짐 불량 문항 20건 FK 보호 삭제 (`1,976건 → 1,956건`)
   - 정답 문항이 오답노트로 잘못 등록된 기존 테스트 레코드 정리
-- **`v2.2` (2026-12-09)**: 정밀 QA 기반 4차 SQL 일괄 정제 (`data_pipeline/sql/clean_math_problems.sql` 통합)
+- **`v2.2` (2026-12-09)**: 정밀 QA 기반 4차 SQL 일괄 정제 & 원클릭 전처리 노트북 통합 (`clean_math_problems.sql`, `build_math_dataset.ipynb`)
   - KMMLU 수열 제곱/오타 5건 수학적 검산 선교정(`S₄ - S₂ = a₂²`, `2n²-n`, `r²+1`, `a₁=1, a₂=2,`, `2ᵐ×3ⁿ`) 및 문자별 첨자 신호 가드 기반 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 일괄 보정
   - S3 객관식 보기 `$` 짝 깨짐(`S3_고등_1_020480`), 누락 번호(`S3_중등_3_015382`), HTML 잔여 태그, 중복/빈 번호, HWP 사설 유니코드 깨짐 문자(`U+E000~U+F8FF`) 전수 교정
   - MMMLU `high_school_mathematics` 평문 LaTeX 보기 43건 `$` 자동 래핑 및 `college_mathematics` 엑셀 날짜 오염 보기 8건(`2-Jan`, `Feb-69`, `12-Jul` 등) 분수 원복
+  - 본문 HTML 태그 오인 방어(`MMMLU_abstract_algebra_1` `<p>`→`⟨p⟩`, `KMMLU_Math_test_135` `0 ≤ a ≤ b < c < 12` 보정)
   - 조건 누락·출제 오류·보기 전면 파손 불량 문항 5건 FK 보호 삭제 (`1,956건 → 1,951건`, 최종 보기 회귀 검증 **0건** 달성)
+  - 1~2차 전처리·보정 과정을 원클릭 통합 노트북 `data_pipeline/build_math_dataset.ipynb`로 정리

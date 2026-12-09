@@ -1,4 +1,4 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.2`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.3`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
 > **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.2`)
@@ -7,17 +7,20 @@
 
 ## ⚙️ 1. 서버 포트 및 공통 규칙
 
-| 서버          | 기술 스택                                        | 로컬 Base URL           | 담당                 |
-| :------------ | :----------------------------------------------- | :---------------------- | :------------------- |
-| **Frontend**  | Vue 3 + Pinia + Vue Router                       | `http://localhost:5173` | 김영효 / 최경환 분담 |
-| **Backend**   | Spring Boot + MyBatis + JWT                      | `http://localhost:8080` | 김영효 / 최경환 분담 |
-| **AI Server** | Python FastAPI (AsyncOpenAI · GMS + Gemini 폴백) | `http://localhost:8000` | 최경환               |
+| 서버          | 기술 스택                                                                       | 로컬 Base URL           | 담당                 |
+| :------------ | :------------------------------------------------------------------------------ | :---------------------- | :------------------- |
+| **Frontend**  | Vue 3 + Pinia + Vue Router + KaTeX (Mobile-First)                               | `http://localhost:5173` | 김영효 / 최경환 분담 |
+| **Backend**   | Spring Boot + MyBatis + JWT                                                     | `http://localhost:8080` | 김영효 / 최경환 분담 |
+| **AI Server** | Python FastAPI (`v0.2.2` · GMS `gpt-5-mini` / `gemini-3.5-flash` + Gemini 폴백) | `http://localhost:8000` | 최경환               |
 
 ### 공통 규칙
 
 - **인증 헤더**: 로그인 이후 모든 인증 필요 API는 HTTP 헤더에 JWT 토큰을 포함합니다.
   - `Authorization: Bearer <accessToken>`
 - **프론트 → AI 호출 원칙**: 프론트엔드는 **항상 Spring Boot(`8080`)만 호출**합니다. Spring Boot가 `RestClient`로 FastAPI(`8000`)를 호출해 결과를 `ai_coaching_log` / `ai_weekly_report` 테이블에 저장한 뒤 반환합니다.
+- **개발 환경 모바일 접속 & 프록시 (`vite.config.js`, `http.js`)**:
+  - `vite dev` 환경에서는 Axios `baseURL`을 상대 경로(`''`)로 두고 Vite `/api` 프록시(`Origin: http://localhost:5173` 보정)를 통해 Spring Boot(`8080`)로 전달합니다.
+  - 같은 Wi-Fi의 내부 IP(`http://192.168.x.x:5173`) 또는 외부망(강의실)에서 `cloudflared tunnel --url http://localhost:5173` HTTPS 임시 터널(`allowedHosts: true`)로 스마트폰 로그인 및 카메라 촬영 테스트가 가능합니다.
 - **공통 JSON 응답 포맷**:
 
   ```json
@@ -157,22 +160,27 @@
 
 ### 7-1. Spring Boot 외부 API (프론트엔드가 호출 → FastAPI 연동 + DB 저장)
 
-| Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                   |
-| :----- | :----------------------------------- | :--: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 반환                                                                    |
-| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(jpg/png/webp, ≤10MB), `detailId`(선택), `submittedAnswer`(선택)<br>→ FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 반환 |
-| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                          |
-| `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                |
-| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → `ai_weekly_report` 저장(`UPSERT`) 및 반환                                                                                                                                                                 |
-| `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                             |
-| `GET`  | `/api/ai/reports/weekly/{reportId}`  |  O   | 주간 메타인지 리포트 단건 상세 조회                                                                                                                                                                                                                                    |
+| Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                                                                                          |
+| :----- | :----------------------------------- | :--: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 반환                                                                                                                                           |
+| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(서버 ≤10MB · 프론트에서 모바일 25MB 촬영본을 2000px 이하로 자동 리사이즈/회전/압축 후 전송), `detailId`(선택), `submittedAnswer`(선택)<br>→ FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 반환 |
+| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                                                                                                 |
+| `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                                                                                       |
+| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → `ai_weekly_report` 저장(`UPSERT`) 및 반환                                                                                                                                                                                                                                        |
+| `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                                                                                                    |
+| `GET`  | `/api/ai/reports/weekly/{reportId}`  |  O   | 주간 메타인지 리포트 단건 상세 조회                                                                                                                                                                                                                                                                                                           |
 
-### 7-2. Python FastAPI 내부 API (`http://localhost:8000`, `v0.2.1`)
+### 7-2. Python FastAPI 내부 API (`http://localhost:8000`, `v0.2.2`)
 
 | Method | FastAPI Endpoint                 | Content-Type          | Request                                                                    | Response 핵심 필드                                                                                                                             |
 | :----- | :------------------------------- | :-------------------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/health`                        | -                     | -                                                                          | `status`, `service`, `version`                                                                                                                 |
+| `GET`  | `/health`                        | -                     | -                                                                          | `status`, `service`, `version` (`0.2.2`)                                                                                                       |
 | `GET`  | `/api/ai/recommend/{problem_id}` | -                     | Path: `problem_id`                                                         | `core_concept`, `prerequisite_tree[]`, `twin_problems[]`, `stepping_stone_problems[]`                                                          |
 | `POST` | `/api/ai/tutor/diagnose`         | `application/json`    | `{ "problem_id": 2, "submitted_answer": "3", "student_question": "..." }`  | `used_model`, `traced_concept_ids[]`, `prerequisite_tree[]`, `ai_feedback`                                                                     |
 | `POST` | `/api/ai/vision/grade`           | `multipart/form-data` | Form: `problem_id`, `image`(jpg/png/webp, ≤10MB), `submitted_answer`(선택) | `used_model`, `traced_concept_ids[]`, `ocr_extracted_text`, `is_correct`, `partial_score`, `error_step`, `ai_feedback`                         |
 | `POST` | `/api/ai/report/weekly`          | `application/json`    | `{ "member_id": 1, "days": 7 }`                                            | `used_model`, `week_start_date`, `week_end_date`, `weak_category`, `root_concept_id`, `root_concept_name`, `summary_json`, `ai_report_content` |
+
+> **AI 모델 & 품질 가드레일 (`v0.2.2`)**:
+>
+> - **GMS 텍스트 (`gpt-5-mini`)**: OpenAI Chat Completions 경로(추론 모델 파라미터 호환 처리)로 동작하며, 독립 검산 우선 · 정답 억지 끼워맞춤 금지 · 결손 문항 정직 안내 · 대학수학 무관 개념 배제 가드레일을 적용합니다.
+> - **GMS Vision (`gemini-3.5-flash`)**: `httpx` 기반 GMS Gemini `generateContent` REST 경로 + `temperature=0.0`으로 고정하여, 모범 해설 복사 금지 · 첨자/숫자 정밀 OCR · 줄 단위 독립 검산 · JSON/LaTeX 이스케이프 자동 복구를 수행합니다.

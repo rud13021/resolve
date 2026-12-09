@@ -1,21 +1,22 @@
-# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 기능 기획서 (`v2.2`)
+# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.2`)
 
-> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~4차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재까지의 전체 데이터 엔지니어링 파이프라인과 서비스 기능 명세를 정리한 기준 문서입니다.  
-> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/api_spec.md`
+> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~4차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재 → AI 모델/프롬프트 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
+> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/api_spec.md` (`v1.3`)
 
 ---
 
 ## 📂 1. 프로젝트 레포지토리 구조 (`resolve/`)
 
-무거운 AI Hub 원본 JSON 파일과 중간 백업 CSV는 Git에서 제외하고, 아래 **정제 CSV 3종**과 적재·보정·SQL 일괄 정제 스크립트만 공유합니다.
+무거운 AI Hub 원본 JSON 파일과 중간 백업 CSV는 Git에서 제외하고, 아래 **정제 CSV 3종**과 원클릭 통합 노트북·적재·보정·SQL 일괄 정제 스크립트만 공유합니다.
 
 ```text
 📁 resolve/                                       <-- GitLab 저장소 루트
  ├── 📄 .gitignore
  ├── 📄 README.md
  ├── 📁 data_pipeline/
- │    ├── 📄 jsontocsv1.ipynb                     (1차 전처리: 4개 데이터셋 통합 · 초기 매핑)
- │    ├── 📄 fix_data_bugs.py                     (2차 보정: 전수 무결성 검증 · 도메인 TF-IDF 재매핑)
+ │    ├── 📄 build_math_dataset.ipynb             (원클릭 통합 전처리 노트북 — Run All로 최종 CSV 3종 재생성)
+ │    ├── 📄 jsontocsv1.ipynb                     (초기 1차 전처리 실험 이력 보존본)
+ │    ├── 📄 fix_data_bugs.py                     (2차 보정 스크립트: 전수 무결성 검증 · 도메인 TF-IDF 재매핑)
  │    ├── 📄 load_csv_to_mysql.py                 (MySQL 8.4 3NF 기준 일괄 적재 스크립트)
  │    ├── 📁 sql/
  │    │    └── 📄 clean_math_problems.sql         (3~4차 SQL 일괄 정제 스크립트 — v2.2 멱등 실행)
@@ -26,11 +27,11 @@
  ├── 📁 docs/
  │    ├── 📄 data_pipeline_guide.md               (현재 문서)
  │    ├── 📄 db_design_guide.md                   (ERD, 테이블 명세, 로컬 DB 세팅 가이드)
- │    ├── 📄 api_spec.md                          (전체 REST API 명세서 v1.2)
+ │    ├── 📄 api_spec.md                          (전체 REST API 명세서 v1.3)
  │    └── 📄 schema.sql                           (MySQL 8.4 DDL)
  ├── 📁 backend/                                  (Spring Boot + MyBatis)
- ├── 📁 frontend/                                 (Vue 3 + KaTeX)
- └── 📁 ai-server/                                (Python FastAPI + RAG + Vision)
+ ├── 📁 frontend/                                 (Vue 3 + KaTeX + Mobile-First 디자인 시스템)
+ └── 📁 ai-server/                                (Python FastAPI v0.2.2 · GMS gpt-5-mini / gemini-3.5-flash)
 ```
 
 ---
@@ -39,12 +40,12 @@
 
 ### 2-1. 파이프라인 단계별 문항 수 변화
 
-| 파이프라인 단계                     | 수행 스크립트             | 핵심 처리 내용                                                                                                                                                                                                                                                 |        문항 수 변화         |
-| :---------------------------------- | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------: |
-| **1차 수집·통합**                   | `jsontocsv1.ipynb`        | AI Hub(`S3_`) + Hugging Face(`KMMLU`, `Orca-Math`) + OpenAI(`MMMLU KO_KR`) 통합, 이미지 필수 문항 ~400건 선제 제거, 초기 `concept_id` 매핑                                                                                                                     |        → **2,010건**        |
-| **2차 전수 무결성 보정 (`v2.0`)**   | `fix_data_bugs.py`        | HTML 표 OCR 숫자 손상(30건)·수식 누락(4건) 제거, 2022 개정 교육과정 기반 `category` 오분류 217건 교정, 주관식 오염 37건 정리, 학년/단원 필터링 TF-IDF 정밀 재매핑                                                                                              | 2,010 → **1,976건** (`-34`) |
-| **3차 실화면 QA SQL 정제 (`v2.1`)** | `clean_math_problems.sql` | OCR 오타 교정, `⑤` 보기 중복 4건 정리, KMMLU 여집합(`Aᶜ`)·행렬 지수·평문 거듭제곱(1~3자리) 위첨자 일괄 보정, `\differentialD` 표준화, 이미지/표 깨짐 불량 문항 20건 FK 보호 삭제                                                                               | 1,976 → **1,956건** (`-20`) |
-| **4차 정밀 QA SQL 정제 (`v2.2`)**   | `clean_math_problems.sql` | 수열 제곱/첨자 충돌(`a₂²` vs `a₂₂`) 선교정 + 수열 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 보정, S3 깨진 보기·HTML 잔여물·중복/빈 번호 정리, MMMLU 평문 LaTeX 보기 43건 `$` 래핑, 엑셀 날짜 오염(`2-Jan` 등) 8건 분수 원복, HWP 깨짐 문자 제거, 조건 누락·출제 오류 5건 삭제 | 1,956 → **1,951건** (`-5`)  |
+| 파이프라인 단계                     | 수행 스크립트                                                | 핵심 처리 내용                                                                                                                                                                                                                                                                                    |        문항 수 변화         |
+| :---------------------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------: |
+| **1차 수집·통합**                   | `jsontocsv1.ipynb`                                           | AI Hub(`S3_`) + Hugging Face(`KMMLU`, `Orca-Math`) + OpenAI(`MMMLU KO_KR`) 통합, 이미지 필수 문항 ~400건 선제 제거, 초기 `concept_id` 매핑                                                                                                                                                        |        → **2,010건**        |
+| **2차 전수 무결성 보정 (`v2.0`)**   | `fix_data_bugs.py`<br>_(통합본: `build_math_dataset.ipynb`)_ | HTML 표 OCR 숫자 손상(30건)·수식 누락(4건) 제거, 2022 개정 교육과정 기반 `category` 오분류 217건 교정, 주관식 오염 37건 정리, 학년/단원 필터링 TF-IDF 정밀 재매핑                                                                                                                                 | 2,010 → **1,976건** (`-34`) |
+| **3차 실화면 QA SQL 정제 (`v2.1`)** | `clean_math_problems.sql`                                    | OCR 오타 교정, `⑤` 보기 중복 4건 정리, KMMLU 여집합(`Aᶜ`)·행렬 지수·평문 거듭제곱(1~3자리) 위첨자 일괄 보정, `\differentialD` 표준화, 이미지/표 깨짐 불량 문항 20건 FK 보호 삭제                                                                                                                  | 1,976 → **1,956건** (`-20`) |
+| **4차 정밀 QA SQL 정제 (`v2.2`)**   | `clean_math_problems.sql`                                    | 수열 제곱/첨자 충돌(`a₂²` vs `a₂₂`) 선교정 + 수열 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 보정, S3 깨진 보기·HTML 잔여물·중복/빈 번호 정리, MMMLU 평문 LaTeX 보기 43건 `$` 래핑, 엑셀 날짜 오염(`2-Jan` 등) 8건 분수 원복, HWP 깨짐 문자 제거, `<p>`→`⟨p⟩`·부등호 HTML 오인 방어, 조건 누락·출제 오류 5건 삭제 | 1,956 → **1,951건** (`-5`)  |
 
 ### 2-2. 최종 마스터 테이블 스펙
 
@@ -67,7 +68,7 @@
 
 ## ⚙️ 3. DB 적재 파이프라인 (End-to-End 실행 절차)
 
-`docs/schema.sql`은 상단에서 13개 테이블을 초기화하므로, 클린 세팅 시 **DDL 생성 → Python CSV 적재(FK 부모→자식 순) → 멱등 SQL 정제** 3단계 순서로 실행합니다.
+`docs/schema.sql`은 상단에서 13개 테이블을 초기화하므로, 클린 세팅 시 **DDL 생성 → Python CSV 적재(FK 부모→자식 순) → 멱등 SQL 정제** 3단계 순서로 실행합니다. _(원본 JSON부터 CSV를 처음부터 다시 생성할 때는 `data_pipeline/build_math_dataset.ipynb`에서 `Run All` 1회만 실행하면 중간 임시 CSV 없이 최종 3종 CSV가 그대로 생성됩니다.)_
 
 ```bash
 # Step 1) MySQL Workbench에서 docs/schema.sql 전체 실행 (resolve_db 및 13개 테이블 생성)
@@ -82,27 +83,28 @@ winpty python load_csv_to_mysql.py   # Windows Git Bash (PowerShell/macOS: pytho
 
 ### 적재 단계 핵심 설계 포인트 (`load_csv_to_mysql.py`)
 
-- **문자셋 원형 보존**: `utf8mb4` 연결을 강제해 LaTeX 백슬래시, 원문자(`①~⑤`), 유니코드 위·아래첨자(`²`, `ᶜ`, `ₙ`), HTML `<table>` 손실 차단
+- **문자셋 원형 보존**: `utf8mb4` 연결을 강제해 LaTeX 백슬래시, 원문자(`①~⑤`), 유니코드 위·아래첨자(`²`, `ᶜ`, `ₙ`), 수학 꺾쇠(`⟨p⟩`), HTML `<table>` 손실 차단
 - **3NF 정규화 적재**: CSV 검수용 중복 컬럼(`from_name`, `to_name`, `concept_name`)을 적재 시 제외하고 서비스 조회 시 `math_concepts`와 `JOIN`
 - **FK 순서 & NULL 처리**: `math_concepts` → `math_concept_edges` → `math_problems` 순서로 배치 `INSERT`하며, 주관식 `choices`의 `NaN`은 DB `NULL`로 치환
 
 ---
 
-## 🔄 4. 1~2차 Python 전처리 및 무결성 보정
+## 🔄 4. 1~2차 Python 전처리 및 무결성 보정 (`build_math_dataset.ipynb` 통합)
 
-### [Stage 1] 이기종 4개 수학 데이터셋 수집·표준화 (`jsontocsv1.ipynb`)
+초기 시행착오가 분산되어 있던 `jsontocsv1.ipynb`와 `fix_data_bugs.py`에서 중복 임시 CSV 저장·덮어쓰기 1차 TF-IDF 매핑을 제거하고, 한 번의 `Run All`로 동일한 정제 CSV 3종을 재현하는 **`build_math_dataset.ipynb`**로 정리했습니다.
 
-- **AI Hub 수학 지식체계 JSON**: 1,631개 개념 노드(`math_concepts`)와 3,446개 선수-후속 연결(`math_concept_edges`) 추출
+### [Stage 1~2] 이기종 4개 수학 데이터셋 수집·표준화
+
+- **AI Hub 수학 지식체계 JSON**: 1,631개 개념 노드(`math_concepts`, 리터럴 `\n` 5건 제거)와 3,446개 선수-후속 연결(`math_concept_edges`) 추출
 - **AI Hub 중·고등 문제(`S3_`)**: 외부 이미지(도형·히스토그램·그래프)에 의존하는 ~400건 및 VLM 이미지 캡션 노이즈를 선제 필터링하고 순수 텍스트·LaTeX·HTML `<table>`만으로 완결되는 문항 선별
 - **Hugging Face `KMMLU` (Math) & `Orca-Math` (KR)**: 고등 심화 객관식과 중등 서술형 응용 주관식을 결합하고 단위 지수(`cm3`, `m2` 등) 오추출 방지 정규식 적용
 - **OpenAI `MMMLU` (`KO_KR`)**: 대학교 전공 수학(`college_mathematics`, `abstract_algebra`)과 고교 심화 보강, 전체 객관식 정답을 `①~⑤` 단일 원문자로 표준화
-- **1차 개념 매핑**: 문자 N-gram TF-IDF 코사인 유사도 기반 초기 `concept_id` 매핑
 
-### [Stage 2] 전수 무결성 2차 보정 & 도메인 TF-IDF 재매핑 (`fix_data_bugs.py`, `v2.0`)
+### [Stage 3~4] 전수 무결성 2차 보정 & 도메인 TF-IDF 정밀 매핑 (`v2.0`)
 
 1. **HTML 표 OCR 손상 & 수식 누락 제거 (34건 삭제: `2,010 → 1,976건`)**: 표 셀 내부 `$3$0` 숫자 깨짐 30건 및 지문 수식 통누락 4건 제거
 2. **2022 개정 교육과정 성취기준 기반 `category` 오분류 217건 교정**: 중1 통계·고1 복소수·중2 일차함수/기하 등 잘못 묶인 영역 라벨을 성취기준 키워드로 재분류해 총 11개 표준 영역 확립
-3. **주관식 데이터 오염 37건 & 개념명 노이즈 정리**: 주관식 `choices` 오염 값을 `NULL`로, `answer` 앞 원문자(`①~⑤`)·`=` 기호 제거, `math_concepts.name` 리터럴 `\n` 5건 제거
+3. **주관식 데이터 오염 37건 정리**: 주관식 `choices` 오염 값을 `NULL`로, `answer` 앞 원문자(`①~⑤`)·`=` 기호 제거
 4. **학년·단원 필터링 TF-IDF 정밀 재매핑**: HTML 태그와 더미 문구가 코사인 유사도를 왜곡하던 문제를 해결하기 위해 태그·노이즈 제거 후 **동일 학교급·관련 단원 후보군으로 1차 필터링 → TF-IDF 재매핑** 수행
 
 ---
@@ -113,7 +115,7 @@ winpty python load_csv_to_mysql.py   # Windows Git Bash (PowerShell/macOS: pytho
 
 ### 5-1. 이상치 탐지용 `SELECT` 진단 쿼리 (Discovery Queries)
 
-무작정 정규식 일괄 `UPDATE`를 실행하면 정상 문항을 훼손할 위험이 있으므로, 먼저 아래 4종 `SELECT` 쿼리로 전수 후보를 추출하고 눈으로 패턴을 분류했습니다.
+무작정 정규식 일괄 `UPDATE`를 실행하면 정상 문항을 훼손할 위험이 있으므로, 먼저 아래 5종 `SELECT` 쿼리로 전수 후보를 추출하고 패턴을 분류했습니다.
 
 ```sql
 -- [탐지 1] 본문 수식/조건 누락 결손 문항 탐지
@@ -157,13 +159,21 @@ SELECT problem_id, problem_code, choices
 FROM math_problems
 WHERE problem_code LIKE 'MMMLU_%'
   AND choices REGEXP '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-[0-9]|[0-9]-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+
+-- [탐지 5] 비-HTML 출처(MMMLU/KMMLU/ORCA) 본문의 '<영문자' HTML 태그 오인 위험 탐지
+-- 발견 사례: "S_5에서 <p>의 지수를 구하십시오." (MMMLU_abstract_algebra_1 -> 브라우저가 <p> 태그로 먹어버림)
+--            "0≤a≤b<c<12" (KMMLU_Math_test_135)
+SELECT problem_id, problem_code, question_text
+FROM math_problems
+WHERE problem_code NOT LIKE 'S3_%'
+  AND question_text REGEXP '<[a-zA-Z]';
 ```
 
-### 5-2. 핵심 트러블슈팅 4선 & 정제 SQL 로직
+### 5-2. 핵심 트러블슈팅 5선 & 정제 SQL 로직
 
 #### ① KMMLU 평문 거듭제곱(1~3자리) 위첨자 보정 & 첨자 오변환 차단 (`v2.1`)
 
-- **문제**: KMMLU 평문에 LaTeX `$`가 없어 `(x-1)²`, `2[x]²`, `x¹¹`, `Aᶜ`가 `(x-1)2`, `2[x]2`, `x11`, `Ac`로 뭉개져 가독성이 심각하게 저하됨
+- **문제**: KMMLU 평문에 LaTeX `$`가 없어 `(x-1)²`, `2[x]²`, `x¹¹`, `Aᶜ`가 `(x-1)2`, `2[x]2`, `x11`, `Ac`로 뭉개져 가독성이 저하됨
 - **해결 전략**:
   - 문항 내 `[xyzt][01]`(좌표 첨자 `x1`, `x2`) 또는 `수열|등차|등비|첫째항|일반항|귀납적` 신호가 있으면 거듭제곱 일괄 변환에서 제외해 오변환 차단
   - 두~세 자리 지수(`x11`→`x¹¹`, `x100`→`x¹⁰⁰`)는 `1(?=[0-9])`로 첫 자리만 먼저 위첨자화한 뒤 후속 숫자를 연쇄 치환하는 **2-Pass 정규식** 적용
@@ -247,13 +257,27 @@ WHERE question_text REGEXP '[\\uE000-\\uF8FF]'
    OR (choices IS NOT NULL AND choices REGEXP '[\\uE000-\\uF8FF]');
 ```
 
-#### ④ 불량 문항 FK 보호 삭제 & 비표준 LaTeX 표준화 (`v2.1 ~ v2.2`)
+#### ④ 현대대수 `<p>` HTML 태그 오인 방어 (`7-5)`, `v2.2`)
+
+- **문제**: `MMMLU_abstract_algebra_1` 본문의 생성 부분군 기호 `<p>`를 프론트엔드 `MathContent(mode="html")`가 HTML 문단 태그(`<p>`)로 파싱해 화면에서 기호가 증발하고 강제 줄바꿈이 발생
+- **해결**: 생성 부분군 `<p>`를 수학 전용 꺾쇠 유니코드 `⟨p⟩`로 치환하고, `KMMLU_Math_test_135`의 공백 없는 부등호(`0≤a≤b<c<12`)에도 공백을 보정해 HTML 파서 오인을 영구 차단
+
+```sql
+UPDATE math_problems
+SET question_text = REPLACE(question_text, '<p>', '⟨p⟩')
+WHERE problem_code = 'MMMLU_abstract_algebra_1';
+
+UPDATE math_problems
+SET question_text = REPLACE(question_text, '0≤a≤b<c<12', '0 ≤ a ≤ b < c < 12')
+WHERE problem_code = 'KMMLU_Math_test_135';
+```
+
+#### ⑤ 불량 문항 FK 보호 삭제 & 비표준 LaTeX 표준화 (`v2.1 ~ v2.2`)
 
 - KaTeX 미지원 매크로 `\differentialD` → `\mathrm{d}` 일괄 표준화 (`math_concepts`, `math_problems`)
 - 원본에서 함수식·첫째항이 통째로 빠져 **AI 튜터 환각을 유발하던 결손 문항**(`KMMLU_Math_train_6`, `test_12`, `test_142`), 출제 오류 전항 정답 문항(`test_61`), 보기 전면 파손 문항(`S3_중등_2_019139`) 및 이미지 의존 20건을 `NOT EXISTS` FK 보호 조건으로 안전 삭제
 
 ```sql
--- 이미 풀이/AI로그/게시글에 참조된 문항은 FK 무결성을 위해 보호하며 안전 삭제
 DELETE FROM math_problems
 WHERE problem_code IN (
     'KMMLU_Math_train_6', 'KMMLU_Math_test_12', 'KMMLU_Math_test_61',
@@ -284,12 +308,28 @@ WHERE choices IS NOT NULL
 
 ---
 
-## 💻 6. 프론트엔드 렌더링 방어 레이어 (`frontend/src/utils/mathPreview.js`)
+## 🧠 6. AI 서버 고도화 & 프론트엔드 모바일 퍼스트 UX 개선
 
-DB 정제 이후에도 목록·트레일·오답노트·학습 일지 카드에서 긴 문제 본문을 120~140자로 말줄임(`...`)할 때 **`$...$` 수식 중간이나 HTML `<table>` 태그 중간이 잘려 KaTeX 렌더링이 깨지는 현상**을 유틸 함수로 근본 해결했습니다.
+### 6-1. AI 서버 모델 최적화 & 환각 방지 가드레일 (`ai-server v0.2.2`)
 
-- HTML `<table>...</table>` 블록을 `[표 포함]` 토큰으로 안전 치환
-- `$...$` / `$$...$$` 수식을 토큰 단위로 스캔해, 절단 길이에 도달하더라도 수식 내부에서 자르지 않고 **수식 경계 밖에서만 안전하게 말줄임 처리**
+- **멀티 프로바이더 GMS 클라이언트 (`llm_client.py`, `config.py`)**:
+  - **RAG 튜터 & 주간 리포트**: `gpt-4o-mini` → **`gpt-5-mini`**로 업그레이드(추론 모델 `temperature` 자동 생략 분기). 기존 `gpt-4o-mini`가 서로소가 아닌 순열 곱 $p=(1,2,5,4)(2,3)$의 위수·지수를 오계산하고 정답에 끼워 맞추던 환각을 완전히 해소.
+  - **손글씨 Vision 채점**: `gpt-4o` → **`gemini-3.5-flash`**로 업그레이드(`httpx` 기반 GMS Gemini `generateContent` REST 경로 + `temperature=0.0` 고정). 첨자(`a₆` vs `a₅`)·숫자 오독을 줄이고 줄 단위 독립 검산 정확도를 향상.
+- **프롬프트 가드레일 (`app/main.py`)**:
+  - **독립 검산 우선 & 비약 금지**: 정답에 억지 끼워맞춤 차단, 결손 문항 시 누락 사실 정직 안내
+  - **대학수학 개념 트리 선별 활용**: 중·고등 교육과정 트리 밖의 대학수학 문항에 무관한 고교 개념이 매핑된 경우 억지 인용을 금지하고 정확한 대학수학 기초 정의를 직접 설명
+  - **Vision 정밀 OCR & JSON 복구**: 모범 해설 복사 금지, `LaTeX` 이스케이프 충돌(`\times`, `\frac`) 자동 복구 파서 적용
+
+### 6-2. 프론트엔드 렌더링 방어 & 모바일 퍼스트 디자인 개편
+
+- **수식·표 안전 미리보기 (`frontend/src/utils/mathPreview.js`)**: 카드 말줄임(`...`) 시 HTML `<table>`을 `[표 포함]`으로 치환하고 `$...$` / `$$...$$` 수식 경계 내부에서 절단되지 않도록 방어
+- **에듀테크 디자인 시스템 (`main.css`, 전 핵심 뷰 통일)**:
+  - `Pretendard` 타이포, `word-break: keep-all`, 버튼 `white-space: nowrap`, 시맨틱 컬러(코발트 블루=핵심 학습, 바이올렛=AI/Vision, 에메랄드=정복 완료, 앰버=취약 진단) 및 모눈종이 Hero + 라이브 프리뷰 카드 적용
+  - AI 튜터 · Vision 채점 · 주간 리포트 생성 대기 중 **3단계 진행 상태 안내 + 스켈레톤 로딩 카드** 제공
+- **스마트폰 최적화 (`≤ 860px`) & 로컬/외부망 접속**:
+  - 모바일 하단 고정 5탭 내비게이션(홈 · 3분진단 · 트레일 · 오답 · 대시보드) + 슬라이드 드로어 메뉴 전환
+  - 손글씨 업로드 UI를 **카메라 바로 촬영(`capture="environment"`) / 앨범 선택** 2버튼으로 분리하고, 갤럭시·아이폰 고화소 사진(최대 25MB)을 전송 직전 Canvas에서 2000px 이하로 자동 회전·리사이즈·압축
+  - `vite.config.js` `/api` 프록시(`Origin` 헤더 보정 + `allowedHosts: true`)로 내부 Wi-Fi 및 강의실 외부망(`cloudflared` HTTPS 터널)에서 즉시 모바일 시연 가능
 
 ---
 
@@ -314,10 +354,10 @@ SSAFY 관통 프로젝트 기준 기획서의 요구사항(F1301~F1317)을 수�
    - 회원 학교급 기준으로 영역별 5문항을 추출해 일괄 채점하고, 영역별 정답률과 최취약 영역을 진단해 맞춤형 개념 트레일로 즉시 연결하며 과거 진단 리포트 재열람을 지원합니다.
 2. **🗺️ 코드트리식 단계별 개념 트레일**
    - 영역별 수학 개념을 학년·학기순 로드맵(`stepOrder`)으로 제공하고, 개념 노드별 숙련도(`UNTRIED`/`WEAK`/`MASTERED`), 직계 선수/후속 개념 이동, 난이도(`하→중→상`)순 연습 문제를 지원합니다.
-3. **🌲 선수 개념 역추적 AI 튜터 (RAG)**
-   - 틀린 문제의 `concept_id`에서 `math_concept_edges`를 `from_concept_id → to_concept_id` 방향으로 역추적하여 부족한 기초 개념을 진단하고, LaTeX 기반 단계별 해설을 생성·저장합니다.
-4. **📸 손글씨 풀이 노트 Vision 채점 & 과정 첨삭**
-   - 공책에 푼 풀이 사진(JPG/PNG/WEBP, ≤10MB)을 업로드하고 90° 단위 정방향 회전 보정 후 멀티모달 Vision AI로 OCR·줄 단위 검산·부분점수(0~100)·최초 오류 단계를 첨삭합니다.
+3. **🌲 선수 개념 역추적 AI 튜터 (RAG · `gpt-5-mini`)**
+   - 틀린 문제의 `concept_id`에서 `math_concept_edges`를 `from_concept_id → to_concept_id` 방향으로 역추적하여 부족한 기초 개념을 진단하고, 독립 검산 기반의 LaTeX 단계별 해설을 생성·저장합니다.
+4. **📸 손글씨 풀이 노트 Vision 채점 & 과정 첨삭 (`gemini-3.5-flash`)**
+   - 스마트폰 카메라 바로 촬영 또는 앨범 업로드(최대 25MB → Canvas 자동 회전·리사이즈·압축) 후 멀티모달 Vision AI로 정밀 OCR·줄 단위 독립 검산·부분점수(0~100)·최초 오류 단계를 첨삭합니다.
 5. **🎯 오답 클리닉 — 징검다리 & 쌍둥이 극복 졸업 인증**
    - **징검다리 문제**: 선수 개념(`to_concept_id`)에 매핑된 쉬운 문항으로 워밍업
    - **쌍둥이 극복 졸업 인증**: 동일 `concept_id`의 쌍둥이 문제를 해결하면 원 오답 항목이 자동으로 `극복 완료` 처리
