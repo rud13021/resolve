@@ -6,3 +6,4 @@ cryptography
 python-dotenv
 python-multipart
 pydantic
+httpx

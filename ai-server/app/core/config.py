@@ -12,9 +12,15 @@ class Settings:
     DB_NAME: str = os.getenv("DB_NAME", "resolve_db")
 
     GMS_API_KEY: str = os.getenv("GMS_API_KEY", "").strip()
-    GMS_BASE_URL: str = os.getenv("GMS_BASE_URL", "https://gms.ssafy.io/gmsapi/api.openai.com/v1")
-    GMS_TEXT_MODEL: str = os.getenv("GMS_TEXT_MODEL", "gpt-4o-mini")
-    GMS_VISION_MODEL: str = os.getenv("GMS_VISION_MODEL", "gpt-4o-mini")
+    GMS_BASE_URL: str = os.getenv(
+        "GMS_BASE_URL", "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+    )
+    GMS_GEMINI_BASE_URL: str = os.getenv(
+        "GMS_GEMINI_BASE_URL",
+        "https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com/v1beta",
+    )
+    GMS_TEXT_MODEL: str = os.getenv("GMS_TEXT_MODEL", "gpt-5-mini")
+    GMS_VISION_MODEL: str = os.getenv("GMS_VISION_MODEL", "gemini-3.5-flash")
 
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
     GEMINI_BASE_URL: str = os.getenv(
