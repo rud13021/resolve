@@ -15,6 +15,7 @@ const route = useRoute()
 const auth = useAuthStore()
 
 const problemId = computed(() => Number(route.params.problemId))
+const clinicCardRef = ref(null)
 
 // 문제 & 선수 개념 & 추천 상태
 const problem = ref(null)
@@ -35,20 +36,36 @@ const submitError = ref('')
 // 하단 3탭 상태 ('concepts' | 'tutor' | 'vision')
 const activeTab = ref('concepts')
 
-// AI RAG 튜터 상태
+// AI RAG 튜터 상태 & 단계 안내
+const TUTOR_STAGES = [
+  '지식 그래프에서 선수 개념 트리를 역추적하고 있어요…',
+  '교육과정 개념 설명과 오답 원인을 분석하고 있어요…',
+  '눈높이에 맞춘 단계별 풀이와 학습 팁을 작성하고 있어요…',
+]
 const tutorQuestion = ref('')
 const tutorLoading = ref(false)
+const tutorStageIdx = ref(0)
+let tutorStageTimer = null
 const tutorResult = ref(null)
 const tutorError = ref('')
 
-// 손글씨 Vision 채점 상태
+// 손글씨 Vision 채점 상태 & 단계 안내
+const VISION_STAGES = [
+  '손글씨 이미지를 정방향 보정하고 전송하고 있어요…',
+  '풀이 노트의 수식을 OCR로 줄 단위 인식하고 있어요…',
+  '단계별 논리 검산과 부분점수를 채점하고 있어요…',
+]
 const visionFile = ref(null)
 const visionPreviewUrl = ref('')
 const visionRotation = ref(0)
 const visionAnswer = ref('')
 const visionLoading = ref(false)
+const visionStageIdx = ref(0)
+let visionStageTimer = null
 const visionResult = ref(null)
 const visionError = ref('')
+const visionCameraInputRef = ref(null)
+const visionAlbumInputRef = ref(null)
 
 // 이 문제의 과거 AI 이력
 const coachingHistory = ref([])
@@ -91,7 +108,24 @@ function stopTimer() {
   }
 }
 
+function stopStageTimers() {
+  if (tutorStageTimer !== null) {
+    window.clearInterval(tutorStageTimer)
+    tutorStageTimer = null
+  }
+  if (visionStageTimer !== null) {
+    window.clearInterval(visionStageTimer)
+    visionStageTimer = null
+  }
+}
+
+function openClinicTab(tab) {
+  activeTab.value = tab
+  clinicCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 function resetLocalState() {
+  stopStageTimers()
   submittedAnswer.value = ''
   submitResult.value = null
   submitError.value = ''
@@ -169,6 +203,14 @@ async function handleSubmit() {
 async function handleAskTutor() {
   tutorError.value = ''
   tutorLoading.value = true
+  tutorStageIdx.value = 0
+  if (tutorStageTimer !== null) window.clearInterval(tutorStageTimer)
+  tutorStageTimer = window.setInterval(() => {
+    if (tutorStageIdx.value < TUTOR_STAGES.length - 1) {
+      tutorStageIdx.value += 1
+    }
+  }, 3800)
+
   try {
     const { data } = await requestAiTutor({
       problemId: problemId.value,
@@ -182,6 +224,10 @@ async function handleAskTutor() {
     tutorError.value = getErrorMessage(error, 'AI 튜터 진단에 실패했어요. 잠시 후 다시 시도해 주세요.')
   } finally {
     tutorLoading.value = false
+    if (tutorStageTimer !== null) {
+      window.clearInterval(tutorStageTimer)
+      tutorStageTimer = null
+    }
   }
 }
 
@@ -189,12 +235,15 @@ function onSelectVisionFile(event) {
   visionError.value = ''
   const file = event.target.files?.[0]
   if (!file) return
-  if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type)) {
-    visionError.value = 'JPG, PNG, WEBP 이미지 파일만 업로드할 수 있어요.'
+
+  const isImageMime = file.type.startsWith('image/')
+  const isImageExt = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')
+  if (!isImageMime && !isImageExt) {
+    visionError.value = '이미지 파일(JPG, PNG, WEBP)만 업로드할 수 있어요.'
     return
   }
-  if (file.size > 10 * 1024 * 1024) {
-    visionError.value = '이미지 크기는 10MB 이하만 가능해요.'
+  if (file.size > 25 * 1024 * 1024) {
+    visionError.value = '이미지 크기는 25MB 이하만 선택할 수 있어요.'
     return
   }
   clearVisionFile()
@@ -210,40 +259,57 @@ function clearVisionFile() {
   if (visionPreviewUrl.value) {
     URL.revokeObjectURL(visionPreviewUrl.value)
   }
+  if (visionCameraInputRef.value) visionCameraInputRef.value.value = ''
+  if (visionAlbumInputRef.value) visionAlbumInputRef.value.value = ''
   visionFile.value = null
   visionPreviewUrl.value = ''
   visionRotation.value = 0
 }
 
-async function buildRotatedImageFile(file, degrees) {
+async function prepareUploadImage(file, degrees) {
   const normalized = ((degrees % 360) + 360) % 360
-  if (normalized === 0) return file
+  const isStandardType = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type)
+  const MAX_SIDE = 2000
+
+  // 회전 없고, 표준 포맷이며 2.5MB 이하이면 그대로 전송
+  if (normalized === 0 && isStandardType && file.size <= 2.5 * 1024 * 1024) {
+    return file
+  }
 
   const objectUrl = URL.createObjectURL(file)
   try {
     const img = await new Promise((resolve, reject) => {
       const el = new Image()
       el.onload = () => resolve(el)
-      el.onerror = reject
+      el.onerror = () => reject(new Error('이미지 형식을 브라우저에서 읽을 수 없어요. JPG/PNG 사진으로 선택해 주세요.'))
       el.src = objectUrl
     })
 
     const swap = normalized === 90 || normalized === 270
+    const rawW = swap ? img.naturalHeight : img.naturalWidth
+    const rawH = swap ? img.naturalWidth : img.naturalHeight
+    const scale = Math.min(1, MAX_SIDE / Math.max(rawW, rawH))
+
     const canvas = document.createElement('canvas')
-    canvas.width = swap ? img.naturalHeight : img.naturalWidth
-    canvas.height = swap ? img.naturalWidth : img.naturalHeight
+    canvas.width = Math.max(1, Math.round(rawW * scale))
+    canvas.height = Math.max(1, Math.round(rawH * scale))
 
     const ctx = canvas.getContext('2d')
     ctx.translate(canvas.width / 2, canvas.height / 2)
     ctx.rotate((normalized * Math.PI) / 180)
-    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
+    ctx.drawImage(
+      img,
+      -(img.naturalWidth * scale) / 2,
+      -(img.naturalHeight * scale) / 2,
+      img.naturalWidth * scale,
+      img.naturalHeight * scale,
+    )
 
-    const outputType = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
-      ? file.type
-      : 'image/jpeg'
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, outputType, 0.92))
+    const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg'
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, outputType, 0.88))
     if (!blob) return file
-    return new File([blob], file.name || 'handwriting.jpg', { type: outputType })
+    const ext = outputType === 'image/png' ? 'png' : 'jpg'
+    return new File([blob], `handwriting.${ext}`, { type: outputType })
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
@@ -256,8 +322,16 @@ async function handleVisionGrade() {
     return
   }
   visionLoading.value = true
+  visionStageIdx.value = 0
+  if (visionStageTimer !== null) window.clearInterval(visionStageTimer)
+  visionStageTimer = window.setInterval(() => {
+    if (visionStageIdx.value < VISION_STAGES.length - 1) {
+      visionStageIdx.value += 1
+    }
+  }, 4200)
+
   try {
-    const uploadImage = await buildRotatedImageFile(visionFile.value, visionRotation.value)
+    const uploadImage = await prepareUploadImage(visionFile.value, visionRotation.value)
     const { data } = await requestVisionGrade({
       problemId: problemId.value,
       image: uploadImage,
@@ -270,6 +344,10 @@ async function handleVisionGrade() {
     visionError.value = getErrorMessage(error, '손글씨 Vision 채점에 실패했어요.')
   } finally {
     visionLoading.value = false
+    if (visionStageTimer !== null) {
+      window.clearInterval(visionStageTimer)
+      visionStageTimer = null
+    }
   }
 }
 
@@ -277,18 +355,35 @@ watch(problemId, loadProblemData)
 onMounted(loadProblemData)
 onBeforeUnmount(() => {
   stopTimer()
+  stopStageTimers()
   clearVisionFile()
 })
 </script>
 
 <template>
   <section class="solve-page">
+    <!-- 상단 내비 & 타이머 -->
     <div class="top-nav">
-      <RouterLink :to="{ name: 'problems' }" class="back-link">← 문제은행으로</RouterLink>
-      <div v-if="problem" class="timer-pill">풀이 시간 {{ formattedTimer }}</div>
+      <RouterLink :to="{ name: 'problems' }" class="back-link">
+        <span class="back-arrow" aria-hidden="true">←</span>
+        문제은행으로
+      </RouterLink>
+      <div v-if="problem" class="timer-pill" aria-live="off">
+        <span class="timer-dot" aria-hidden="true"></span>
+        <span>풀이 시간</span>
+        <strong>{{ formattedTimer }}</strong>
+      </div>
     </div>
 
-    <p v-if="loading" class="state-box">문제를 불러오는 중…</p>
+    <!-- 초기 로딩 스켈레톤 -->
+    <div v-if="loading" class="card loading-card">
+      <div class="skeleton" style="height: 24px; width: 48%; margin-bottom: 16px"></div>
+      <div class="skeleton" style="height: 110px; width: 100%; margin-bottom: 18px"></div>
+      <div class="choices-grid">
+        <div v-for="n in 4" :key="n" class="skeleton" style="height: 54px"></div>
+      </div>
+    </div>
+
     <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
     <template v-else-if="problem">
@@ -301,10 +396,9 @@ onBeforeUnmount(() => {
           <span class="tag tag-category">{{ problem.category }}</span>
           <span class="tag tag-diff">난이도 {{ problem.difficulty }}</span>
           <span class="tag tag-concept">
-            핵심 개념:
             <MathContent :content="problem.conceptName" inline />
           </span>
-          <span class="problem-code">#{{ problem.problemId }} ({{ problem.problemCode }})</span>
+          <span class="problem-code">#{{ problem.problemId }}</span>
         </div>
 
         <p v-if="problem.achievementStandard" class="standard-text">
@@ -326,25 +420,29 @@ onBeforeUnmount(() => {
 
         <div v-else class="subjective-box">
           <MathContent v-if="problem.choices" :content="problem.choices" class="raw-choices" />
-          <input v-model="submittedAnswer" type="text" class="input"
-            placeholder="정답을 입력하세요 (객관식 번호 1~5 또는 주관식 수식/숫자)" />
+          <label class="subj-label">
+            <span class="subj-caption">내 답안 입력</span>
+            <input v-model="submittedAnswer" type="text" class="input" placeholder="정답을 입력하세요 (예: 12, 3/4, x=2, y=1)"
+              @keyup.enter="auth.isLoggedIn && !submitting && handleSubmit()" />
+          </label>
         </div>
 
         <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
 
         <div class="submit-bar">
           <label class="checkbox-label">
-            <input v-model="addToWrongNote" type="checkbox" />
-            오답 시 오답노트에 자동 등록
+            <input v-model="addToWrongNote" type="checkbox" class="check-input" />
+            <span>오답 시 오답노트에 자동 등록</span>
           </label>
 
           <div class="submit-actions">
             <RouterLink v-if="!auth.isLoggedIn" :to="{ name: 'login', query: { redirect: route.fullPath } }"
-              class="btn btn-primary">
+              class="btn btn-primary submit-btn">
               로그인하고 채점하기
             </RouterLink>
-            <button v-else type="button" class="btn btn-primary" :disabled="submitting" @click="handleSubmit">
-              {{ submitting ? '채점 중…' : '답안 제출 · 자동 채점' }}
+            <button v-else type="button" class="btn btn-primary submit-btn" :disabled="submitting"
+              @click="handleSubmit">
+              {{ submitting ? '자동 채점 중…' : '답안 제출 · 자동 채점' }}
             </button>
           </div>
         </div>
@@ -354,28 +452,41 @@ onBeforeUnmount(() => {
       <article v-if="submitResult" class="card result-card"
         :class="submitResult.correct ? 'result-correct' : 'result-wrong'">
         <div class="result-head">
-          <div>
+          <div class="result-copy">
+            <span class="result-badge" :class="submitResult.correct ? 'rb-ok' : 'rb-wrong'">
+              {{ submitResult.correct ? '정답' : '오답' }}
+            </span>
             <strong class="result-title">
-              {{ submitResult.correct ? '정답입니다!' : '오답입니다. 선수 개념과 풀이를 점검해 보세요.' }}
+              {{ submitResult.correct ? '정확히 해결했어요!' : '선수 개념과 풀이 과정을 점검해 보세요.' }}
             </strong>
-            <p class="result-meta">
-              제출 답안: <strong>
-                <MathContent :content="submitResult.submittedAnswer" inline />
-              </strong> ·
-              정답: <strong>
-                <MathContent :content="submitResult.correctAnswer" inline />
-              </strong>
-            </p>
+            <div class="result-answers">
+              <span>
+                제출 답안
+                <strong>
+                  <MathContent :content="submitResult.submittedAnswer" inline />
+                </strong>
+              </span>
+              <span class="ans-divider" aria-hidden="true">·</span>
+              <span>
+                정답
+                <strong>
+                  <MathContent :content="submitResult.correctAnswer" inline />
+                </strong>
+              </span>
+            </div>
           </div>
 
           <div class="result-cta">
             <RouterLink v-if="!submitResult.correct && submitResult.wrongNote"
               :to="{ name: 'wrong-note-detail', params: { detailId: submitResult.detailId } }"
               class="btn btn-primary btn-sm">
-              오답 클리닉 처방전 열기
+              오답 처방전 열기
             </RouterLink>
-            <button type="button" class="btn btn-secondary btn-sm" @click="activeTab = 'vision'">
-              손글씨 과정 첨삭받기
+            <button type="button" class="btn btn-secondary btn-sm" @click="openClinicTab('tutor')">
+              AI 튜터 질문
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" @click="openClinicTab('vision')">
+              손글씨 첨삭
             </button>
           </div>
         </div>
@@ -387,18 +498,19 @@ onBeforeUnmount(() => {
       </article>
 
       <!-- 3. 하단 3탭 클리닉 패널 -->
-      <section class="card clinic-card">
+      <section ref="clinicCardRef" class="card clinic-card">
         <div class="tab-bar" role="tablist">
-          <button type="button" class="tab-btn" :class="{ active: activeTab === 'concepts' }"
-            @click="activeTab = 'concepts'">
-            선수 개념 구멍 지도 & 추천
+          <button type="button" role="tab" :aria-selected="activeTab === 'concepts'" class="tab-btn"
+            :class="{ active: activeTab === 'concepts' }" @click="activeTab = 'concepts'">
+            선수 개념 · 추천
           </button>
-          <button type="button" class="tab-btn" :class="{ active: activeTab === 'tutor' }" @click="activeTab = 'tutor'">
+          <button type="button" role="tab" :aria-selected="activeTab === 'tutor'" class="tab-btn tab-ai"
+            :class="{ active: activeTab === 'tutor' }" @click="activeTab = 'tutor'">
             AI 개념 역추적 튜터
           </button>
-          <button type="button" class="tab-btn" :class="{ active: activeTab === 'vision' }"
-            @click="activeTab = 'vision'">
-            손글씨 Vision 과정 채점
+          <button type="button" role="tab" :aria-selected="activeTab === 'vision'" class="tab-btn tab-ai"
+            :class="{ active: activeTab === 'vision' }" @click="activeTab = 'vision'">
+            손글씨 Vision 채점
           </button>
         </div>
 
@@ -408,14 +520,17 @@ onBeforeUnmount(() => {
 
           <div class="recommend-grid">
             <div class="recommend-col">
-              <h3 class="sub-title">쌍둥이 문제 (동일 개념 다지기)</h3>
+              <div class="rec-col-head">
+                <h3 class="sub-title">쌍둥이 문제</h3>
+                <span class="rec-sub">동일 개념 다지기</span>
+              </div>
               <p v-if="!recommend.twinProblems?.length" class="empty-sm">추천 쌍둥이 문제가 없습니다.</p>
               <ul v-else class="rec-list">
                 <li v-for="p in recommend.twinProblems" :key="p.problemId">
                   <RouterLink :to="{ name: 'problem-solve', params: { problemId: p.problemId } }" class="rec-link">
                     <span class="rec-badge">{{ p.difficulty }}</span>
                     <span class="rec-title">
-                      #{{ p.problemId }}
+                      <span class="rec-id">#{{ p.problemId }}</span>
                       <MathContent :content="p.conceptName" inline />
                     </span>
                     <span class="rec-go">풀기 →</span>
@@ -425,7 +540,10 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="recommend-col">
-              <h3 class="sub-title">징검다리 문제 (선수 개념 쉬운 연습)</h3>
+              <div class="rec-col-head">
+                <h3 class="sub-title">징검다리 문제</h3>
+                <span class="rec-sub">선수 개념 쉬운 워밍업</span>
+              </div>
               <p v-if="!recommend.steppingStoneProblems?.length" class="empty-sm">
                 추천 징검다리 문제가 없습니다.
               </p>
@@ -434,7 +552,7 @@ onBeforeUnmount(() => {
                   <RouterLink :to="{ name: 'problem-solve', params: { problemId: p.problemId } }" class="rec-link">
                     <span class="rec-badge rec-step">{{ p.difficulty }}</span>
                     <span class="rec-title">
-                      #{{ p.problemId }}
+                      <span class="rec-id">#{{ p.problemId }}</span>
                       <MathContent :content="p.conceptName" inline />
                     </span>
                     <span class="rec-go">풀기 →</span>
@@ -447,28 +565,47 @@ onBeforeUnmount(() => {
 
         <!-- TAB 2: AI RAG 튜터 -->
         <div v-else-if="activeTab === 'tutor'" class="tab-panel">
-          <p v-if="!auth.isLoggedIn" class="login-guide">
-            <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="text-link">
-              로그인
+          <div v-if="!auth.isLoggedIn" class="login-guide">
+            <p>로그인하면 지식 그래프 기반 AI 튜터에게 개념 진단과 단계별 풀이를 받을 수 있어요.</p>
+            <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-sm">
+              로그인하고 질문하기
             </RouterLink>
-            후 선수 개념 기반 AI 튜터에게 질문할 수 있어요.
-          </p>
+          </div>
 
           <template v-else>
             <div class="ai-form">
               <textarea v-model="tutorQuestion" class="input textarea" rows="3"
-                placeholder="막히는 부분을 자유롭게 물어보세요. 비워두고 누르면 오답 원인과 단계별 풀이를 자동으로 진단해 드려요."></textarea>
+                placeholder="막히는 부분을 자유롭게 적어보세요. 비워두고 눌러도 오답 원인과 단계별 풀이를 자동으로 진단해 드려요."></textarea>
               <div class="ai-form-foot">
-                <span class="hint">지식 그래프 선수 개념 트리를 근거로 환각 없이 해설합니다.</span>
-                <button type="button" class="btn btn-primary" :disabled="tutorLoading" @click="handleAskTutor">
-                  {{ tutorLoading ? 'AI 튜터 분석 중 (10~20초)…' : 'AI 튜터 진단받기' }}
+                <span class="hint">지식 그래프 선수 개념 트리를 근거로 교육과정에 맞춰 해설합니다.</span>
+                <button type="button" class="btn btn-ai" :disabled="tutorLoading" @click="handleAskTutor">
+                  {{ tutorLoading ? 'AI 튜터 진단 중…' : 'AI 튜터 진단받기' }}
                 </button>
+              </div>
+            </div>
+
+            <!-- AI 튜터 단계별 로딩 UX -->
+            <div v-if="tutorLoading" class="ai-loading-card" role="status" aria-live="polite">
+              <div class="ai-loading-head">
+                <span class="spinner" aria-hidden="true"></span>
+                <div>
+                  <strong>{{ TUTOR_STAGES[tutorStageIdx] }}</strong>
+                  <span class="loading-step-meta">
+                    단계 {{ tutorStageIdx + 1 }} / {{ TUTOR_STAGES.length }} · 보통 10~20초 소요됩니다
+                  </span>
+                </div>
+              </div>
+              <div class="loading-skeletons">
+                <div class="skeleton" style="height: 16px; width: 42%"></div>
+                <div class="skeleton" style="height: 14px; width: 95%"></div>
+                <div class="skeleton" style="height: 14px; width: 84%"></div>
+                <div class="skeleton" style="height: 14px; width: 68%"></div>
               </div>
             </div>
 
             <p v-if="tutorError" class="alert alert-error" role="alert">{{ tutorError }}</p>
 
-            <div v-if="tutorResult" class="ai-output">
+            <div v-if="tutorResult && !tutorLoading" class="ai-output">
               <div class="ai-output-head">
                 <strong>AI 튜터 진단 결과</strong>
                 <span class="model-badge">{{ tutorResult.usedModel }}</span>
@@ -480,23 +617,43 @@ onBeforeUnmount(() => {
 
         <!-- TAB 3: 손글씨 Vision 채점 -->
         <div v-else class="tab-panel">
-          <p v-if="!auth.isLoggedIn" class="login-guide">
-            <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="text-link">
-              로그인
+          <div v-if="!auth.isLoggedIn" class="login-guide">
+            <p>로그인하면 노트에 직접 푼 손글씨 사진을 올려 과정 부분점수와 오류 단계를 첨삭받을 수 있어요.</p>
+            <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-sm">
+              로그인하고 손글씨 채점하기
             </RouterLink>
-            후 노트에 푼 손글씨 사진을 올려 부분점수와 오류 단계를 첨삭받을 수 있어요.
-          </p>
+          </div>
 
           <template v-else>
             <div class="vision-form">
-              <div class="upload-row">
-                <input type="file" accept="image/jpeg,image/png,image/webp" class="file-input"
+              <div class="upload-dropzone" :class="{ 'has-file': Boolean(visionFile) }">
+                <input ref="visionCameraInputRef" type="file" accept="image/*" capture="environment" class="sr-only"
                   @change="onSelectVisionFile" />
-                <input v-model="visionAnswer" type="text" class="input vision-ans-input" placeholder="최종 답안 (선택 입력)" />
-                <button type="button" class="btn btn-primary" :disabled="visionLoading || !visionFile"
-                  @click="handleVisionGrade">
-                  {{ visionLoading ? 'Vision 채점 중 (10~25초)…' : '손글씨 채점 요청' }}
-                </button>
+                <input ref="visionAlbumInputRef" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only"
+                  @change="onSelectVisionFile" />
+
+                <span class="upload-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
+                    <circle cx="12" cy="13" r="3.5" />
+                  </svg>
+                </span>
+
+                <div class="upload-copy">
+                  <strong>
+                    {{ visionFile ? visionFile.name : '손글씨 풀이 사진 촬영 또는 선택' }}
+                  </strong>
+                  <span>JPG · PNG · WEBP (최대 25MB · 자동 압축) · 회전하지 않아도 자동 보정 가능</span>
+                </div>
+
+                <div class="upload-btns">
+                  <button type="button" class="btn btn-primary btn-sm" @click="visionCameraInputRef?.click()">
+                    카메라 촬영
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" @click="visionAlbumInputRef?.click()">
+                    앨범 선택
+                  </button>
+                </div>
               </div>
 
               <div v-if="visionPreviewUrl" class="preview-box">
@@ -506,7 +663,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="preview-controls">
                   <p class="preview-guide">
-                    글씨가 똑바로 보이도록 회전해 주세요. (현재 {{ visionRotation }}°)
+                    수식이 정방향으로 읽히도록 회전해 주세요. <strong>(현재 {{ visionRotation }}°)</strong>
                   </p>
                   <div class="rotate-btns">
                     <button type="button" class="btn btn-secondary btn-sm" @click="rotateVisionImage(-90)">
@@ -515,17 +672,45 @@ onBeforeUnmount(() => {
                     <button type="button" class="btn btn-secondary btn-sm" @click="rotateVisionImage(90)">
                       ↻ 오른쪽 90°
                     </button>
-                    <button type="button" class="btn btn-secondary btn-sm" @click="clearVisionFile">
+                    <button type="button" class="btn btn-danger btn-sm" @click="clearVisionFile">
                       사진 제거
                     </button>
                   </div>
                 </div>
               </div>
+
+              <div class="vision-submit-row">
+                <input v-model="visionAnswer" type="text" class="input vision-ans-input"
+                  placeholder="최종 답안 (선택 입력 — 사진에서 자동 인식)" />
+                <button type="button" class="btn btn-ai vision-submit-btn" :disabled="visionLoading || !visionFile"
+                  @click="handleVisionGrade">
+                  {{ visionLoading ? 'Vision 과정 채점 중…' : '손글씨 과정 채점 요청' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Vision 채점 단계별 로딩 UX -->
+            <div v-if="visionLoading" class="ai-loading-card" role="status" aria-live="polite">
+              <div class="ai-loading-head">
+                <span class="spinner" aria-hidden="true"></span>
+                <div>
+                  <strong>{{ VISION_STAGES[visionStageIdx] }}</strong>
+                  <span class="loading-step-meta">
+                    단계 {{ visionStageIdx + 1 }} / {{ VISION_STAGES.length }} · 보통 10~25초 소요됩니다
+                  </span>
+                </div>
+              </div>
+              <div class="loading-skeletons">
+                <div class="skeleton" style="height: 22px; width: 35%"></div>
+                <div class="skeleton" style="height: 14px; width: 92%"></div>
+                <div class="skeleton" style="height: 14px; width: 86%"></div>
+                <div class="skeleton" style="height: 14px; width: 72%"></div>
+              </div>
             </div>
 
             <p v-if="visionError" class="alert alert-error" role="alert">{{ visionError }}</p>
 
-            <div v-if="visionResult" class="ai-output vision-output">
+            <div v-if="visionResult && !visionLoading" class="ai-output vision-output">
               <div class="vision-score-bar">
                 <div class="score-circle">
                   <span class="score-num">{{ visionResult.partialScore }}</span>
@@ -589,88 +774,103 @@ onBeforeUnmount(() => {
 .solve-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
+/* ───── 상단 바 ───── */
 .top-nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
 }
 
 .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
   color: var(--color-text-sub);
   font-size: 14px;
   font-weight: 600;
-  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .back-link:hover {
+  background: var(--color-surface);
   color: var(--color-primary);
 }
 
 .timer-pill {
-  padding: 5px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
   border-radius: 999px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-xs);
   font-size: 13px;
-  font-weight: 700;
+  color: var(--color-text-sub);
   font-variant-numeric: tabular-nums;
 }
 
-.card {
-  padding: 22px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+.timer-pill strong {
+  color: var(--color-text);
+  font-weight: 800;
 }
 
-.state-box {
-  padding: 48px;
-  text-align: center;
-  color: var(--color-text-sub);
+.timer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-success);
 }
 
+/* ───── 1. 문제 카드 ───── */
 .meta-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   margin-bottom: 10px;
 }
 
 .tag {
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
 }
 
 .tag-school {
-  background: #f1f3f5;
-  color: #495057;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-sub);
 }
 
 .tag-category {
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .tag-diff {
-  background: #fff4e6;
-  color: #d9480f;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
 }
 
 .tag-concept {
-  background: #f3f0ff;
-  color: #6741d9;
+  background: var(--color-ai-soft);
+  color: var(--color-ai);
 }
 
 .problem-code {
   margin-left: auto;
-  font-size: 12px;
-  color: var(--color-text-sub);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--color-text-muted);
 }
 
 .standard-text {
@@ -680,61 +880,98 @@ onBeforeUnmount(() => {
 }
 
 .question-box {
-  padding: 18px;
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  margin-bottom: 18px;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: #fafcff;
+  margin-bottom: 20px;
   font-size: 16px;
+  line-height: 1.75;
+  overflow-x: auto;
 }
 
 .choices-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .choice-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  min-height: 54px;
+  padding: 12px 16px;
   border: 1.5px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
 }
 
 .choice-btn:hover {
-  border-color: var(--color-primary);
+  border-color: var(--color-primary-border);
+  background: #fafcff;
+}
+
+.choice-btn:active {
+  transform: scale(0.99);
 }
 
 .choice-btn.selected {
   border-color: var(--color-primary);
-  background: #eef4ff;
+  background: var(--color-primary-soft);
+  box-shadow: 0 0 0 3px rgba(47, 84, 235, 0.12);
 }
 
 .choice-symbol {
-  font-size: 18px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  font-weight: 800;
   color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.choice-text {
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .subjective-box {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 18px;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
 .raw-choices {
-  padding: 10px 14px;
-  border-radius: var(--radius);
+  padding: 12px 14px;
+  border-radius: 10px;
   background: var(--color-bg);
   font-size: 14px;
+  overflow-x: auto;
+}
+
+.subj-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.subj-caption {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-sub);
 }
 
 .submit-bar {
@@ -742,8 +979,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 14px;
+  gap: 14px;
+  padding-top: 16px;
   border-top: 1px solid var(--color-border);
 }
 
@@ -752,18 +989,26 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   font-size: 14px;
+  font-weight: 500;
   color: var(--color-text-sub);
   cursor: pointer;
 }
 
+.check-input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--color-primary);
+}
+
+/* ───── 2. 채점 결과 카드 ───── */
 .result-correct {
-  border-color: #8ce99a;
-  background: #f4fce3;
+  border-color: #a7f3d0;
+  background: linear-gradient(180deg, #f0fdf7 0%, #ffffff 100%);
 }
 
 .result-wrong {
-  border-color: #ffa8a8;
-  background: #fff5f5;
+  border-color: #fecaca;
+  background: linear-gradient(180deg, #fef2f2 0%, #ffffff 100%);
 }
 
 .result-head {
@@ -771,61 +1016,118 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 14px;
+}
+
+.result-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.result-badge {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.rb-ok {
+  background: var(--color-success);
+  color: #ffffff;
+}
+
+.rb-wrong {
+  background: var(--color-danger);
+  color: #ffffff;
 }
 
 .result-title {
-  font-size: 17px;
+  font-size: 18px;
+  font-weight: 800;
 }
 
-.result-meta {
-  margin: 4px 0 0;
+.result-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   font-size: 14px;
+  color: var(--color-text-sub);
+}
+
+.result-answers strong {
+  color: var(--color-text);
+  margin-left: 4px;
+}
+
+.ans-divider {
+  color: var(--color-border-strong);
 }
 
 .result-cta {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .solution-box {
   margin-top: 16px;
-  padding: 16px;
-  border-radius: var(--radius);
+  padding: 18px;
+  border-radius: 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
+  overflow-x: auto;
 }
 
 .sub-title {
   margin: 0 0 10px;
-  font-size: 15px;
+  font-size: 15.5px;
+  font-weight: 800;
 }
 
+/* ───── 3. 하단 클리닉 3탭 ───── */
 .tab-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: 12px;
-  margin-bottom: 18px;
-  flex-wrap: wrap;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--color-bg);
+  margin-bottom: 20px;
 }
 
 .tab-btn {
-  padding: 8px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg);
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
   color: var(--color-text-sub);
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.tab-btn:hover {
+  color: var(--color-text);
 }
 
 .tab-btn.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: #fff;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--color-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.tab-btn.tab-ai.active {
+  color: var(--color-ai);
 }
 
 .tab-panel {
@@ -838,8 +1140,24 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  padding-top: 16px;
+  padding-top: 18px;
   border-top: 1px solid var(--color-border);
+}
+
+.rec-col-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rec-col-head .sub-title {
+  margin: 0;
+}
+
+.rec-sub {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
 }
 
 .rec-list {
@@ -854,77 +1172,101 @@ onBeforeUnmount(() => {
 .rec-link {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 9px;
+  min-height: 46px;
+  padding: 10px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 12px;
+  background: var(--color-surface);
   color: var(--color-text);
-  text-decoration: none;
   font-size: 14px;
+  transition:
+    border-color 0.15s ease,
+    transform 0.12s ease;
 }
 
 .rec-link:hover {
   border-color: var(--color-primary);
+  transform: translateX(2px);
 }
 
 .rec-badge {
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 999px;
-  background: #fff4e6;
-  color: #d9480f;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
 .rec-step {
-  background: #ebfbee;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.rec-id {
+  color: var(--color-text-muted);
+  font-weight: 700;
+  margin-right: 4px;
 }
 
 .rec-title {
   flex: 1;
+  min-width: 0;
 }
 
 .rec-go {
   font-weight: 700;
   color: var(--color-primary);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .empty-sm {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--color-text-sub);
 }
 
 .login-guide {
-  margin: 0;
-  padding: 24px;
-  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 20px;
+  border-radius: 14px;
   background: var(--color-bg);
   text-align: center;
   color: var(--color-text-sub);
 }
 
+.login-guide p {
+  margin: 0;
+  font-size: 14.5px;
+}
+
+/* ───── AI 튜터 & Vision 공통 ───── */
 .ai-form,
 .vision-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .textarea {
   height: auto;
-  padding: 10px 12px;
+  min-height: 92px;
+  padding: 12px 14px;
   resize: vertical;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .ai-form-foot {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -933,29 +1275,173 @@ onBeforeUnmount(() => {
   color: var(--color-text-sub);
 }
 
-.upload-row {
+.btn-ai {
+  background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(109, 40, 217, 0.45);
+}
+
+.btn-ai:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 10px 20px -6px rgba(109, 40, 217, 0.55);
+}
+
+/* AI 단계별 로딩 카드 */
+.ai-loading-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid #ddd6fe;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8f5ff 0%, #ffffff 100%);
+}
+
+.ai-loading-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ai-loading-head strong {
+  display: block;
+  font-size: 15px;
+  color: var(--color-ai);
+}
+
+.loading-step-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--color-text-sub);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 3px solid #ddd6fe;
+  border-top-color: var(--color-ai);
+  animation: spin 0.85s linear infinite;
+  flex-shrink: 0;
+}
+
+.loading-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* Vision 드롭존 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.upload-dropzone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: 14px;
+  background: #fafcff;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone.has-file {
+  border-color: var(--color-ai);
+  background: var(--color-ai-soft);
+}
+
+.upload-btns {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .upload-btns {
+    width: 100%;
+  }
+
+  .upload-btns .btn {
+    flex: 1;
+  }
+}
+
+.upload-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-ai);
+  flex-shrink: 0;
+}
+
+.upload-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.upload-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.upload-copy strong {
+  font-size: 14.5px;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-copy span {
+  font-size: 12.5px;
+  color: var(--color-text-sub);
+}
+
+.vision-submit-row {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-  align-items: center;
-}
-
-.file-input {
-  flex: 1;
-  min-width: 200px;
 }
 
 .vision-ans-input {
-  width: 180px;
+  flex: 1;
+  min-width: 200px;
 }
 
 .preview-box {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   flex-wrap: wrap;
-  padding: 12px;
-  border-radius: var(--radius);
+  padding: 16px;
+  border-radius: 14px;
   border: 1px solid var(--color-border);
   background: var(--color-bg);
 }
@@ -964,9 +1450,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 240px;
-  height: 240px;
-  border-radius: var(--radius);
+  width: 220px;
+  height: 220px;
+  border-radius: 12px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   overflow: hidden;
@@ -974,8 +1460,8 @@ onBeforeUnmount(() => {
 }
 
 .preview-img {
-  max-width: 200px;
-  max-height: 200px;
+  max-width: 192px;
+  max-height: 192px;
   object-fit: contain;
   transition: transform 0.2s ease;
 }
@@ -984,11 +1470,13 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1;
+  min-width: 200px;
 }
 
 .preview-guide {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--color-text-sub);
 }
 
@@ -999,25 +1487,26 @@ onBeforeUnmount(() => {
 }
 
 .ai-output {
-  padding: 18px;
-  border-radius: var(--radius);
+  padding: 20px;
+  border-radius: 14px;
   border: 1px solid var(--color-border);
-  background: var(--color-bg);
+  background: #fafcff;
 }
 
 .ai-output-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
 .model-badge {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: #edf2ff;
-  color: #364fc7;
-  font-size: 11px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 11.5px;
   font-weight: 700;
 }
 
@@ -1033,16 +1522,17 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 78px;
-  height: 78px;
+  width: 80px;
+  height: 80px;
   border-radius: 50%;
-  background: var(--color-primary);
-  color: #fff;
+  background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+  color: #ffffff;
   flex-shrink: 0;
+  box-shadow: 0 8px 18px -6px rgba(109, 40, 217, 0.45);
 }
 
 .score-num {
-  font-size: 24px;
+  font-size: 25px;
   font-weight: 800;
   line-height: 1;
 }
@@ -1050,28 +1540,31 @@ onBeforeUnmount(() => {
 .score-unit {
   font-size: 11px;
   opacity: 0.9;
+  margin-top: 2px;
 }
 
 .score-badges {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
   margin-bottom: 6px;
 }
 
 .error-step {
   margin: 0;
   font-size: 14px;
-  color: #c92a2a;
+  color: var(--color-danger);
 }
 
 .ocr-box,
 .feedback-box {
   margin-top: 14px;
-  padding: 14px;
-  border-radius: var(--radius);
+  padding: 16px;
+  border-radius: 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
+  overflow-x: auto;
 }
 
 .ocr-pre {
@@ -1079,46 +1572,46 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
   font-family: inherit;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .ocr-mini {
   margin: 8px 0;
-  padding: 10px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
   background: var(--color-bg);
 }
 
 .pill {
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
 }
 
 .pill-ok {
-  background: #ebfbee;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .pill-warn {
-  background: #fff5f5;
-  color: #c92a2a;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .pill-vision {
-  background: #f3f0ff;
-  color: #6741d9;
+  background: var(--color-ai-soft);
+  color: var(--color-ai);
 }
 
 .pill-tutor {
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .history-section {
-  margin-top: 20px;
-  padding-top: 16px;
+  margin-top: 22px;
+  padding-top: 18px;
   border-top: 1px solid var(--color-border);
 }
 
@@ -1132,9 +1625,9 @@ onBeforeUnmount(() => {
 }
 
 .history-item {
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--color-bg);
 }
 
@@ -1142,31 +1635,89 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 6px;
 }
 
 .history-date {
   font-size: 12px;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .history-summary {
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--color-primary);
   margin-bottom: 8px;
 }
 
 .btn-sm {
-  height: 34px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 13px;
   font-size: 13px;
 }
 
+/* ───── 모바일 최적화 ───── */
 @media (max-width: 768px) {
   .recommend-grid {
     grid-template-columns: 1fr;
+  }
+
+  .tab-bar {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .tab-btn {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 640px) {
+  .question-box {
+    padding: 16px 14px;
+    font-size: 15px;
+  }
+
+  .choices-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .submit-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .submit-actions,
+  .submit-btn,
+  .ai-form-foot .btn,
+  .vision-submit-btn {
+    width: 100%;
+  }
+
+  .result-cta {
+    width: 100%;
+  }
+
+  .result-cta .btn {
+    flex: 1;
+  }
+
+  .upload-dropzone {
+    flex-direction: column;
+    text-align: center;
+    padding: 18px 14px;
+  }
+
+  .upload-copy strong {
+    white-space: normal;
+  }
+
+  .preview-stage {
+    width: 100%;
+    max-width: 260px;
+    margin: 0 auto;
   }
 }
 </style>

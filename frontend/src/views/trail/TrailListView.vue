@@ -37,6 +37,7 @@ onMounted(fetchTrails)
   <section class="trail-page">
     <div class="page-head">
       <div>
+        <span class="page-kicker">CONCEPT ROADMAP</span>
         <h1 class="page-title">단계별 개념 트레일</h1>
         <p class="page-sub">
           영역별 수학 개념을 학년·학기순 로드맵으로 정복하고, 취약 개념 구멍을 단계별로 메워보세요.
@@ -48,7 +49,7 @@ onMounted(fetchTrails)
       </div>
     </div>
 
-    <div class="school-tabs">
+    <div class="school-tabs" role="tablist" aria-label="학교급 필터">
       <button v-for="s in SCHOOLS" :key="s || 'all'" type="button" class="school-tab"
         :class="{ active: selectedSchool === s }" @click="selectSchool(s)">
         {{ s || '전체 학교급' }}
@@ -56,7 +57,16 @@ onMounted(fetchTrails)
     </div>
 
     <p v-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
-    <p v-else-if="loading" class="state-box">개념 트레일을 불러오는 중…</p>
+
+    <div v-else-if="loading" class="trail-grid">
+      <div v-for="n in 4" :key="n" class="card">
+        <div class="skeleton" style="height: 24px; width: 50%; margin-bottom: 14px"></div>
+        <div class="skeleton" style="height: 16px; width: 75%; margin-bottom: 14px"></div>
+        <div class="skeleton" style="height: 10px; width: 100%; margin-bottom: 18px"></div>
+        <div class="skeleton" style="height: 44px; width: 100%"></div>
+      </div>
+    </div>
+
     <p v-else-if="trails.length === 0" class="state-box">표시할 개념 트레일이 없습니다.</p>
 
     <div v-else class="trail-grid">
@@ -68,12 +78,12 @@ onMounted(fetchTrails)
         </div>
 
         <div class="stats-row">
-          <span>전체 개념 <strong>{{ trail.totalConcepts }}</strong>개</span>
-          <span>정복 <strong>{{ trail.masteredConcepts }}</strong>개</span>
-          <span v-if="trail.weakConcepts > 0" class="weak-text">
-            보완 필요 <strong>{{ trail.weakConcepts }}</strong>개
+          <span class="stat-pill">개념 <strong>{{ trail.totalConcepts }}</strong></span>
+          <span class="stat-pill stat-ok">정복 <strong>{{ trail.masteredConcepts }}</strong></span>
+          <span v-if="trail.weakConcepts > 0" class="stat-pill stat-weak">
+            보완 <strong>{{ trail.weakConcepts }}</strong>
           </span>
-          <span>총 {{ trail.totalProblems }}문항</span>
+          <span class="stat-pill">총 {{ trail.totalProblems }}문항</span>
         </div>
 
         <div class="progress-wrap">
@@ -102,8 +112,8 @@ onMounted(fetchTrails)
             name: 'trail-detail',
             params: { category: trail.category },
             query: selectedSchool ? { school: selectedSchool } : undefined,
-          }" class="btn btn-primary btn-full">
-            로드맵 열기
+          }" class="btn btn-primary btn-block">
+            로드맵 열기 →
           </RouterLink>
         </div>
       </article>
@@ -126,14 +136,18 @@ onMounted(fetchTrails)
   flex-wrap: wrap;
 }
 
-.page-title {
-  margin: 0 0 6px;
-  font-size: 26px;
+.page-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+  margin-bottom: 4px;
 }
 
 .page-sub {
   margin: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--color-text-sub);
 }
 
@@ -149,6 +163,7 @@ onMounted(fetchTrails)
 }
 
 .school-tab {
+  min-height: 40px;
   padding: 7px 16px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
@@ -156,23 +171,23 @@ onMounted(fetchTrails)
   color: var(--color-text-sub);
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.school-tab:hover {
+  border-color: var(--color-primary-border);
+  color: var(--color-text);
 }
 
 .school-tab.active {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
-}
-
-.state-box {
-  padding: 48px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  text-align: center;
-  color: var(--color-text-sub);
+  color: #ffffff;
 }
 
 .trail-grid {
@@ -185,48 +200,74 @@ onMounted(fetchTrails)
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px;
+  padding: 22px 24px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 18px;
   background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.trail-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
 
 .trail-card.recommended {
-  border-color: var(--color-primary);
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.08);
+  border-color: var(--color-primary-border);
+  background: linear-gradient(180deg, #ffffff 0%, #f8faff 100%);
+  box-shadow: var(--shadow-sm);
 }
 
 .card-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .trail-title {
   margin: 0;
   font-size: 20px;
+  font-weight: 800;
 }
 
 .rec-badge {
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: #fff4e6;
-  color: #d9480f;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .stats-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--color-text-sub);
+  gap: 7px;
 }
 
-.weak-text {
-  color: #c92a2a;
+.stat-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--color-text-sub);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.stat-ok {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.stat-weak {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .progress-wrap {
@@ -239,19 +280,25 @@ onMounted(fetchTrails)
   display: flex;
   justify-content: space-between;
   font-size: 13px;
+  color: var(--color-text-sub);
+}
+
+.progress-head strong {
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .progress-track {
-  height: 8px;
+  height: 9px;
   border-radius: 999px;
-  background: var(--color-bg);
+  background: var(--color-surface-subtle);
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--color-primary);
+  background: linear-gradient(90deg, #2f54eb 0%, #6d28d9 100%);
   transition: width 0.25s ease;
 }
 
@@ -259,22 +306,22 @@ onMounted(fetchTrails)
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px;
-  border-radius: var(--radius);
+  padding: 12px 14px;
+  border-radius: 12px;
   background: var(--color-bg);
+  border: 1px solid var(--color-border);
 }
 
 .next-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .next-link {
   font-size: 14px;
   font-weight: 700;
   color: var(--color-primary);
-  text-decoration: none;
 }
 
 .next-link:hover {
@@ -285,14 +332,23 @@ onMounted(fetchTrails)
   margin-top: auto;
 }
 
-.btn-full {
-  width: 100%;
-  justify-content: center;
-}
-
 @media (max-width: 768px) {
   .trail-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .head-actions {
+    width: 100%;
+  }
+
+  .head-actions .btn {
+    flex: 1;
+  }
+
+  .trail-card {
+    padding: 18px 16px;
   }
 }
 </style>

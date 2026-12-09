@@ -3,12 +3,16 @@ import { getToken } from '@/utils/token'
 
 /**
  * 공통 axios 인스턴스 — 모든 API 호출은 이 인스턴스를 통해 Spring Boot(8080)로 보낸다.
+ * - 개발 환경(vite dev): 빈 baseURL('')로 보내 Vite 프록시(/api -> localhost:8080)를 타므로
+ *   PC(localhost:5173)와 모바일(192.168.x.x:5173) 모두 CORS·방화벽 없이 정상 동작한다.
  * - 요청: 저장된 accessToken 이 있으면 Authorization: Bearer <token> 자동 첨부
  * - 응답: 백엔드 공통 포맷 { success, data, message } 를 그대로 반환
  * - 401: 로그인 상태를 지우고 로그인 페이지로 이동 (로그인 요청 자체의 401 은 제외)
  */
+const baseURL = import.meta.env.DEV ? '' : import.meta.env.VITE_API_BASE_URL || ''
+
 const http = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
+  baseURL,
   timeout: 10000,
 })
 

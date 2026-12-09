@@ -46,10 +46,18 @@ watch([category, school], fetchDetail, { immediate: true })
 <template>
   <section class="trail-detail-page">
     <div class="top-nav">
-      <RouterLink :to="{ name: 'trails' }" class="back-link">← 전체 트레일로</RouterLink>
+      <RouterLink :to="{ name: 'trails' }" class="back-link">
+        <span aria-hidden="true">←</span>
+        전체 트레일로
+      </RouterLink>
     </div>
 
-    <p v-if="loading" class="state-box">로드맵을 불러오는 중…</p>
+    <div v-if="loading" class="card">
+      <div class="skeleton" style="height: 28px; width: 45%; margin-bottom: 12px"></div>
+      <div class="skeleton" style="height: 12px; width: 100%; margin-bottom: 18px"></div>
+      <div class="skeleton" style="height: 76px; width: 100%"></div>
+    </div>
+
     <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
     <template v-else-if="trail">
@@ -59,7 +67,8 @@ watch([category, school], fetchDetail, { immediate: true })
             <span v-if="trail.school" class="school-pill">{{ trail.school }}</span>
             <h1 class="page-title">{{ trail.category }} 개념 트레일</h1>
             <p class="page-sub">
-              전체 {{ trail.totalConcepts }}단계 중 <strong>{{ trail.masteredConcepts }}</strong>단계 정복 ·
+              전체 {{ trail.totalConcepts }}단계 중
+              <strong class="ok-num">{{ trail.masteredConcepts }}</strong>단계 정복 ·
               보완 필요 <strong class="weak-num">{{ trail.weakConcepts }}</strong>단계
             </p>
           </div>
@@ -67,16 +76,19 @@ watch([category, school], fetchDetail, { immediate: true })
             name: 'trail-node',
             params: { conceptId: trail.nextStepConceptId },
             query: school ? { school } : undefined,
-          }" class="btn btn-primary">
+          }" class="btn btn-primary start-btn">
             추천 단계 바로 시작 →
           </RouterLink>
         </div>
 
-        <div class="progress-track">
-          <div class="progress-fill" :style="{ width: `${Math.min(100, trail.progressRate)}%` }"></div>
+        <div class="progress-wrap">
+          <div class="progress-track">
+            <div class="progress-fill" :style="{ width: `${Math.min(100, trail.progressRate)}%` }"></div>
+          </div>
+          <span class="progress-pct">{{ trail.progressRate }}%</span>
         </div>
 
-        <div class="filter-tabs">
+        <div class="filter-tabs" role="tablist">
           <button v-for="tab in [
             { key: 'ALL', label: `전체 (${trail.totalConcepts})` },
             { key: 'WEAK', label: `보완 필요 (${trail.weakConcepts})` },
@@ -117,9 +129,9 @@ watch([category, school], fetchDetail, { immediate: true })
 
             <div class="step-stats">
               <span>연습 문제 {{ node.problemCount }}문항</span>
-              <span>선수 개념 {{ node.prerequisiteCount }}개 연결</span>
-              <span v-if="node.solvedCount > 0">
-                내 성적: {{ node.correctCount }}/{{ node.solvedCount }} ({{ node.accuracyRate }}%)
+              <span>선수 개념 {{ node.prerequisiteCount }}개</span>
+              <span v-if="node.solvedCount > 0" class="stat-acc">
+                내 성적 {{ node.correctCount }}/{{ node.solvedCount }} ({{ node.accuracyRate }}%)
               </span>
             </div>
           </div>
@@ -128,7 +140,7 @@ watch([category, school], fetchDetail, { immediate: true })
             name: 'trail-node',
             params: { conceptId: node.conceptId },
             query: school ? { school } : undefined,
-          }" class="btn btn-secondary btn-sm">
+          }" class="btn btn-secondary btn-sm step-btn">
             학습하기 →
           </RouterLink>
         </li>
@@ -145,33 +157,30 @@ watch([category, school], fetchDetail, { immediate: true })
 }
 
 .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
   color: var(--color-text-sub);
   font-size: 14px;
   font-weight: 600;
-  text-decoration: none;
 }
 
 .back-link:hover {
-  color: var(--color-primary);
-}
-
-.state-box {
-  padding: 48px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
   background: var(--color-surface);
-  text-align: center;
-  color: var(--color-text-sub);
+  color: var(--color-primary);
 }
 
 .summary-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #ffffff 0%, #f5f8ff 100%);
+  box-shadow: var(--shadow-xs);
 }
 
 .summary-head {
@@ -185,17 +194,12 @@ watch([category, school], fetchDetail, { immediate: true })
 .school-pill {
   display: inline-block;
   margin-bottom: 6px;
-  padding: 2px 10px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-size: 12px;
   font-weight: 700;
-}
-
-.page-title {
-  margin: 0 0 4px;
-  font-size: 24px;
 }
 
 .page-sub {
@@ -204,21 +208,39 @@ watch([category, school], fetchDetail, { immediate: true })
   color: var(--color-text-sub);
 }
 
+.ok-num {
+  color: var(--color-success);
+}
+
 .weak-num {
-  color: #c92a2a;
+  color: var(--color-danger);
+}
+
+.progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .progress-track {
+  flex: 1;
   height: 10px;
   border-radius: 999px;
-  background: var(--color-bg);
+  background: var(--color-surface-subtle);
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--color-primary);
+  background: linear-gradient(90deg, #2f54eb 0%, #6d28d9 100%);
+}
+
+.progress-pct {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .filter-tabs {
@@ -228,21 +250,22 @@ watch([category, school], fetchDetail, { immediate: true })
 }
 
 .filter-tab {
+  min-height: 36px;
   padding: 6px 14px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-text-sub);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .filter-tab.active {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
+  color: #ffffff;
 }
 
 .roadmap-list {
@@ -258,24 +281,33 @@ watch([category, school], fetchDetail, { immediate: true })
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 18px;
+  padding: 18px 20px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 16px;
   background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.step-card:hover {
+  border-color: var(--color-primary-border);
+  box-shadow: var(--shadow-sm);
 }
 
 .step-card.highlight {
   border-color: var(--color-primary);
-  box-shadow: 0 2px 12px rgba(37, 99, 235, 0.1);
+  background: #fafcff;
 }
 
 .step-num {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--color-bg);
   border: 1.5px solid var(--color-border);
   font-size: 14px;
@@ -284,15 +316,15 @@ watch([category, school], fetchDetail, { immediate: true })
 }
 
 .status-mastered .step-num {
-  background: #ebfbee;
-  border-color: #69db7c;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  border-color: #a7f3d0;
+  color: var(--color-success);
 }
 
 .status-weak .step-num {
-  background: #fff5f5;
-  border-color: #ffa8a8;
-  color: #c92a2a;
+  background: var(--color-danger-bg);
+  border-color: #fecaca;
+  color: var(--color-danger);
 }
 
 .step-body {
@@ -308,52 +340,53 @@ watch([category, school], fetchDetail, { immediate: true })
 }
 
 .pill {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
 }
 
 .pill-school {
-  background: #f1f3f5;
-  color: #495057;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-sub);
 }
 
 .pill-semester {
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .pill-mastered {
-  background: #ebfbee;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .pill-weak {
-  background: #fff5f5;
-  color: #c92a2a;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .pill-untried {
-  background: #f8f9fa;
-  color: var(--color-text-sub);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
   border: 1px solid var(--color-border);
 }
 
 .pill-next {
-  background: #fff4e6;
-  color: #d9480f;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
 }
 
 .step-title {
   margin: 0;
   font-size: 17px;
+  font-weight: 800;
 }
 
 .step-chapter {
   margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--color-text-sub);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
 }
 
 .step-stats {
@@ -365,17 +398,32 @@ watch([category, school], fetchDetail, { immediate: true })
   color: var(--color-text-sub);
 }
 
+.stat-acc {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
 .btn-sm {
-  height: 36px;
+  min-height: 38px;
   padding: 0 14px;
-  font-size: 13px;
-  white-space: nowrap;
+  font-size: 13.5px;
 }
 
 @media (max-width: 640px) {
+  .summary-card {
+    padding: 18px 16px;
+  }
+
+  .start-btn,
+  .step-btn {
+    width: 100%;
+  }
+
   .step-card {
     flex-direction: column;
     align-items: flex-start;
+    padding: 16px;
+    gap: 12px;
   }
 }
 </style>

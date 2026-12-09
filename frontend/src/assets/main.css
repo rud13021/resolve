@@ -1,13 +1,47 @@
-/* 전역 스타일 · 디자인 토큰 */
-:root {
-  --content-width: 1120px;
+/* ============================================================================
+ * Re:Solve 전역 디자인 시스템 (Modern Math EdTech · Mobile-First)
+ * ============================================================================ */
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css');
 
-  --color-primary: #3b5bdb;
-  --color-bg: #f5f6f8;
+:root {
+  --content-width: 1140px;
+
+  /* Brand & Semantic Colors */
+  --color-primary: #2f54eb;
+  --color-primary-hover: #1d39c4;
+  --color-primary-soft: #eef2ff;
+  --color-primary-border: #c7d2fe;
+
+  --color-ai: #6d28d9;
+  --color-ai-soft: #f5f3ff;
+
+  --color-bg: #f6f8fb;
   --color-surface: #ffffff;
-  --color-border: #e3e5e8;
-  --color-text: #1f2328;
-  --color-text-sub: #656d76;
+  --color-surface-subtle: #f1f5f9;
+  --color-border: #e5eaf2;
+  --color-border-strong: #cbd5e1;
+
+  --color-text: #111827;
+  --color-text-sub: #5b6474;
+  --color-text-muted: #8b95a5;
+
+  --color-danger: #dc2626;
+  --color-danger-bg: #fef2f2;
+  --color-success: #059669;
+  --color-success-bg: #ecfdf5;
+  --color-warn: #d97706;
+  --color-warn-bg: #fffbeb;
+
+  /* Elevation & Radius */
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 20px;
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 4px 14px -2px rgba(15, 23, 42, 0.05), 0 2px 4px -2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 12px 28px -6px rgba(15, 23, 42, 0.09), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
+  --shadow-primary: 0 8px 20px -6px rgba(47, 84, 235, 0.42);
+
+  --mobile-nav-height: 64px;
 }
 
 *,
@@ -16,11 +50,17 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
   font-family:
+    'Pretendard Variable',
     'Pretendard',
     -apple-system,
     BlinkMacSystemFont,
@@ -29,7 +69,10 @@ body {
     sans-serif;
   font-size: 15px;
   line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 a {
@@ -39,43 +82,47 @@ a {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   margin: 0 0 12px;
   line-height: 1.3;
+  letter-spacing: -0.025em;
+  color: var(--color-text);
 }
 
-/* ───── 공통 컴포넌트 스타일 ───── */
-:root {
-  --color-primary-hover: #364fc7;
-  --color-danger: #e03131;
-  --color-danger-bg: #fff5f5;
-  --color-success: #2f9e44;
-  --color-success-bg: #ebfbee;
-  --radius: 8px;
-}
-
+/* ───── 공통 카드 & 페이지 헤더 ───── */
 .card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 28px;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .auth-card {
   max-width: 440px;
   margin: 24px auto;
+  padding: 32px;
+  box-shadow: var(--shadow-sm);
 }
 
 .page-title {
-  font-size: 24px;
-  margin-bottom: 4px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin-bottom: 6px;
 }
 
 .page-desc {
   margin: 0 0 24px;
   color: var(--color-text-sub);
+  font-size: 14.5px;
 }
 
+/* ───── 폼 & 입력 ───── */
 .form {
   display: flex;
   flex-direction: column;
@@ -95,8 +142,9 @@ h3 {
 }
 
 .field label {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
+  color: var(--color-text);
 }
 
 .field .required {
@@ -105,116 +153,221 @@ h3 {
 }
 
 .field .hint {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--color-text-sub);
 }
 
 .field .field-error {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--color-danger);
 }
 
 .input {
   width: 100%;
-  height: 42px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 8px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
 }
 
 .input:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgb(59 91 219 / 15%);
+  box-shadow: 0 0 0 3.5px rgba(47, 84, 235, 0.14);
 }
 
 .input:disabled {
-  background: var(--color-bg);
+  background: var(--color-surface-subtle);
   color: var(--color-text-sub);
+  cursor: not-allowed;
 }
 
 .input.invalid {
   border-color: var(--color-danger);
 }
 
+/* ───── 버튼 (글자 쪼개짐 방지 · 터치 최적화) ───── */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 42px;
+  gap: 7px;
+  min-height: 44px;
   padding: 0 18px;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: 10px;
   font: inherit;
+  font-size: 14.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 .btn-primary {
   background: var(--color-primary);
-  color: #fff;
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--color-primary-hover);
+  box-shadow: var(--shadow-primary);
 }
 
 .btn-secondary {
   background: var(--color-surface);
   border-color: var(--color-border);
   color: var(--color-text);
+  box-shadow: var(--shadow-xs);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--color-bg);
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
 }
 
 .btn-danger {
   background: var(--color-surface);
-  border-color: var(--color-danger);
+  border-color: #fecaca;
   color: var(--color-danger);
 }
 
 .btn-danger:hover:not(:disabled) {
   background: var(--color-danger-bg);
+  border-color: var(--color-danger);
 }
 
 .btn-block {
   width: 100%;
 }
 
+/* ───── 알림 & 링크 & 상태 박스 ───── */
 .alert {
-  padding: 12px 14px;
-  border-radius: var(--radius);
+  padding: 13px 16px;
+  border-radius: var(--radius-sm);
   font-size: 14px;
+  font-weight: 500;
+  border: 1px solid transparent;
 }
 
 .alert-error {
   background: var(--color-danger-bg);
+  border-color: #fecaca;
   color: var(--color-danger);
 }
 
 .alert-success {
   background: var(--color-success-bg);
+  border-color: #a7f3d0;
   color: var(--color-success);
 }
 
 .text-link {
   color: var(--color-primary);
   font-weight: 600;
+  transition: color 0.15s ease;
+}
+
+.text-link:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
 }
 
 .state-box {
-  padding: 48px 20px;
+  padding: 52px 20px;
   text-align: center;
   color: var(--color-text-sub);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 16px;
+}
+
+/* ───── 공통 스켈레톤 로딩 애니메이션 (AI/페이지 대기용) ───── */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+summary {
+  outline: none;
+}
+
+summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, #edf2f7 25%, #e2e8f0 50%, #edf2f7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+/* ───── 모바일 반응형 전역 규칙 ───── */
+@media (max-width: 860px) {
+  body {
+    /* 모바일 하단 고정 탭바에 콘텐츠/푸터가 가리지 않도록 안전 여백 확보 */
+    padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .card {
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+
+  .auth-card {
+    margin: 12px auto;
+    padding: 24px 18px;
+  }
+
+  .page-title {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 640px) {
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  /* iOS Safari 입력 포커스 시 자동 화면 확대 방지 */
+  .input,
+  textarea.input,
+  select.input {
+    font-size: 16px;
+  }
 }

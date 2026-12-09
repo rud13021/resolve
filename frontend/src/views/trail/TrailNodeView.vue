@@ -49,16 +49,24 @@ watch([conceptId, school], fetchNode, { immediate: true })
 <template>
   <section class="node-page">
     <div class="top-nav">
-      <RouterLink :to="{ name: 'trails' }" class="back-link">← 개념 트레일 목록으로</RouterLink>
+      <RouterLink :to="{ name: 'trails' }" class="back-link">
+        <span aria-hidden="true">←</span>
+        개념 트레일 목록으로
+      </RouterLink>
     </div>
 
-    <p v-if="loading" class="state-box">개념 정보를 불러오는 중…</p>
+    <div v-if="loading" class="card">
+      <div class="skeleton" style="height: 26px; width: 42%; margin-bottom: 14px"></div>
+      <div class="skeleton" style="height: 92px; width: 100%; margin-bottom: 14px"></div>
+      <div class="skeleton" style="height: 54px; width: 100%"></div>
+    </div>
+
     <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
     <template v-else-if="nodeDetail">
       <article class="card concept-card">
         <div class="concept-head">
-          <div>
+          <div class="concept-title-wrap">
             <span class="semester-tag">{{ nodeDetail.concept.semester }}</span>
             <h1 class="page-title">
               <MathContent :content="nodeDetail.concept.name" inline />
@@ -66,7 +74,7 @@ watch([conceptId, school], fetchNode, { immediate: true })
             <p v-if="nodeDetail.concept.chapter" class="chapter">{{ nodeDetail.concept.chapter }}</p>
           </div>
           <div class="completion-box">
-            <span class="comp-label">정복률</span>
+            <span class="comp-label">개념 정복률</span>
             <strong class="comp-val">{{ nodeDetail.completionRate }}%</strong>
             <span class="comp-sub">
               {{ nodeDetail.masteredProblemCount }} / {{ nodeDetail.totalProblemCount }}문항 정답
@@ -107,7 +115,7 @@ watch([conceptId, school], fetchNode, { immediate: true })
       <section class="card problems-card">
         <div class="problems-head">
           <h2 class="section-title">단계별 연습 문제 ({{ nodeDetail.totalProblemCount }}문항)</h2>
-          <div class="diff-tabs">
+          <div class="diff-tabs" role="tablist">
             <button v-for="d in ['ALL', '하', '중', '상']" :key="d" type="button" class="diff-tab"
               :class="{ active: diffFilter === d }" @click="diffFilter = d">
               {{ d === 'ALL' ? '전체' : `난이도 ${d}` }}
@@ -119,25 +127,25 @@ watch([conceptId, school], fetchNode, { immediate: true })
 
         <ul v-else class="problem-list">
           <li v-for="p in filteredProblems" :key="p.problemId" class="problem-row">
-            <div class="row-status">
+            <div class="row-left">
               <span v-if="p.everCorrect" class="status-dot dot-ok" title="정답 완료">✓</span>
               <span v-else-if="p.solved" class="status-dot dot-wrong" title="오답 이력">!</span>
               <span v-else class="status-dot dot-none" title="미도전">·</span>
-            </div>
 
-            <div class="row-main">
-              <div class="row-tags">
-                <span class="tag">{{ p.difficulty }}</span>
-                <span class="tag tag-sub">{{ p.school }} {{ p.grade }}</span>
-                <span class="tag tag-sub">#{{ p.problemId }}</span>
-                <span v-if="p.attemptCount > 0" class="attempt-text">{{ p.attemptCount }}회 도전</span>
+              <div class="row-main">
+                <div class="row-tags">
+                  <span class="tag">{{ p.difficulty }}</span>
+                  <span class="tag tag-sub">{{ p.school }} {{ p.grade }}</span>
+                  <span class="tag tag-sub">#{{ p.problemId }}</span>
+                  <span v-if="p.attemptCount > 0" class="attempt-text">{{ p.attemptCount }}회 도전</span>
+                </div>
+                <MathContent :content="previewText(p.questionText)" class="row-preview" />
               </div>
-              <MathContent :content="previewText(p.questionText)" class="row-preview" />
             </div>
 
             <RouterLink :to="{ name: 'problem-solve', params: { problemId: p.problemId } }"
-              class="btn btn-primary btn-sm">
-              {{ p.everCorrect ? '복습' : '풀기' }}
+              class="btn btn-primary btn-sm solve-btn">
+              {{ p.everCorrect ? '복습 →' : '풀기 →' }}
             </RouterLink>
           </li>
         </ul>
@@ -150,31 +158,23 @@ watch([conceptId, school], fetchNode, { immediate: true })
 .node-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
   color: var(--color-text-sub);
   font-size: 14px;
   font-weight: 600;
-  text-decoration: none;
 }
 
 .back-link:hover {
-  color: var(--color-primary);
-}
-
-.state-box {
-  padding: 48px;
-  text-align: center;
-  color: var(--color-text-sub);
-}
-
-.card {
-  padding: 22px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
   background: var(--color-surface);
+  color: var(--color-primary);
 }
 
 .concept-head {
@@ -183,48 +183,52 @@ watch([conceptId, school], fetchNode, { immediate: true })
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.concept-title-wrap {
+  flex: 1;
+  min-width: 220px;
 }
 
 .semester-tag {
   display: inline-block;
   margin-bottom: 6px;
-  padding: 2px 10px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-size: 12px;
   font-weight: 700;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 24px;
 }
 
 .chapter {
   margin: 6px 0 0;
   font-size: 13px;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .completion-box {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  background: var(--color-bg);
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--color-primary-border);
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
 }
 
 .comp-label {
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--color-text-sub);
 }
 
 .comp-val {
-  font-size: 22px;
+  font-size: 23px;
+  font-weight: 800;
   color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .comp-sub {
@@ -233,29 +237,33 @@ watch([conceptId, school], fetchNode, { immediate: true })
 }
 
 .desc-box {
-  padding: 16px;
-  border-radius: var(--radius);
-  background: var(--color-bg);
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: #fafcff;
   margin-bottom: 18px;
-  font-size: 14px;
+  font-size: 14.5px;
+  line-height: 1.75;
+  overflow-x: auto;
 }
 
 .edge-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  padding-top: 14px;
+  padding-top: 16px;
   border-top: 1px solid var(--color-border);
 }
 
 .sub-title {
   margin: 0 0 10px;
   font-size: 14px;
+  font-weight: 800;
 }
 
 .empty-sm {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--color-text-sub);
 }
 
@@ -266,21 +274,25 @@ watch([conceptId, school], fetchNode, { immediate: true })
 }
 
 .concept-chip {
-  padding: 6px 12px;
+  padding: 7px 13px;
   border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: transform 0.12s ease;
+}
+
+.concept-chip:hover {
+  transform: translateY(-1px);
 }
 
 .chip-prev {
-  background: #fff4e6;
-  color: #d9480f;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
 }
 
 .chip-next {
-  background: #edf2ff;
-  color: #364fc7;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .problems-head {
@@ -289,35 +301,38 @@ watch([conceptId, school], fetchNode, { immediate: true })
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .section-title {
   margin: 0;
   font-size: 18px;
+  font-weight: 800;
 }
 
 .diff-tabs {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .diff-tab {
-  padding: 5px 12px;
+  min-height: 36px;
+  padding: 5px 13px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-bg);
   color: var(--color-text-sub);
   font: inherit;
   font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .diff-tab.active {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
-  font-weight: 700;
+  color: #ffffff;
 }
 
 .problem-list {
@@ -331,37 +346,49 @@ watch([conceptId, school], fetchNode, { immediate: true })
 
 .problem-row {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
+  gap: 14px;
+  padding: 15px 16px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 14px;
+  background: #fafcff;
+}
+
+.row-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
 }
 
 .status-dot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
   font-size: 13px;
   font-weight: 800;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .dot-ok {
-  background: #ebfbee;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .dot-wrong {
-  background: #fff5f5;
-  color: #c92a2a;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .dot-none {
-  background: var(--color-bg);
-  color: var(--color-text-sub);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
 }
 
 .row-main {
@@ -374,42 +401,60 @@ watch([conceptId, school], fetchNode, { immediate: true })
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .tag {
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 999px;
-  background: #fff4e6;
-  color: #d9480f;
-  font-size: 11px;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
+  font-size: 11.5px;
   font-weight: 700;
 }
 
 .tag-sub {
-  background: #f1f3f5;
-  color: #495057;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-sub);
 }
 
 .attempt-text {
   font-size: 12px;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .row-preview {
   font-size: 14px;
+  line-height: 1.6;
+  overflow-x: auto;
 }
 
 .btn-sm {
-  height: 34px;
+  min-height: 38px;
   padding: 0 14px;
-  font-size: 13px;
-  white-space: nowrap;
+  font-size: 13.5px;
 }
 
 @media (max-width: 768px) {
   .edge-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .completion-box {
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  .problem-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .solve-btn {
+    width: 100%;
   }
 }
 </style>

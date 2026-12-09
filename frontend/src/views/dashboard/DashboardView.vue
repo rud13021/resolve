@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { generateWeeklyReport, getWeeklyReports } from '@/api/ai'
 import { getDashboardOverview } from '@/api/dashboard'
@@ -8,6 +8,12 @@ import MarkdownMath from '@/components/study/MarkdownMath.vue'
 import StudyLogPanel from '@/components/study/StudyLogPanel.vue'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
+
+const REPORT_STAGES = [
+  '최근 7일 풀이 통계와 영역별 정답률을 집계하고 있어요…',
+  '반복 오답 개념의 뿌리 선수 개념을 지식 그래프에서 분석하고 있어요…',
+  '다음 주 3-Step 맞춤형 학습 루틴을 작성하고 있어요…',
+]
 
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +27,8 @@ const selectedReport = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
 const generating = ref(false)
+const reportStageIdx = ref(0)
+let reportStageTimer = null
 const reportError = ref('')
 
 const maxDailyCount = computed(() => {
@@ -42,6 +50,13 @@ watch(
     activeTab.value = tab === 'logs' ? 'logs' : 'overview'
   },
 )
+
+function stopReportTimer() {
+  if (reportStageTimer !== null) {
+    window.clearInterval(reportStageTimer)
+    reportStageTimer = null
+  }
+}
 
 async function fetchAll() {
   loading.value = true
@@ -70,6 +85,14 @@ async function refreshOverviewQuietly() {
 async function handleGenerateReport() {
   generating.value = true
   reportError.value = ''
+  reportStageIdx.value = 0
+  stopReportTimer()
+  reportStageTimer = window.setInterval(() => {
+    if (reportStageIdx.value < REPORT_STAGES.length - 1) {
+      reportStageIdx.value += 1
+    }
+  }, 4000)
+
   try {
     const { data } = await generateWeeklyReport(7)
     const idx = reports.value.findIndex((r) => r.reportId === data.reportId)
@@ -86,6 +109,7 @@ async function handleGenerateReport() {
     )
   } finally {
     generating.value = false
+    stopReportTimer()
   }
 }
 
@@ -94,12 +118,14 @@ function shortDate(iso) {
 }
 
 onMounted(fetchAll)
+onBeforeUnmount(stopReportTimer)
 </script>
 
 <template>
   <section class="dash-page">
     <div class="page-head">
       <div>
+        <span class="page-kicker">ANALYTICS & LOGS</span>
         <h1 class="page-title">입체 학습 대시보드</h1>
         <p class="page-sub">
           정답률·손글씨 과정 부분점수·뿌리 선수 개념 분석과 일일 학습 일지를 한곳에서 관리하세요.
@@ -111,7 +137,7 @@ onMounted(fetchAll)
       </div>
     </div>
 
-    <!-- 상단 메인 탭 -->
+    <!-- 상단 세그먼트 탭 -->
     <div class="dash-tabs" role="tablist">
       <button type="button" role="tab" :aria-selected="activeTab === 'overview'" class="dash-tab"
         :class="{ active: activeTab === 'overview' }" @click="switchTab('overview')">
@@ -128,7 +154,14 @@ onMounted(fetchAll)
 
     <!-- 탭 1: 입체 분석 & 주간 리포트 -->
     <template v-else>
-      <p v-if="loading" class="state-box">학습 데이터를 분석하는 중…</p>
+      <div v-if="loading" class="kpi-grid">
+        <div v-for="n in 4" :key="n" class="kpi-card">
+          <div class="skeleton" style="height: 14px; width: 55%"></div>
+          <div class="skeleton" style="height: 28px; width: 75%"></div>
+          <div class="skeleton" style="height: 12px; width: 65%"></div>
+        </div>
+      </div>
+
       <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
       <template v-else-if="overview">
@@ -143,8 +176,12 @@ onMounted(fetchAll)
           <article class="kpi-card">
             <span class="kpi-label">오늘 목표 · 연속 학습</span>
             <strong class="kpi-value">
-              {{ overview.summary.todaySolvedCount }} / {{ overview.summary.dailyGoalCount }}
+              {{ overview.summary.todaySolvedCount }}<span class="kpi-denom"> / {{ overview.summary.dailyGoalCount
+                }}</span>
             </strong>
+            <div class="mini-track">
+              <div class="mini-fill" :style="{ width: `${Math.min(100, overview.summary.dailyGoalRate || 0)}%` }"></div>
+            </div>
             <span class="kpi-sub">
               연속 {{ overview.summary.streakDays }}일째 ({{ overview.summary.dailyGoalRate }}%)
             </span>
@@ -152,13 +189,13 @@ onMounted(fetchAll)
 
           <article class="kpi-card">
             <span class="kpi-label">오답 클리닉 현황</span>
-            <strong class="kpi-value">{{ overview.summary.resolvedWrongCount }}건 극복</strong>
+            <strong class="kpi-value val-emerald">{{ overview.summary.resolvedWrongCount }}건 극복</strong>
             <span class="kpi-sub">미극복 오답 {{ overview.summary.unresolvedWrongCount }}건</span>
           </article>
 
           <article class="kpi-card">
-            <span class="kpi-label">손글씨 Vision 평균 점수</span>
-            <strong class="kpi-value">
+            <span class="kpi-label">손글씨 Vision 평균</span>
+            <strong class="kpi-value val-ai">
               {{
                 overview.summary.avgVisionPartialScore != null
                   ? `${overview.summary.avgVisionPartialScore}점`
@@ -172,7 +209,7 @@ onMounted(fetchAll)
         <!-- 2. 영역별 입체 밸런스 & 최근 7일 추이 -->
         <div class="two-col">
           <article class="card">
-            <h2 class="section-title">영역별 밸런스 (정답률 vs Vision 과정 점수)</h2>
+            <h2 class="section-title">영역별 밸런스 (정답률 vs Vision)</h2>
             <p v-if="!overview.categoryBalances?.length" class="empty-sm">
               아직 풀이 기록이 없습니다. 문제를 풀면 영역별 진단이 표시됩니다.
             </p>
@@ -254,8 +291,8 @@ onMounted(fetchAll)
                 </p>
               </div>
               <RouterLink :to="{ name: 'trail-node', params: { conceptId: wc.conceptId } }"
-                class="btn btn-secondary btn-sm">
-                개념 복습하기
+                class="btn btn-secondary btn-sm weak-btn">
+                개념 복습 →
               </RouterLink>
             </li>
           </ul>
@@ -265,23 +302,43 @@ onMounted(fetchAll)
         <article class="card report-card">
           <div class="report-head">
             <div>
+              <span class="ai-kicker">AI METACOGNITION REPORT</span>
               <h2 class="section-title">AI 주간 메타인지 학습 리포트</h2>
               <p class="section-sub">
                 최근 7일간의 영역별 성적과 반복 오답·뿌리 개념을 종합해 다음 주 실천 루틴을 처방합니다.
               </p>
             </div>
-            <button type="button" class="btn btn-primary" :disabled="generating" @click="handleGenerateReport">
-              {{ generating ? 'AI 리포트 생성 중 (10~20초)…' : '이번 주 AI 리포트 생성' }}
+            <button type="button" class="btn btn-ai report-gen-btn" :disabled="generating"
+              @click="handleGenerateReport">
+              {{ generating ? 'AI 리포트 생성 중…' : '이번 주 AI 리포트 생성' }}
             </button>
+          </div>
+
+          <!-- AI 리포트 단계별 로딩 카드 -->
+          <div v-if="generating" class="ai-loading-card" role="status" aria-live="polite">
+            <div class="ai-loading-head">
+              <span class="spinner" aria-hidden="true"></span>
+              <div>
+                <strong>{{ REPORT_STAGES[reportStageIdx] }}</strong>
+                <span class="loading-step-meta">
+                  단계 {{ reportStageIdx + 1 }} / {{ REPORT_STAGES.length }} · 보통 10~20초 소요됩니다
+                </span>
+              </div>
+            </div>
+            <div class="loading-skeletons">
+              <div class="skeleton" style="height: 16px; width: 38%"></div>
+              <div class="skeleton" style="height: 14px; width: 92%"></div>
+              <div class="skeleton" style="height: 14px; width: 78%"></div>
+            </div>
           </div>
 
           <p v-if="reportError" class="alert alert-error" role="alert">{{ reportError }}</p>
 
-          <p v-if="reports.length === 0" class="empty-sm">
+          <p v-if="!generating && reports.length === 0" class="empty-sm">
             생성된 주간 리포트가 없습니다. 위 버튼을 눌러 첫 AI 주간 리포트를 받아보세요.
           </p>
 
-          <template v-else>
+          <template v-else-if="reports.length > 0">
             <div class="report-tabs">
               <button v-for="r in reports" :key="r.reportId" type="button" class="report-tab"
                 :class="{ active: selectedReport?.reportId === r.reportId }" @click="selectedReport = r">
@@ -325,14 +382,18 @@ onMounted(fetchAll)
   flex-wrap: wrap;
 }
 
-.page-title {
-  margin: 0 0 6px;
-  font-size: 26px;
+.page-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+  margin-bottom: 4px;
 }
 
 .page-sub {
   margin: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--color-text-sub);
 }
 
@@ -342,34 +403,36 @@ onMounted(fetchAll)
 }
 
 .dash-tabs {
-  display: flex;
-  gap: 8px;
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-xs);
+  max-width: 440px;
 }
 
 .dash-tab {
-  padding: 8px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface);
+  min-height: 40px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
   color: var(--color-text-sub);
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .dash-tab.active {
-  border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
-}
-
-.state-box {
-  padding: 48px;
-  text-align: center;
-  color: var(--color-text-sub);
+  color: #ffffff;
 }
 
 .kpi-grid {
@@ -382,20 +445,52 @@ onMounted(fetchAll)
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 18px;
+  padding: 18px 20px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 16px;
   background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
 }
 
 .kpi-label {
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--color-text-sub);
 }
 
 .kpi-value {
   font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   color: var(--color-primary);
+}
+
+.kpi-denom {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.val-emerald {
+  color: var(--color-success);
+}
+
+.val-ai {
+  color: var(--color-ai);
+}
+
+.mini-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-surface-subtle);
+  overflow: hidden;
+}
+
+.mini-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-primary);
 }
 
 .kpi-sub {
@@ -409,21 +504,15 @@ onMounted(fetchAll)
   gap: 16px;
 }
 
-.card {
-  padding: 20px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-}
-
 .section-title {
   margin: 0 0 12px;
-  font-size: 17px;
+  font-size: 17.5px;
+  font-weight: 800;
 }
 
 .section-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--color-text-sub);
 }
 
@@ -452,11 +541,11 @@ onMounted(fetchAll)
 }
 
 .diag-tag {
-  padding: 2px 9px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: #fff4e6;
-  color: #d9480f;
-  font-size: 11px;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
+  font-size: 11.5px;
   font-weight: 700;
 }
 
@@ -475,6 +564,7 @@ onMounted(fetchAll)
 .bar-label {
   width: 96px;
   font-size: 12px;
+  font-weight: 600;
   color: var(--color-text-sub);
   flex-shrink: 0;
 }
@@ -483,7 +573,7 @@ onMounted(fetchAll)
   flex: 1;
   height: 8px;
   border-radius: 999px;
-  background: var(--color-bg);
+  background: var(--color-surface-subtle);
   overflow: hidden;
 }
 
@@ -497,14 +587,14 @@ onMounted(fetchAll)
 }
 
 .bar-vis {
-  background: #7950f2;
+  background: var(--color-ai);
 }
 
 .trend-chart {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
-  height: 160px;
+  height: 168px;
   align-items: end;
   padding-top: 12px;
 }
@@ -518,9 +608,10 @@ onMounted(fetchAll)
 }
 
 .trend-count {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--color-text-sub);
+  font-variant-numeric: tabular-nums;
 }
 
 .trend-bar-wrap {
@@ -528,15 +619,15 @@ onMounted(fetchAll)
   width: 24px;
   display: flex;
   align-items: flex-end;
-  background: var(--color-bg);
-  border-radius: 6px;
+  background: var(--color-surface-subtle);
+  border-radius: 7px;
   overflow: hidden;
 }
 
 .trend-bar {
   width: 100%;
   min-height: 2px;
-  background: #bac8ff;
+  background: #c7d2fe;
   display: flex;
   align-items: flex-end;
 }
@@ -548,14 +639,15 @@ onMounted(fetchAll)
 
 .trend-date {
   font-size: 11px;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .trend-legend {
   display: flex;
   justify-content: flex-end;
   gap: 14px;
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 12px;
   color: var(--color-text-sub);
 }
@@ -569,7 +661,7 @@ onMounted(fetchAll)
 }
 
 .dot-total {
-  background: #bac8ff;
+  background: #c7d2fe;
 }
 
 .dot-correct {
@@ -591,9 +683,10 @@ onMounted(fetchAll)
   align-items: center;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 14px;
+  padding: 15px 16px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 14px;
+  background: #fafcff;
 }
 
 .weak-title-row {
@@ -604,33 +697,105 @@ onMounted(fetchAll)
 }
 
 .pill-cat {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: #e7f5ff;
-  color: #1971c2;
-  font-size: 11px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 11.5px;
   font-weight: 700;
 }
 
 .sem-sub {
   font-size: 12px;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .weak-stat,
 .root-line {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--color-text-sub);
 }
 
+/* ───── AI 리포트 ───── */
 .report-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 14px;
   flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.ai-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--color-ai);
+  margin-bottom: 4px;
+}
+
+.btn-ai {
+  background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(109, 40, 217, 0.45);
+}
+
+.btn-ai:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.ai-loading-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
   margin-bottom: 14px;
+  border: 1px solid #ddd6fe;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8f5ff 0%, #ffffff 100%);
+}
+
+.ai-loading-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ai-loading-head strong {
+  display: block;
+  font-size: 15px;
+  color: var(--color-ai);
+}
+
+.loading-step-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--color-text-sub);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 3px solid #ddd6fe;
+  border-top-color: var(--color-ai);
+  animation: spin 0.85s linear infinite;
+  flex-shrink: 0;
+}
+
+.loading-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
 .report-tabs {
@@ -641,47 +806,50 @@ onMounted(fetchAll)
 }
 
 .report-tab {
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 6px 13px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-bg);
   color: var(--color-text-sub);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .report-tab.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: #fff;
+  border-color: var(--color-ai);
+  background: var(--color-ai);
+  color: #ffffff;
 }
 
 .report-body {
-  padding: 18px;
-  border-radius: var(--radius);
-  background: var(--color-bg);
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: #fafcff;
+  overflow-x: auto;
 }
 
 .report-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 14px;
   padding-bottom: 12px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--color-border);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .meta-date {
   margin-left: auto;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .btn-sm {
-  height: 34px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 13px;
   font-size: 13px;
 }
 
@@ -692,6 +860,33 @@ onMounted(fetchAll)
 
   .two-col {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .dash-tabs {
+    max-width: 100%;
+  }
+
+  .head-actions {
+    width: 100%;
+  }
+
+  .head-actions .btn {
+    flex: 1;
+  }
+
+  .weak-btn,
+  .report-gen-btn {
+    width: 100%;
+  }
+
+  .trend-bar-wrap {
+    width: 18px;
+  }
+
+  .meta-date {
+    margin-left: 0;
   }
 }
 </style>

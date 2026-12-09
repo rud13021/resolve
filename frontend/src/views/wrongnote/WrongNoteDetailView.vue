@@ -51,6 +51,8 @@ const twinChoices = computed(() => {
   return []
 })
 
+const hasMetaSaved = computed(() => Boolean(editForm.wrongReason || editForm.wrongMemo.trim()))
+
 async function fetchClinic() {
   loading.value = true
   errorMessage.value = ''
@@ -87,7 +89,7 @@ async function handleSaveMeta() {
     clinic.value.wrongNote.wrongReason = editForm.wrongReason
     clinic.value.wrongNote.wrongMemo = editForm.wrongMemo
     clinic.value.wrongNote.resolved = editForm.resolved
-    saveMessage.value = '오답 원인과 메모가 저장되었습니다.'
+    saveMessage.value = '오답 원인과 회고 메모가 저장되었습니다.'
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '저장에 실패했어요.')
   } finally {
@@ -143,20 +145,54 @@ watch(detailId, fetchClinic, { immediate: true })
 <template>
   <section class="clinic-page">
     <div class="top-nav">
-      <RouterLink :to="{ name: 'wrong-notes' }" class="back-link">← 오답노트 목록으로</RouterLink>
+      <RouterLink :to="{ name: 'wrong-notes' }" class="back-link">
+        <span aria-hidden="true">←</span>
+        오답노트 목록으로
+      </RouterLink>
     </div>
 
-    <p v-if="loading" class="state-box">오답 클리닉 처방전을 준비하는 중…</p>
+    <!-- 초기 로딩 스켈레톤 -->
+    <div v-if="loading" class="card">
+      <div class="skeleton" style="height: 24px; width: 45%; margin-bottom: 14px"></div>
+      <div class="skeleton" style="height: 96px; width: 100%; margin-bottom: 14px"></div>
+      <div class="skeleton" style="height: 44px; width: 65%"></div>
+    </div>
+
     <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
     <template v-else-if="clinic">
+      <!-- 상단 처방전 진행 스텝 바 -->
+      <div class="prescription-banner" :class="{ 'is-graduated': clinic.wrongNote.resolved }">
+        <div class="banner-head">
+          <div>
+            <span class="banner-kicker">WRONG-NOTE CLINIC</span>
+            <h1 class="banner-title">오답 클리닉 처방전</h1>
+          </div>
+          <span class="status-badge" :class="clinic.wrongNote.resolved ? 'sb-ok' : 'sb-warn'">
+            {{ clinic.wrongNote.resolved ? '극복 졸업 완료' : '미극복 오답' }}
+          </span>
+        </div>
+
+        <ol class="step-strip">
+          <li class="step-pill" :class="{ done: hasMetaSaved }">
+            <span class="step-num">1</span>
+            <span>원인 · 메모 기록</span>
+          </li>
+          <li class="step-pill" :class="{ done: Boolean(clinic.prerequisiteTree?.length) }">
+            <span class="step-num">2</span>
+            <span>선수 개념 · 징검다리</span>
+          </li>
+          <li class="step-pill" :class="{ done: clinic.wrongNote.resolved }">
+            <span class="step-num">3</span>
+            <span>쌍둥이 극복 졸업</span>
+          </li>
+        </ol>
+      </div>
+
       <!-- 1. 오답 원문제 요약 -->
       <article class="card">
         <div class="head-row">
           <div class="tags">
-            <span class="pill" :class="clinic.wrongNote.resolved ? 'pill-ok' : 'pill-warn'">
-              {{ clinic.wrongNote.resolved ? '극복 완료' : '미극복 오답' }}
-            </span>
             <span class="pill pill-cat">{{ clinic.wrongNote.category }}</span>
             <span class="pill pill-concept">
               <MathContent :content="clinic.wrongNote.conceptName" inline />
@@ -164,7 +200,7 @@ watch(detailId, fetchClinic, { immediate: true })
           </div>
           <RouterLink :to="{ name: 'problem-solve', params: { problemId: clinic.wrongNote.problemId } }"
             class="btn btn-secondary btn-sm">
-            AI 튜터 / Vision 첨삭 열기
+            AI 튜터 · Vision 첨삭 열기 →
           </RouterLink>
         </div>
 
@@ -173,23 +209,23 @@ watch(detailId, fetchClinic, { immediate: true })
           <MathContent v-if="clinic.choices" :content="clinic.choices" class="choices-line" />
         </div>
 
-        <div class="answer-summary">
-          <span>
-            내 제출 답안:
+        <div class="answer-compare">
+          <div class="ans-box ans-mine">
+            <span class="ans-label">내 제출 답안</span>
             <strong class="wrong-ans">
               <MathContent :content="clinic.wrongNote.submittedAnswer" inline />
             </strong>
-          </span>
-          <span>
-            정답:
+          </div>
+          <div class="ans-box ans-right">
+            <span class="ans-label">정답</span>
             <strong class="right-ans">
               <MathContent :content="clinic.wrongNote.correctAnswer" inline />
             </strong>
-          </span>
+          </div>
         </div>
 
         <details v-if="clinic.solution" class="solution-toggle">
-          <summary>모범 해설 보기</summary>
+          <summary>모범 해설 펼쳐보기</summary>
           <div class="solution-body">
             <MathContent :content="clinic.solution" mode="html" />
           </div>
@@ -198,7 +234,11 @@ watch(detailId, fetchClinic, { immediate: true })
 
       <!-- 2. 오답 원인 태그 & 메모 기록 -->
       <article class="card">
-        <h2 class="section-title">1단계 · 오답 원인 태깅 & 회고 메모</h2>
+        <div class="section-head-row">
+          <span class="step-chip">STEP 01</span>
+          <h2 class="section-title">오답 원인 태깅 & 회고 메모</h2>
+        </div>
+
         <div class="reason-chips">
           <button v-for="r in REASONS" :key="r" type="button" class="reason-chip"
             :class="{ active: editForm.wrongReason === r }"
@@ -206,11 +246,13 @@ watch(detailId, fetchClinic, { immediate: true })
             {{ r }}
           </button>
         </div>
+
         <textarea v-model="editForm.wrongMemo" class="input textarea" rows="3"
-          placeholder="왜 틀렸는지, 다음에 주의할 포인트를 간단히 적어두세요."></textarea>
+          placeholder="왜 틀렸는지, 다음에 같은 유형을 만났을 때 확인할 포인트를 적어두세요."></textarea>
+
         <div class="save-bar">
-          <span v-if="saveMessage" class="save-ok">{{ saveMessage }}</span>
-          <button type="button" class="btn btn-primary btn-sm" :disabled="saving" @click="handleSaveMeta">
+          <span v-if="saveMessage" class="save-ok" role="status">{{ saveMessage }}</span>
+          <button type="button" class="btn btn-primary btn-sm save-btn" :disabled="saving" @click="handleSaveMeta">
             {{ saving ? '저장 중…' : '원인 · 메모 저장' }}
           </button>
         </div>
@@ -218,7 +260,11 @@ watch(detailId, fetchClinic, { immediate: true })
 
       <!-- 3. 선수 개념 구멍 지도 & 징검다리 문제 -->
       <article class="card">
-        <h2 class="section-title">2단계 · 선수 개념 구멍 진단 & 징검다리 연습</h2>
+        <div class="section-head-row">
+          <span class="step-chip chip-ai">STEP 02</span>
+          <h2 class="section-title">선수 개념 구멍 진단 & 징검다리 연습</h2>
+        </div>
+
         <ConceptTreePanel :nodes="clinic.prerequisiteTree" />
 
         <div v-if="clinic.steppingStoneProblems?.length" class="stepping-box">
@@ -228,7 +274,7 @@ watch(detailId, fetchClinic, { immediate: true })
               :to="{ name: 'problem-solve', params: { problemId: p.problemId } }" class="step-link">
               <span class="step-badge">{{ p.difficulty }}</span>
               <span class="step-name">
-                #{{ p.problemId }}
+                <span class="step-id">#{{ p.problemId }}</span>
                 <MathContent :content="p.conceptName" inline />
               </span>
               <span class="step-go">풀기 →</span>
@@ -238,10 +284,13 @@ watch(detailId, fetchClinic, { immediate: true })
       </article>
 
       <!-- 4. 쌍둥이 극복 졸업 인증 -->
-      <article class="card verify-card">
-        <h2 class="section-title">3단계 · 쌍둥이 문제 극복 졸업 인증</h2>
+      <article class="card verify-card" :class="{ 'verify-graduated': clinic.wrongNote.resolved }">
+        <div class="section-head-row">
+          <span class="step-chip chip-emerald">STEP 03</span>
+          <h2 class="section-title">쌍둥이 문제 극복 졸업 인증</h2>
+        </div>
         <p class="section-sub">
-          동일 개념의 쌍둥이 문제를 맞히면 이 오답 항목이 자동으로 <strong>극복 완료</strong> 처리됩니다.
+          동일 개념의 쌍둥이 문제를 맞히면 이 오답 항목이 자동으로 <strong>극복 완료</strong>로 졸업 처리됩니다.
         </p>
 
         <p v-if="!clinic.twinProblems?.length" class="empty-sm">등록된 쌍둥이 문제가 없습니다.</p>
@@ -254,7 +303,12 @@ watch(detailId, fetchClinic, { immediate: true })
             </button>
           </div>
 
-          <p v-if="twinLoading" class="empty-sm">쌍둥이 문제를 불러오는 중…</p>
+          <div v-if="twinLoading" class="twin-skeleton">
+            <div class="skeleton" style="height: 84px; width: 100%; margin-bottom: 12px"></div>
+            <div class="choices-grid">
+              <div v-for="n in 4" :key="n" class="skeleton" style="height: 48px"></div>
+            </div>
+          </div>
 
           <div v-else-if="twinDetail" class="twin-workspace">
             <div class="question-box">
@@ -265,29 +319,34 @@ watch(detailId, fetchClinic, { immediate: true })
               <button v-for="c in twinChoices" :key="c.symbol" type="button" class="choice-btn"
                 :class="{ selected: twinAnswer === c.symbol }" @click="twinAnswer = c.symbol">
                 <span class="choice-symbol">{{ c.symbol }}</span>
-                <MathContent :content="c.text" />
+                <MathContent :content="c.text" class="choice-text" />
               </button>
             </div>
             <div v-else class="subjective-wrap">
-              <MathContent v-if="twinDetail.choices" :content="twinDetail.choices" />
-              <input v-model="twinAnswer" type="text" class="input" placeholder="쌍둥이 문제 답안을 입력하세요" />
+              <MathContent v-if="twinDetail.choices" :content="twinDetail.choices" class="raw-choices" />
+              <input v-model="twinAnswer" type="text" class="input" placeholder="쌍둥이 문제 답안을 입력하세요"
+                @keyup.enter="!verifying && handleVerify()" />
             </div>
 
             <p v-if="verifyError" class="alert alert-error" role="alert">{{ verifyError }}</p>
 
             <div class="verify-actions">
-              <button type="button" class="btn btn-primary" :disabled="verifying" @click="handleVerify">
-                {{ verifying ? '채점 및 인증 중…' : '쌍둥이 답안 제출 · 극복 인증' }}
+              <button type="button" class="btn btn-primary verify-btn" :disabled="verifying" @click="handleVerify">
+                {{ verifying ? '채점 및 극복 인증 중…' : '쌍둥이 답안 제출 · 극복 인증' }}
               </button>
             </div>
 
             <div v-if="verifyResult" class="verify-result" :class="verifyResult.correct ? 'vr-ok' : 'vr-fail'">
-              <strong>{{ verifyResult.message }}</strong>
+              <strong class="vr-title">{{ verifyResult.message }}</strong>
               <p class="vr-meta">
                 제출:
-                <MathContent :content="verifyResult.submittedAnswer" inline /> ·
+                <strong>
+                  <MathContent :content="verifyResult.submittedAnswer" inline />
+                </strong> ·
                 정답:
-                <MathContent :content="verifyResult.correctAnswer" inline />
+                <strong>
+                  <MathContent :content="verifyResult.correctAnswer" inline />
+                </strong>
               </p>
               <div v-if="verifyResult.solution" class="solution-body">
                 <MathContent :content="verifyResult.solution" mode="html" />
@@ -304,33 +363,139 @@ watch(detailId, fetchClinic, { immediate: true })
 .clinic-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
   color: var(--color-text-sub);
   font-size: 14px;
   font-weight: 600;
-  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .back-link:hover {
+  background: var(--color-surface);
   color: var(--color-primary);
 }
 
-.state-box {
-  padding: 48px;
-  text-align: center;
+/* ───── 상단 처방전 배너 ───── */
+.prescription-banner {
+  padding: 22px 24px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #ffffff 0%, #f5f8ff 100%);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.prescription-banner.is-graduated {
+  border-color: #a7f3d0;
+  background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%);
+}
+
+.banner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.banner-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+  margin-bottom: 4px;
+}
+
+.prescription-banner.is-graduated .banner-kicker {
+  color: var(--color-success);
+}
+
+.banner-title {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.status-badge {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sb-ok {
+  background: var(--color-success);
+  color: #ffffff;
+}
+
+.sb-warn {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  border: 1px solid #fecaca;
+}
+
+.step-strip {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.step-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.86);
+  font-size: 13px;
+  font-weight: 600;
   color: var(--color-text-sub);
 }
 
-.card {
-  padding: 22px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+.step-pill.done {
+  border-color: #a7f3d0;
+  background: #ffffff;
+  color: var(--color-text);
 }
 
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-sub);
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.step-pill.done .step-num {
+  background: var(--color-success);
+  color: #ffffff;
+}
+
+/* ───── 원문제 카드 ───── */
 .head-row {
   display: flex;
   justify-content: space-between;
@@ -343,63 +508,83 @@ watch(detailId, fetchClinic, { immediate: true })
 .tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
 }
 
 .pill {
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
 }
 
-.pill-ok {
-  background: #ebfbee;
-  color: #2b8a3e;
-}
-
-.pill-warn {
-  background: #fff5f5;
-  color: #c92a2a;
-}
-
 .pill-cat {
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .pill-concept {
-  background: #f3f0ff;
-  color: #6741d9;
+  background: var(--color-ai-soft);
+  color: var(--color-ai);
 }
 
 .question-box {
-  padding: 16px;
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  margin-bottom: 12px;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: #fafcff;
+  margin-bottom: 14px;
+  line-height: 1.75;
+  overflow-x: auto;
 }
 
 .choices-line {
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
   border-top: 1px solid var(--color-border);
   font-size: 14px;
 }
 
-.answer-summary {
+.answer-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ans-box {
   display: flex;
-  gap: 20px;
-  font-size: 14px;
-  margin-bottom: 10px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+
+.ans-mine {
+  background: var(--color-danger-bg);
+  border-color: #fecaca;
+}
+
+.ans-right {
+  background: var(--color-success-bg);
+  border-color: #a7f3d0;
+}
+
+.ans-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-sub);
 }
 
 .wrong-ans {
-  color: #c92a2a;
+  font-size: 16px;
+  color: var(--color-danger);
 }
 
 .right-ans {
-  color: #2b8a3e;
+  font-size: 16px;
+  color: var(--color-success);
 }
 
 .solution-toggle summary {
@@ -407,56 +592,102 @@ watch(detailId, fetchClinic, { immediate: true })
   font-size: 14px;
   font-weight: 700;
   color: var(--color-primary);
+  padding: 4px 0;
 }
 
 .solution-body {
   margin-top: 10px;
-  padding: 14px;
-  border-radius: var(--radius);
+  padding: 16px;
+  border-radius: 12px;
   background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  overflow-x: auto;
+}
+
+/* ───── 단계 공통 헤더 ───── */
+.section-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.step-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.chip-ai {
+  background: var(--color-ai-soft);
+  color: var(--color-ai);
+}
+
+.chip-emerald {
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .section-title {
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 18px;
+  font-weight: 800;
 }
 
 .section-sub {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   font-size: 14px;
   color: var(--color-text-sub);
 }
 
+/* ───── 1단계 원인 · 메모 ───── */
 .reason-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .reason-chip {
-  padding: 6px 14px;
-  border: 1px solid var(--color-border);
+  min-height: 40px;
+  padding: 7px 16px;
+  border: 1.5px solid var(--color-border);
   border-radius: 999px;
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.reason-chip:hover {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
 }
 
 .reason-chip.active {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
+  color: #ffffff;
 }
 
 .textarea {
   height: auto;
-  padding: 10px 12px;
+  min-height: 92px;
+  padding: 12px 14px;
   resize: vertical;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+  line-height: 1.65;
 }
 
 .save-bar {
@@ -464,73 +695,100 @@ watch(detailId, fetchClinic, { immediate: true })
   justify-content: flex-end;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .save-ok {
-  font-size: 13px;
-  color: #2b8a3e;
-  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--color-success);
+  font-weight: 700;
 }
 
+/* ───── 2단계 징검다리 ───── */
 .stepping-box {
   margin-top: 18px;
-  padding-top: 16px;
+  padding-top: 18px;
   border-top: 1px solid var(--color-border);
 }
 
 .sub-title {
   margin: 0 0 10px;
   font-size: 15px;
+  font-weight: 800;
 }
 
 .stepping-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 10px;
 }
 
 .step-link {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 9px;
+  min-height: 46px;
+  padding: 10px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 12px;
+  background: var(--color-surface);
   color: var(--color-text);
-  text-decoration: none;
-  font-size: 13px;
+  font-size: 13.5px;
+  transition:
+    border-color 0.15s ease,
+    transform 0.12s ease;
 }
 
 .step-link:hover {
   border-color: var(--color-primary);
+  transform: translateX(2px);
 }
 
 .step-badge {
-  padding: 2px 7px;
+  padding: 3px 8px;
   border-radius: 999px;
-  background: #ebfbee;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  color: var(--color-success);
   font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.step-id {
+  color: var(--color-text-muted);
   font-weight: 700;
+  margin-right: 4px;
 }
 
 .step-name {
   flex: 1;
+  min-width: 0;
 }
 
 .step-go {
   color: var(--color-primary);
   font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ───── 3단계 쌍둥이 극복 ───── */
+.verify-card {
+  border-color: var(--color-primary-border);
+}
+
+.verify-card.verify-graduated {
+  border-color: #a7f3d0;
 }
 
 .twin-tabs {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .twin-tab {
+  min-height: 38px;
   padding: 7px 14px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
@@ -538,89 +796,150 @@ watch(detailId, fetchClinic, { immediate: true })
   color: var(--color-text-sub);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .twin-tab.active {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
+  color: #ffffff;
 }
 
 .choices-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .choice-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 14px;
   border: 1.5px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--color-surface);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.choice-btn:hover {
+  border-color: var(--color-primary-border);
 }
 
 .choice-btn.selected {
   border-color: var(--color-primary);
-  background: #eef4ff;
+  background: var(--color-primary-soft);
+  box-shadow: 0 0 0 3px rgba(47, 84, 235, 0.12);
 }
 
 .choice-symbol {
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 800;
   color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.choice-text {
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .subjective-wrap {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.raw-choices {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg);
+  font-size: 14px;
 }
 
 .verify-actions {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .verify-result {
-  padding: 16px;
-  border-radius: var(--radius);
+  padding: 18px;
+  border-radius: 14px;
   border: 1px solid;
 }
 
 .vr-ok {
-  border-color: #8ce99a;
-  background: #f4fce3;
+  border-color: #a7f3d0;
+  background: #f0fdf7;
 }
 
 .vr-fail {
-  border-color: #ffa8a8;
-  background: #fff5f5;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.vr-title {
+  display: block;
+  font-size: 16px;
 }
 
 .vr-meta {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: 14px;
+  color: var(--color-text-sub);
 }
 
 .empty-sm {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--color-text-sub);
 }
 
 .btn-sm {
-  height: 34px;
-  padding: 0 12px;
-  font-size: 13px;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+/* ───── 모바일 최적화 ───── */
+@media (max-width: 720px) {
+  .prescription-banner {
+    padding: 18px 16px;
+  }
+
+  .banner-title {
+    font-size: 20px;
+  }
+
+  .step-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .question-box {
+    padding: 16px 14px;
+  }
+
+  .choices-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .save-btn,
+  .verify-btn {
+    width: 100%;
+  }
 }
 </style>

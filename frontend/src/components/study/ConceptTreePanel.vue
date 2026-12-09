@@ -214,6 +214,7 @@ function formatDescription(desc) {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 10px;
 }
 
@@ -242,6 +243,7 @@ function formatDescription(desc) {
 .detail-desc {
   font-size: 14px;
   color: var(--color-text);
+  overflow-x: auto;
 }
 
 .btn-sm {
@@ -249,5 +251,11 @@ function formatDescription(desc) {
   padding: 0 12px;
   font-size: 13px;
   white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .detail-head .btn-sm {
+    width: 100%;
+  }
 }
 </style>

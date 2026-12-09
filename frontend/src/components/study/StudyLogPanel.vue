@@ -235,25 +235,30 @@ onMounted(fetchLogs)
 <template>
   <section class="log-panel">
     <!-- 상단 필터 및 작성 버튼 -->
-    <div class="toolbar card">
+    <div class="card toolbar">
       <form class="date-filter" @submit.prevent="fetchLogs">
-        <label class="date-field">
-          <span class="field-label">시작일</span>
-          <input v-model="filters.fromDate" type="date" class="input date-input" />
-        </label>
-        <span class="date-sep">~</span>
-        <label class="date-field">
-          <span class="field-label">종료일</span>
-          <input v-model="filters.toDate" type="date" class="input date-input" />
-        </label>
-        <button type="submit" class="btn btn-secondary btn-sm">기간 조회</button>
-        <button v-if="filters.fromDate || filters.toDate" type="button" class="btn btn-secondary btn-sm"
-          @click="resetFilters">
-          전체 보기
-        </button>
+        <div class="date-inputs">
+          <label class="date-field">
+            <span class="field-label">시작일</span>
+            <input v-model="filters.fromDate" type="date" class="input date-input" />
+          </label>
+          <span class="date-sep" aria-hidden="true">~</span>
+          <label class="date-field">
+            <span class="field-label">종료일</span>
+            <input v-model="filters.toDate" type="date" class="input date-input" />
+          </label>
+        </div>
+
+        <div class="filter-btns">
+          <button type="submit" class="btn btn-secondary btn-sm">기간 조회</button>
+          <button v-if="filters.fromDate || filters.toDate" type="button" class="btn btn-secondary btn-sm"
+            @click="resetFilters">
+            전체 보기
+          </button>
+        </div>
       </form>
 
-      <button type="button" class="btn btn-primary"
+      <button type="button" class="btn btn-primary create-toggle-btn"
         @click="showCreateForm ? (showCreateForm = false) : openCreateForm()">
         {{ showCreateForm ? '작성 닫기' : '+ 새 학습 일지 작성' }}
       </button>
@@ -266,7 +271,7 @@ onMounted(fetchLogs)
     <!-- 새 학습 일지 생성 폼 -->
     <form v-if="showCreateForm" class="card editor-card" @submit.prevent="handleCreate">
       <h2 class="editor-title">새 학습 일지 작성</h2>
-      <div class="form-row">
+      <div class="editor-row">
         <label class="form-field date-col">
           <span class="field-label">학습 날짜</span>
           <input v-model="createForm.studyDate" type="date" class="input" required />
@@ -279,12 +284,10 @@ onMounted(fetchLogs)
       <label class="form-field">
         <span class="field-label">학습 회고 메모</span>
         <textarea v-model="createForm.memo" rows="3" class="input textarea"
-          placeholder="오늘 헷갈렸던 개념이나 다음에 복습할 포인트를 남겨보세요." />
+          placeholder="오늘 헷갈렸던 개념이나 다음에 복습할 포인트를 남겨보세요."></textarea>
       </label>
       <div class="editor-actions">
-        <button type="button" class="btn btn-secondary" @click="showCreateForm = false">
-          취소
-        </button>
+        <button type="button" class="btn btn-secondary" @click="showCreateForm = false">취소</button>
         <button type="submit" class="btn btn-primary" :disabled="creating">
           {{ creating ? '저장 중…' : '학습 일지 저장' }}
         </button>
@@ -292,9 +295,15 @@ onMounted(fetchLogs)
     </form>
 
     <!-- 목록 상태 -->
-    <p v-if="loading" class="state-box">학습 일지를 불러오는 중…</p>
+    <div v-if="loading" class="log-list">
+      <div v-for="n in 3" :key="n" class="card">
+        <div class="skeleton" style="height: 22px; width: 52%; margin-bottom: 12px"></div>
+        <div class="skeleton" style="height: 36px; width: 100%"></div>
+      </div>
+    </div>
+
     <div v-else-if="logs.length === 0" class="state-box">
-      <p>등록된 학습 일지가 없습니다.</p>
+      <p class="empty-title">등록된 학습 일지가 없습니다.</p>
       <p class="empty-sub">문제를 풀면 오늘 날짜 일지가 자동 생성되며, 직접 작성할 수도 있어요.</p>
     </div>
 
@@ -303,7 +312,7 @@ onMounted(fetchLogs)
       <li v-for="log in logs" :key="log.logId" class="card log-card">
         <!-- 인라인 수정 모드 -->
         <form v-if="editingId === log.logId" class="edit-form" @submit.prevent="handleUpdate(log.logId)">
-          <div class="form-row">
+          <div class="editor-row">
             <label class="form-field date-col">
               <span class="field-label">학습 날짜</span>
               <input v-model="editForm.studyDate" type="date" class="input" required />
@@ -315,7 +324,7 @@ onMounted(fetchLogs)
           </div>
           <label class="form-field">
             <span class="field-label">학습 회고 메모</span>
-            <textarea v-model="editForm.memo" rows="3" class="input textarea" />
+            <textarea v-model="editForm.memo" rows="3" class="input textarea"></textarea>
           </label>
           <div class="editor-actions">
             <button type="button" class="btn btn-secondary btn-sm" @click="cancelEdit">취소</button>
@@ -345,13 +354,13 @@ onMounted(fetchLogs)
           <div class="log-foot">
             <span class="log-meta">생성: {{ formatDateTime(log.createdAt) }}</span>
             <div class="log-actions">
-              <button type="button" class="btn btn-secondary btn-sm" @click="toggleDetail(log.logId)">
-                {{ expandedId === log.logId ? '풀이 내역 접기 ▲' : `풀이 내역 보기 (${log.solvedCount}) ▼` }}
+              <button type="button" class="btn btn-secondary btn-sm detail-btn" @click="toggleDetail(log.logId)">
+                {{ expandedId === log.logId ? '풀이 내역 접기 ▲' : `풀이 내역 (${log.solvedCount}) ▼` }}
               </button>
               <button type="button" class="btn btn-secondary btn-sm" @click="startEdit(log)">
                 수정
               </button>
-              <button type="button" class="btn btn-danger-outline btn-sm" :disabled="deletingId === log.logId"
+              <button type="button" class="btn btn-danger btn-sm" :disabled="deletingId === log.logId"
                 @click="handleDelete(log)">
                 {{ deletingId === log.logId ? '삭제 중…' : '삭제' }}
               </button>
@@ -360,9 +369,10 @@ onMounted(fetchLogs)
 
           <!-- 세션 소속 풀이 상세 패널 -->
           <div v-if="expandedId === log.logId" class="detail-panel">
-            <p v-if="detailLoadingId === log.logId" class="detail-state">
-              풀이 내역을 불러오는 중…
-            </p>
+            <div v-if="detailLoadingId === log.logId" class="detail-skeletons">
+              <div class="skeleton" style="height: 58px; width: 100%"></div>
+              <div class="skeleton" style="height: 58px; width: 100%"></div>
+            </div>
             <p v-else-if="detailErrors[log.logId]" class="alert alert-error" role="alert">
               {{ detailErrors[log.logId] }}
             </p>
@@ -440,26 +450,26 @@ onMounted(fetchLogs)
   gap: 16px;
 }
 
-.card {
-  padding: 18px 20px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-}
-
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   gap: 14px;
   flex-wrap: wrap;
+  padding: 18px 20px;
 }
 
 .date-filter {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
+}
+
+.date-inputs {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
 }
 
 .date-field {
@@ -470,27 +480,22 @@ onMounted(fetchLogs)
 
 .field-label {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text-sub);
 }
 
 .date-input {
-  width: 150px;
+  width: 152px;
 }
 
 .date-sep {
-  padding-bottom: 8px;
-  color: var(--color-text-sub);
+  padding-bottom: 10px;
+  color: var(--color-text-muted);
 }
 
-.alert-success {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  background: #ebfbee;
-  color: #2b8a3e;
-  font-size: 14px;
-  font-weight: 600;
+.filter-btns {
+  display: flex;
+  gap: 8px;
 }
 
 .editor-card,
@@ -500,12 +505,18 @@ onMounted(fetchLogs)
   gap: 12px;
 }
 
-.editor-title {
-  margin: 0;
-  font-size: 16px;
+.editor-card {
+  border-color: var(--color-primary-border);
+  background: linear-gradient(180deg, #ffffff 0%, #f8faff 100%);
 }
 
-.form-row {
+.editor-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.editor-row {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
@@ -514,11 +525,11 @@ onMounted(fetchLogs)
 .form-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .date-col {
-  width: 170px;
+  width: 174px;
 }
 
 .title-col {
@@ -527,9 +538,12 @@ onMounted(fetchLogs)
 }
 
 .textarea {
+  height: auto;
   resize: vertical;
-  min-height: 76px;
+  min-height: 84px;
+  padding: 10px 12px;
   font-family: inherit;
+  line-height: 1.6;
 }
 
 .editor-actions {
@@ -538,18 +552,16 @@ onMounted(fetchLogs)
   gap: 8px;
 }
 
-.state-box {
-  padding: 44px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  text-align: center;
-  color: var(--color-text-sub);
+.empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .empty-sub {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .log-list {
@@ -564,7 +576,8 @@ onMounted(fetchLogs)
 .log-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  padding: 20px 22px;
 }
 
 .log-head {
@@ -583,17 +596,19 @@ onMounted(fetchLogs)
 }
 
 .date-badge {
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .log-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 16.5px;
+  font-weight: 800;
 }
 
 .log-stats {
@@ -603,24 +618,25 @@ onMounted(fetchLogs)
 }
 
 .stat-pill {
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: var(--color-bg);
   color: var(--color-text-sub);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .pill-acc {
-  background: #ebfbee;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .log-memo {
   margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--radius);
+  padding: 12px 14px;
+  border-radius: 12px;
   background: var(--color-bg);
+  border: 1px solid var(--color-border);
   font-size: 14px;
   white-space: pre-line;
   color: var(--color-text);
@@ -632,13 +648,13 @@ onMounted(fetchLogs)
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--color-border);
 }
 
 .log-meta {
   font-size: 12px;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .log-actions {
@@ -648,31 +664,28 @@ onMounted(fetchLogs)
 }
 
 .btn-sm {
-  height: 34px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 13px;
   font-size: 13px;
-}
-
-.btn-danger-outline {
-  border: 1px solid #ffc9c9;
-  background: #fff5f5;
-  color: #c92a2a;
-}
-
-.btn-danger-outline:hover:not(:disabled) {
-  background: #ffe3e3;
 }
 
 .detail-panel {
   margin-top: 4px;
   padding: 14px;
-  border-radius: var(--radius);
+  border-radius: 14px;
   background: var(--color-bg);
+  border: 1px solid var(--color-border);
+}
+
+.detail-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .detail-state {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--color-text-sub);
   text-align: center;
   padding: 12px 0;
@@ -691,9 +704,9 @@ onMounted(fetchLogs)
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--color-surface);
 }
 
@@ -712,45 +725,47 @@ onMounted(fetchLogs)
 }
 
 .pill {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
 }
 
 .pill-ok {
-  background: #ebfbee;
-  color: #2b8a3e;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .pill-wrong,
 .pill-warn {
-  background: #fff5f5;
-  color: #c92a2a;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .pill-cat {
-  background: #e7f5ff;
-  color: #1971c2;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .pill-sub {
-  background: #f1f3f5;
-  color: #495057;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-sub);
 }
 
 .pill-concept {
-  background: #f3f0ff;
-  color: #6741d9;
+  background: var(--color-ai-soft);
+  color: var(--color-ai);
 }
 
 .time-text {
   font-size: 12px;
-  color: var(--color-text-sub);
+  color: var(--color-text-muted);
 }
 
 .detail-preview {
   font-size: 14px;
+  line-height: 1.6;
+  overflow-x: auto;
 }
 
 .detail-bottom {
@@ -765,22 +780,85 @@ onMounted(fetchLogs)
 .answer-info {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
   color: var(--color-text-sub);
 }
 
+.answer-info strong {
+  color: var(--color-text);
+  margin-left: 3px;
+}
+
 .problem-id {
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--color-text-muted);
 }
 
 .reason-tag {
-  color: #d9480f;
-  font-weight: 600;
+  color: var(--color-warn);
+  font-weight: 700;
 }
 
 .detail-links {
   display: flex;
   gap: 12px;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  .date-filter {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .date-inputs {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+  }
+
+  .date-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .filter-btns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  }
+
+  .create-toggle-btn,
+  .date-col,
+  .title-col {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .editor-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .log-card {
+    padding: 16px;
+  }
+
+  .log-actions {
+    width: 100%;
+  }
+
+  .log-actions .detail-btn {
+    flex: 1 1 100%;
+  }
+
+  .log-actions .btn:not(.detail-btn) {
+    flex: 1;
+  }
 }
 </style>
