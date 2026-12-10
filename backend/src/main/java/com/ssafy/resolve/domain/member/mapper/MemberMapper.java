@@ -1,6 +1,7 @@
 package com.ssafy.resolve.domain.member.mapper;
 
 import com.ssafy.resolve.domain.member.dto.Member;
+import com.ssafy.resolve.domain.member.dto.MemberProfileUpdate;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -26,12 +27,16 @@ public interface MemberMapper {
     /** excludeMemberId 가 null 이 아니면 해당 회원은 제외하고 검사한다 (내 정보 수정 시 본인 닉네임 제외). */
     boolean existsByNickname(@Param("nickname") String nickname, @Param("excludeMemberId") Long excludeMemberId);
 
-    int updateProfile(Member member);
+    int updateProfile(MemberProfileUpdate update);
 
     /** 아이디가 없는 회원에게만 아이디를 넣는다. 이미 아이디가 있으면 0 을 반환한다. */
     int updateLoginId(@Param("memberId") Long memberId, @Param("loginId") String loginId);
 
     int updatePassword(@Param("memberId") Long memberId, @Param("password") String password);
 
+    /** 탈퇴 · 복구용 상태 변경. 정지(SUSPENDED)된 회원은 바뀌지 않는다(0 반환). */
     int updateStatus(@Param("memberId") Long memberId, @Param("status") String status);
+
+    /** 회원 상태만 조회 (JWT 필터용). 없는 회원이면 null */
+    String findStatusById(Long memberId);
 }

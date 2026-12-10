@@ -10,14 +10,19 @@
             <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
             <arg column="created_at" javaType="java.time.LocalDateTime"/>
             <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+            <arg column="hidden" javaType="_boolean"/>
         </constructor>
     </resultMap>
 
+    <!-- 관리자가 숨긴 댓글은 자리는 남기고 내용만 안내 문구로 바꿔 내려 준다. (hidden = true) -->
     <sql id="commentSelect">
-        SELECT c.comment_id, c.board_id, c.content, c.created_at, c.updated_at,
+        SELECT c.comment_id, c.board_id,
+               CASE WHEN c.is_hidden = 1 THEN '관리자에 의해 숨겨진 댓글입니다.' ELSE c.content END AS content,
+               c.is_hidden AS hidden,
+               c.created_at, c.updated_at,
                m.member_id AS writer_id,
                <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
-               (m.status &lt;&gt; 'ACTIVE') AS writer_withdrawn
+               (m.status = 'INACTIVE') AS writer_withdrawn
         FROM comment c
         JOIN member m ON m.member_id = c.member_id
     </sql>

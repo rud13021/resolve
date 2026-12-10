@@ -1,7 +1,7 @@
 # 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.2`)
 
 > **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~4차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재 → AI 모델/프롬프트 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
-> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/api_spec.md` (`v1.3`)
+> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/api_spec.md` (`v1.4`)
 
 ---
 
@@ -27,7 +27,7 @@
  ├── 📁 docs/
  │    ├── 📄 data_pipeline_guide.md               (현재 문서)
  │    ├── 📄 db_design_guide.md                   (ERD, 테이블 명세, 로컬 DB 세팅 가이드)
- │    ├── 📄 api_spec.md                          (전체 REST API 명세서 v1.3)
+ │    ├── 📄 api_spec.md                          (전체 REST API 명세서 v1.4)
  │    └── 📄 schema.sql                           (MySQL 8.4 DDL)
  ├── 📁 backend/                                  (Spring Boot + MyBatis)
  ├── 📁 frontend/                                 (Vue 3 + KaTeX + Mobile-First 디자인 시스템)

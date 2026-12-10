@@ -30,6 +30,11 @@ public enum ErrorCode {
     /** 로그인에서 비밀번호까지 맞았지만 탈퇴한 계정일 때. 프론트는 이 403 을 보고 복구할지 묻는다. */
     WITHDRAWN_MEMBER(HttpStatus.FORBIDDEN, "탈퇴한 계정입니다. 계정을 복구하면 다시 이용할 수 있습니다."),
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."),
+    /**
+     * 관리자가 정지한 계정. 로그인 · 계정 복구(비밀번호 · Google 토큰으로 본인 확인이 된 뒤)와
+     * 정지 전에 받은 토큰으로 보낸 요청(JWT 필터)을 모두 거절한다. 프론트가 탈퇴(403 WITHDRAWN_MEMBER)와 구분하도록 data.code 를 내려 준다.
+     */
+    SUSPENDED_ACCOUNT(HttpStatus.FORBIDDEN, "이용이 정지된 계정입니다.", null, true),
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다.", "currentPassword"),
     CURRENT_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "비밀번호를 변경하려면 현재 비밀번호를 입력해야 합니다.", "currentPassword"),
     NEW_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST, "새 비밀번호를 입력해 주세요.", "newPassword"),
@@ -64,6 +69,14 @@ public enum ErrorCode {
     WITHDRAWN_PASSWORD_ACCOUNT(HttpStatus.CONFLICT,
             "이 이메일로 가입했다가 탈퇴한 계정이 있습니다. 이메일과 비밀번호로 로그인하면 계정을 복구할 수 있습니다.",
             null, true),
+
+    // 관리자
+    ADMIN_SELF_ACTION(HttpStatus.FORBIDDEN, "자기 자신의 상태는 바꿀 수 없습니다."),
+    ADMIN_TARGET_PROTECTED(HttpStatus.FORBIDDEN, "다른 관리자의 상태는 바꿀 수 없습니다."),
+    INVALID_MEMBER_STATUS(HttpStatus.BAD_REQUEST, "회원 상태는 ACTIVE 또는 SUSPENDED 로만 바꿀 수 있습니다.", "status"),
+    SUSPEND_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "정지 사유를 입력해 주세요.", "reason"),
+    WITHDRAWN_MEMBER_STATUS_LOCKED(HttpStatus.CONFLICT, "탈퇴한 회원의 상태는 바꿀 수 없습니다."),
+    MEMBER_STATUS_CHANGED(HttpStatus.CONFLICT, "회원 정보가 그사이 바뀌어 처리하지 못했습니다. 다시 조회해 주세요."),
 
     // 팔로우
     CANNOT_FOLLOW_SELF(HttpStatus.BAD_REQUEST, "자기 자신은 팔로우할 수 없습니다."),

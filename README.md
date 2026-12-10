@@ -67,7 +67,7 @@ resolve/
  └── docs/
       ├── data_pipeline_guide.md  # 데이터 파이프라인 & 기능 기획 공유서
       ├── db_design_guide.md      # ERD, 테이블 명세, 로컬 DB 세팅 가이드
-      ├── api_spec.md             # 전체 REST API 명세서 (v1.1)
+      ├── api_spec.md             # 전체 REST API 명세서 (v1.4)
       └── schema.sql              # MySQL 8.4 DDL (13개 테이블)
 ```
 

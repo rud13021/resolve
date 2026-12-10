@@ -57,7 +57,7 @@ public class MemberController {
         return ApiResponse.ok(memberService.setLoginId(memberId, request.loginId()), "아이디가 설정되었습니다.");
     }
 
-    @Operation(summary = "회원 탈퇴", description = "F1309 · 계정을 비활성화(INACTIVE)합니다. 이후 로그인할 수 없습니다.")
+    @Operation(summary = "회원 탈퇴", description = "F1309 · 계정을 비활성화(INACTIVE)합니다. 다시 로그인하면 가입한 이메일로 받은 인증번호로 계정을 복구할 수 있습니다. (F1310 복구)")
     @DeleteMapping("/me")
     public ApiResponse<Void> withdraw(@LoginMember Long memberId) {
         memberService.withdraw(memberId);

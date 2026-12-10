@@ -733,7 +733,7 @@ async function onSubmit() {
           </select>
         </FormField>
 
-        <FormField id="grade" v-slot="{ aria }" label="학년">
+        <FormField id="grade" v-slot="{ aria }" label="학년" optional>
           <select v-bind="aria" v-model="form.grade" class="input" :disabled="!form.schoolLevel">
             <option value="">
               {{ form.schoolLevel ? '선택해 주세요' : '학교급을 먼저 선택해 주세요' }}
@@ -743,7 +743,7 @@ async function onSubmit() {
         </FormField>
       </div>
 
-      <FormField id="targetLevel" v-slot="{ aria }" label="학습 목표">
+      <FormField id="targetLevel" v-slot="{ aria }" label="학습 목표" optional>
         <input
           v-bind="aria"
           v-model="form.targetLevel"

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * 내 정보 수정 (F1308). 보낸 필드만 수정하고, null 인 필드는 기존 값을 유지한다.
+ * 선택 항목인 grade · targetLevel 은 "" 또는 공백만 보내면 값을 지운다(NULL). 그 외 값은 앞뒤 공백을 빼고 저장한다.
  * 비밀번호를 바꾸려면 currentPassword 와 newPassword 를 함께 보낸다. (newPassword 가 null 이 아니면 변경을 시도한다)
  * newPassword 를 빈 값("", "   ")으로 보내거나, currentPassword 만 보내면 "새 비밀번호를 입력해 주세요." 로 400 응답한다.
  */

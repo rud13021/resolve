@@ -59,7 +59,11 @@ public class BoardService {
         if (!origin.getMemberId().equals(loginMemberId)) {
             boardMapper.increaseViewCount(boardId);
         }
+        // 관리자가 숨긴 글은 상세에서 빠지므로 없는 글로 처리한다. (예외로 롤백되어 조회수도 오르지 않는다)
         BoardWithWriter board = boardMapper.findDetailById(boardId);
+        if (board == null) {
+            throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
+        }
         ProblemSummaryResponse problem = board.problemId() != null
                 ? boardMapper.findProblemSummary(board.problemId())
                 : null;

@@ -4,7 +4,7 @@
 
     <sql id="memberColumns">
         member_id, email, login_id, password, provider, provider_id, name, nickname, school_level, grade, target_level,
-        daily_goal_count, role, status, created_at, updated_at
+        daily_goal_count, role, status, suspended_reason, suspended_at, suspended_by, created_at, updated_at
     </sql>
 
     <insert id="insert" parameterType="Member" useGeneratedKeys="true" keyProperty="memberId">
@@ -56,13 +56,14 @@
         )
     </select>
 
-    <update id="updateProfile" parameterType="Member">
+    <!-- 학년 · 학습 목표는 *Changed 가 true 일 때만 바꾸며, 값이 null 이면 NULL 로 지운다. (null / 빈 값 정리는 MemberService) -->
+    <update id="updateProfile" parameterType="MemberProfileUpdate">
         UPDATE member
         <set>
             <if test="nickname != null">nickname = #{nickname},</if>
             <if test="schoolLevel != null">school_level = #{schoolLevel},</if>
-            <if test="grade != null">grade = #{grade},</if>
-            <if test="targetLevel != null">target_level = #{targetLevel},</if>
+            <if test="gradeChanged">grade = #{grade,jdbcType=VARCHAR},</if>
+            <if test="targetLevelChanged">target_level = #{targetLevel,jdbcType=VARCHAR},</if>
             <if test="dailyGoalCount != null">daily_goal_count = #{dailyGoalCount},</if>
         </set>
         WHERE member_id = #{memberId}
@@ -77,7 +78,13 @@
         UPDATE member SET password = #{password} WHERE member_id = #{memberId}
     </update>
 
+    <!-- 탈퇴 · 복구용. 관리자가 정지한 회원(SUSPENDED)은 이 쿼리로 바뀌지 않는다. (정지 해제는 관리자 API 만) -->
     <update id="updateStatus">
-        UPDATE member SET status = #{status} WHERE member_id = #{memberId}
+        UPDATE member SET status = #{status} WHERE member_id = #{memberId} AND status &lt;&gt; 'SUSPENDED'
     </update>
+
+    <!-- JWT 필터가 요청마다 쓰는 가벼운 상태 조회 (없는 회원이면 null) -->
+    <select id="findStatusById" resultType="string">
+        SELECT status FROM member WHERE member_id = #{memberId}
+    </select>
 </mapper>
