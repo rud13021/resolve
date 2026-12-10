@@ -39,12 +39,28 @@ public class FollowController {
         return ApiResponse.ok(null, "팔로우를 취소했습니다.");
     }
 
-    @Operation(summary = "내 팔로잉 / 팔로워 목록", description = "F1311 · 최근 팔로우 순으로 정렬됩니다.")
+    @Operation(summary = "내 팔로잉 / 팔로워 목록", description = "F1311 · 최근 팔로우 순. page 는 0부터, size 는 최대 100")
     @GetMapping("/me/follows")
     public ApiResponse<FollowListResponse> getMyFollows(
             @LoginMember Long memberId,
             @Parameter(description = "following(내가 팔로우하는 회원) | follower(나를 팔로우하는 회원)")
-            @RequestParam(defaultValue = "following") String type) {
-        return ApiResponse.ok(followService.getMyFollows(memberId, FollowType.from(type)));
+            @RequestParam(defaultValue = "following") String type,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(followService.getMyFollows(memberId, FollowType.from(type), page, size));
+    }
+
+    @Operation(summary = "다른 회원의 팔로잉 / 팔로워 목록",
+            description = "F1311 · 로그인하지 않아도 볼 수 있습니다. 각 회원의 followedByMe 는 로그인한 회원 기준입니다(비로그인이면 false). "
+                    + "탈퇴했거나 없는 회원이면 404")
+    @GetMapping("/{memberId:\\d+}/follows")
+    public ApiResponse<FollowListResponse> getFollows(
+            @PathVariable Long memberId,
+            @LoginMember(required = false) Long loginMemberId,
+            @Parameter(description = "following(이 회원이 팔로우하는 회원) | follower(이 회원을 팔로우하는 회원)")
+            @RequestParam(defaultValue = "following") String type,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(followService.getFollows(memberId, loginMemberId, FollowType.from(type), page, size));
     }
 }

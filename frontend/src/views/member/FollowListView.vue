@@ -1,10 +1,22 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { getMyFollows } from '@/api/follow'
+import { getMemberFollows, getMyFollows } from '@/api/follow'
+import { getMember } from '@/api/member'
+import AppPagination from '@/components/common/AppPagination.vue'
 import FollowButton from '@/components/member/FollowButton.vue'
+import { useAuthStore } from '@/stores/auth'
 import { getErrorMessage } from '@/utils/error'
 
+/**
+ * 팔로잉 · 팔로워 목록. 두 라우트가 함께 쓴다.
+ * - /mypage/follows           : 내 목록 (memberId 파라미터 없음)
+ * - /members/:memberId/follows : 다른 회원의 목록 (비로그인도 볼 수 있다)
+ * 목록 종류(type) · 페이지(page)는 URL 쿼리에 둔다.
+ */
+const PAGE_SIZE = 20
+
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -13,28 +25,47 @@ const TABS = [
   { type: 'follower', label: '팔로워' },
 ]
 
+// 다른 회원의 목록이면 그 회원 ID. 내 ID 로 들어왔어도 내 목록으로 본다.
+const targetId = computed(() => (route.params.memberId ? Number(route.params.memberId) : null))
+const isMine = computed(() => targetId.value === null || targetId.value === auth.memberId)
 const type = computed(() => (route.query.type === 'follower' ? 'follower' : 'following'))
+const page = computed(() => (/^\d+$/.test(route.query.page ?? '') ? Number(route.query.page) : 0))
+
 const result = ref(null)
+const nickname = ref('')
 const loading = ref(true)
 const errorMessage = ref('')
+const notFound = ref(false)
 const actionError = ref('')
 
 async function load() {
   loading.value = true
   errorMessage.value = ''
+  notFound.value = false
   actionError.value = ''
+  const paging = { page: page.value, size: PAGE_SIZE }
   try {
-    const { data } = await getMyFollows(type.value)
-    result.value = data
+    if (isMine.value) {
+      const { data } = await getMyFollows(type.value, paging)
+      result.value = data
+    } else {
+      const [{ data }, profile] = await Promise.all([
+        getMemberFollows(targetId.value, type.value, paging),
+        getMember(targetId.value),
+      ])
+      result.value = data
+      nickname.value = profile.data.nickname
+    }
   } catch (error) {
     result.value = null
+    notFound.value = error.response?.status === 404
     errorMessage.value = getErrorMessage(error, '목록을 불러오지 못했어요.')
   } finally {
     loading.value = false
   }
 }
 
-watch(type, load, { immediate: true })
+watch([targetId, type, page], load, { immediate: true })
 
 function selectTab(nextType) {
   if (nextType !== type.value) {
@@ -42,10 +73,16 @@ function selectTab(nextType) {
   }
 }
 
+function changePage(nextPage) {
+  router.push({ query: { ...route.query, page: nextPage === 0 ? undefined : nextPage } })
+  window.scrollTo({ top: 0 })
+}
+
 /** 버튼을 눌러도 목록에서 바로 빼지 않고 상태만 바꿔, 실수로 눌렀을 때 되돌릴 수 있게 한다. */
 function onFollowChange(member, following) {
   member.followedByMe = following
-  result.value.followingCount += following ? 1 : -1
+  // 내 목록이면 상단의 내 팔로잉 수도 바뀐다. (다른 회원의 목록 숫자는 그 회원 기준이라 그대로)
+  if (isMine.value) result.value.followingCount += following ? 1 : -1
 }
 
 function countOf(tabType) {
@@ -53,18 +90,28 @@ function countOf(tabType) {
   return tabType === 'following' ? result.value.followingCount : result.value.followerCount
 }
 
-const emptyText = computed(() =>
-  type.value === 'following'
-    ? '아직 팔로우한 회원이 없어요. 커뮤니티에서 다른 회원을 찾아보세요.'
-    : '아직 나를 팔로우한 회원이 없어요.',
+const title = computed(() => (isMine.value ? '팔로우' : `${nickname.value}님의 팔로우`))
+const backLink = computed(() =>
+  isMine.value
+    ? { to: { name: 'mypage' }, label: '← 마이페이지' }
+    : { to: { name: 'member-profile', params: { memberId: targetId.value } }, label: '← 프로필' },
 )
+
+const emptyText = computed(() => {
+  if (isMine.value) {
+    return type.value === 'following'
+      ? '아직 팔로우한 회원이 없어요. 커뮤니티에서 다른 회원을 찾아보세요.'
+      : '아직 나를 팔로우한 회원이 없어요.'
+  }
+  return type.value === 'following' ? '아직 팔로우한 회원이 없어요.' : '아직 팔로워가 없어요.'
+})
 </script>
 
 <template>
   <section class="follow-page">
     <div class="page-head">
-      <RouterLink :to="{ name: 'mypage' }" class="back-link">← 마이페이지</RouterLink>
-      <h1 class="page-title">팔로우</h1>
+      <RouterLink :to="backLink.to" class="back-link">{{ backLink.label }}</RouterLink>
+      <h1 class="page-title">{{ title }}</h1>
     </div>
 
     <div class="tabs" role="tablist">
@@ -86,13 +133,20 @@ const emptyText = computed(() =>
       <div v-if="loading" class="state-box">불러오는 중…</div>
 
       <div v-else-if="errorMessage" class="state-box">
-        <p>{{ errorMessage }}</p>
-        <button class="btn btn-secondary" type="button" @click="load">다시 시도</button>
+        <p>{{ notFound ? '탈퇴했거나 존재하지 않는 회원이에요.' : errorMessage }}</p>
+        <button v-if="!notFound" class="btn btn-secondary" type="button" @click="load">
+          다시 시도
+        </button>
+        <RouterLink v-else :to="{ name: 'home' }" class="text-link">홈으로</RouterLink>
       </div>
 
-      <div v-else-if="result.members.length === 0" class="state-box">
+      <div v-else-if="result.members.content.length === 0" class="state-box">
         <p>{{ emptyText }}</p>
-        <RouterLink v-if="type === 'following'" :to="{ name: 'boards' }" class="text-link">
+        <RouterLink
+          v-if="isMine && type === 'following'"
+          :to="{ name: 'boards' }"
+          class="text-link"
+        >
           커뮤니티 둘러보기
         </RouterLink>
       </div>
@@ -100,7 +154,7 @@ const emptyText = computed(() =>
       <template v-else>
         <p v-if="actionError" class="alert alert-error" role="alert">{{ actionError }}</p>
         <ul class="member-list">
-          <li v-for="member in result.members" :key="member.memberId" class="member-item">
+          <li v-for="member in result.members.content" :key="member.memberId" class="member-item">
             <RouterLink
               :to="{ name: 'member-profile', params: { memberId: member.memberId } }"
               class="member-link"
@@ -111,17 +165,27 @@ const emptyText = computed(() =>
                 <span class="meta">{{ member.schoolLevel }} {{ member.grade ?? '' }}</span>
               </span>
             </RouterLink>
-            <FollowButton
-              :member-id="member.memberId"
-              :following="member.followedByMe"
-              size="sm"
-              @change="onFollowChange(member, $event)"
-              @error="actionError = $event"
-            />
+            <!-- 본인 행에는 팔로우 버튼을 두지 않는다. -->
+            <span v-if="member.memberId !== auth.memberId" class="member-actions">
+              <FollowButton
+                :member-id="member.memberId"
+                :following="member.followedByMe"
+                size="sm"
+                @change="onFollowChange(member, $event)"
+                @error="actionError = $event"
+              />
+            </span>
           </li>
         </ul>
       </template>
     </div>
+
+    <AppPagination
+      v-if="result"
+      :page="result.members.page"
+      :total-pages="result.members.totalPages"
+      @change="changePage"
+    />
   </section>
 </template>
 
@@ -216,6 +280,12 @@ const emptyText = computed(() =>
 .nickname {
   display: block;
   font-weight: 600;
+}
+
+.member-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
 }
 
 .meta {

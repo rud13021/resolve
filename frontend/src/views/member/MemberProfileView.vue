@@ -61,12 +61,26 @@ function onFollowChange(following) {
           <span v-if="profile.targetLevel"> · 목표: {{ profile.targetLevel }}</span>
         </p>
         <p class="counts">
-          <span
-            ><strong>{{ profile.followerCount }}</strong> 팔로워</span
+          <RouterLink
+            :to="{
+              name: 'member-follows',
+              params: { memberId: profile.memberId },
+              query: { type: 'follower' },
+            }"
+            class="count-link"
           >
-          <span
-            ><strong>{{ profile.followingCount }}</strong> 팔로잉</span
+            <strong>{{ profile.followerCount }}</strong> 팔로워
+          </RouterLink>
+          <RouterLink
+            :to="{
+              name: 'member-follows',
+              params: { memberId: profile.memberId },
+              query: { type: 'following' },
+            }"
+            class="count-link"
           >
+            <strong>{{ profile.followingCount }}</strong> 팔로잉
+          </RouterLink>
         </p>
         <p v-if="actionError" class="alert alert-error" role="alert">{{ actionError }}</p>
       </div>
@@ -134,6 +148,14 @@ function onFollowChange(following) {
 
 .counts strong {
   color: var(--color-text);
+}
+
+.count-link {
+  color: inherit;
+}
+
+.count-link:hover {
+  color: var(--color-primary);
 }
 
 .alert {
