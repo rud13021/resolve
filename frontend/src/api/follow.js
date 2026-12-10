@@ -6,6 +6,9 @@ export const follow = (targetId) => http.post(`/api/members/${targetId}/follow`)
 /** F1311 팔로우 취소 */
 export const unfollow = (targetId) => http.delete(`/api/members/${targetId}/follow`)
 
+/** F1311 팔로워 삭제 — 나를 팔로우한 회원을 내 팔로워에서 뺀다. 관계가 없으면 404 */
+export const removeFollower = (followerId) => http.delete(`/api/members/me/followers/${followerId}`)
+
 /**
  * F1311 내 팔로잉 / 팔로워 목록 (최근 팔로우 순)
  * @param {'following' | 'follower'} type

@@ -1,8 +1,9 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { getMemberFollows, getMyFollows } from '@/api/follow'
+import { getMemberFollows, getMyFollows, removeFollower } from '@/api/follow'
 import { getMember } from '@/api/member'
+import AppModal from '@/components/common/AppModal.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
 import FollowButton from '@/components/member/FollowButton.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -83,6 +84,36 @@ function onFollowChange(member, following) {
   member.followedByMe = following
   // 내 목록이면 상단의 내 팔로잉 수도 바뀐다. (다른 회원의 목록 숫자는 그 회원 기준이라 그대로)
   if (isMine.value) result.value.followingCount += following ? 1 : -1
+}
+
+/* ───── 팔로워 삭제 (내 팔로워 목록에서만) ───── */
+const removeTarget = ref(null)
+const removing = ref(false)
+const removeOpen = computed({
+  get: () => removeTarget.value !== null,
+  set: (value) => {
+    if (!value && !removing.value) removeTarget.value = null
+  },
+})
+const canRemoveFollower = computed(() => isMine.value && type.value === 'follower')
+
+async function confirmRemove() {
+  const member = removeTarget.value
+  if (!member) return
+  actionError.value = ''
+  removing.value = true
+  try {
+    await removeFollower(member.memberId)
+    removing.value = false
+    removeTarget.value = null
+    // 페이지 구성이 바뀌므로 다시 불러온다. (이 페이지의 마지막 한 명이었으면 앞 페이지로)
+    if (result.value.members.content.length === 1 && page.value > 0) changePage(page.value - 1)
+    else await load()
+  } catch (error) {
+    removing.value = false
+    removeTarget.value = null
+    actionError.value = getErrorMessage(error, '팔로워를 삭제하지 못했어요.')
+  }
 }
 
 function countOf(tabType) {
@@ -174,11 +205,39 @@ const emptyText = computed(() => {
                 @change="onFollowChange(member, $event)"
                 @error="actionError = $event"
               />
+              <button
+                v-if="canRemoveFollower"
+                type="button"
+                class="btn btn-danger follow-remove"
+                @click="removeTarget = member"
+              >
+                삭제
+              </button>
             </span>
           </li>
         </ul>
       </template>
     </div>
+
+    <AppModal v-model:open="removeOpen" title="팔로워 삭제">
+      <p class="confirm-message">
+        <strong>{{ removeTarget?.nickname }}</strong
+        >님을 팔로워에서 삭제할까요? 상대에게 알림은 가지 않고, 상대가 다시 팔로우할 수 있어요.
+      </p>
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="removing"
+          @click="removeOpen = false"
+        >
+          취소
+        </button>
+        <button type="button" class="btn btn-danger" :disabled="removing" @click="confirmRemove">
+          {{ removing ? '삭제 중…' : '삭제' }}
+        </button>
+      </template>
+    </AppModal>
 
     <AppPagination
       v-if="result"
@@ -280,6 +339,17 @@ const emptyText = computed(() => {
 .nickname {
   display: block;
   font-weight: 600;
+}
+
+.follow-remove {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.confirm-message {
+  margin: 0;
+  line-height: 1.6;
 }
 
 .member-actions {

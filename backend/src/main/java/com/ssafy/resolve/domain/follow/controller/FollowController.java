@@ -39,6 +39,13 @@ public class FollowController {
         return ApiResponse.ok(null, "팔로우를 취소했습니다.");
     }
 
+    @Operation(summary = "팔로워 삭제", description = "F1311 · 나를 팔로우한 회원을 내 팔로워에서 뺍니다. 팔로우 관계가 없으면 404")
+    @DeleteMapping("/me/followers/{followerId}")
+    public ApiResponse<Void> removeFollower(@LoginMember Long memberId, @PathVariable Long followerId) {
+        followService.removeFollower(memberId, followerId);
+        return ApiResponse.ok(null, "팔로워를 삭제했습니다.");
+    }
+
     @Operation(summary = "내 팔로잉 / 팔로워 목록", description = "F1311 · 최근 팔로우 순. page 는 0부터, size 는 최대 100")
     @GetMapping("/me/follows")
     public ApiResponse<FollowListResponse> getMyFollows(

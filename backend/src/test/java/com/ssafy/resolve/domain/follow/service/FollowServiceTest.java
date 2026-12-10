@@ -177,4 +177,23 @@ class FollowServiceTest {
         followService.getMyFollows(ME, FollowType.FOLLOWER, 1, 0);
         verify(followMapper).findFollowers(ME, ME, 1, 1L);
     }
+
+    // ── 팔로워 삭제 ──
+
+    @Test
+    void 나를_팔로우한_회원을_팔로워에서_뺀다() {
+        when(followMapper.delete(OTHER, ME)).thenReturn(1);
+
+        followService.removeFollower(ME, OTHER);
+
+        // follower_id = 상대, following_id = 나 인 관계를 지운다.
+        verify(followMapper).delete(OTHER, ME);
+    }
+
+    @Test
+    void 팔로우_관계가_없으면_팔로워_삭제는_404_다() {
+        when(followMapper.delete(OTHER, ME)).thenReturn(0);
+
+        assertError(() -> followService.removeFollower(ME, OTHER), ErrorCode.FOLLOW_NOT_FOUND);
+    }
 }

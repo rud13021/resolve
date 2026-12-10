@@ -56,6 +56,15 @@ public class FollowService {
         }
     }
 
+    /** F1311 팔로워 삭제 — 나를 팔로우한 회원(followerId)과의 관계를 끊는다. 관계가 없으면 404 */
+    @Transactional
+    public void removeFollower(Long memberId, Long followerId) {
+        memberService.getActiveMember(memberId);
+        if (followMapper.delete(followerId, memberId) == 0) {
+            throw new BusinessException(ErrorCode.FOLLOW_NOT_FOUND);
+        }
+    }
+
     /** F1311 내 팔로잉 / 팔로워 목록 (탈퇴 회원 제외, 페이징) */
     public FollowListResponse getMyFollows(Long memberId, FollowType type, int page, int size) {
         memberService.getActiveMember(memberId);
