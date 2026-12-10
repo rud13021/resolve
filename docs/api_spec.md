@@ -75,7 +75,9 @@
 | F1309   | `DELETE` | `/api/members/me`                    |  O   | 회원 탈퇴 (Soft Delete: `member.status = 'INACTIVE'`)                                                                                                                                                                                                                                                                    |
 | F1311   | `POST`   | `/api/members/{targetId}/follow`     |  O   | 특정 회원 팔로우 추가                                                                                                                                                                                                                                                                                                    |
 | F1311   | `DELETE` | `/api/members/{targetId}/follow`     |  O   | 팔로우 취소                                                                                                                                                                                                                                                                                                              |
-| F1311   | `GET`    | `/api/members/me/follows`            |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower`)                                                                                                                                                                                                                                                               |
+| F1311   | `GET`    | `/api/members/me/follows`            |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower&page=0&size=20`, `size` 최대 100) → `{ type, followingCount, followerCount, members: PageResponse<{ memberId, nickname, schoolLevel, grade, followedByMe, followedAt }> }`. 최근 팔로우 순, 탈퇴 회원 제외 |
+| F1311   | `GET`    | `/api/members/{memberId}/follows`    |  X   | 다른 회원의 팔로워 / 팔로잉 목록 조회 (쿼리 · 응답은 위와 같음). 비로그인도 조회 가능하며 각 회원의 `followedByMe`는 **로그인한 나** 기준(비로그인이면 `false`). 대상 회원이 없거나 탈퇴했으면 `404` |
+| F1311   | `DELETE` | `/api/members/me/followers/{followerId}` |  O   | 팔로워 삭제 — 나를 팔로우한 회원을 내 팔로워에서 뺌. 팔로우 관계가 없으면 `404` (`FOLLOW_NOT_FOUND`) |
 
 > **아이디(`loginId`)**: 이메일 대신 로그인에 쓸 수 있는 값입니다. 규칙은 영문 소문자로 시작, 영문 소문자 · 숫자 · 밑줄(`_`), 4~20자 (`^[a-z][a-z0-9_]{3,19}$`)이며 이메일 · 비밀번호 가입에서는 필수입니다. 중복이면 가입이 `409`(`data.field = "loginId"`)로 실패합니다. 로그인할 때는 대문자로 입력해도 소문자로 바꿔 찾습니다. Google로 가입한 회원과 아이디 도입 전에 가입한 회원은 아이디가 없습니다(`member.loginId = null`). 아이디 도입 전에 가입한 회원은 이메일로 로그인한 뒤 `PUT /api/members/me/login-id`로 한 번만 아이디를 정할 수 있고, Google 가입 회원은 비밀번호가 없어 아이디를 정할 수 없습니다. 한 번 정한 아이디는 바꿀 수 없습니다. 로그인 실패는 이메일 · 아이디 어느 쪽이든 같은 `401` 메시지("아이디(이메일) 또는 비밀번호가 일치하지 않습니다.")로 답합니다.
 >
@@ -173,8 +175,8 @@
 
 | 기능 ID | Method   | Endpoint                         | 인증 | 설명                                                                                              |
 | :------ | :------- | :------------------------------- | :--: | :------------------------------------------------------------------------------------------------ |
-| F1314   | `GET`    | `/api/boards`                    |  X   | 게시글 목록 조회 (`?boardType=QUESTION\|SOLUTION\|FREE&problemId=...&keyword=...&page=0&size=20`) |
-| F1314   | `GET`    | `/api/boards/{boardId}`          |  X   | 게시글 상세 조회 (조회수 +1, 태그된 `problemId` 요약 정보 및 댓글 목록 포함)                      |
+| F1314   | `GET`    | `/api/boards`                    |  X   | 게시글 목록 조회 (`?boardType=QUESTION\|SOLUTION\|FREE&problemId=...&keyword=...&following=true&page=0&size=20`). `following=true`면 내가 팔로우한 (활성) 회원의 글만 — 로그인 필요(비로그인이면 `401`), 다른 조건과 함께 사용 가능 |
+| F1314   | `GET`    | `/api/boards/{boardId}`          |  X   | 게시글 상세 조회 (조회수 +1, 태그된 `problemId` 요약 정보 및 댓글 목록 포함). `writerFollowedByMe`: 내가 작성자를 팔로우 중인지 (비로그인 · 내 글 · 탈퇴한 작성자면 `false`) |
 | F1314   | `POST`   | `/api/boards`                    |  O   | 게시글 작성 (`boardType`, `problemId`(선택), `title`, `content`)                                  |
 | F1314   | `PUT`    | `/api/boards/{boardId}`          |  O   | 게시글 수정 (작성자 본인)                                                                         |
 | F1314   | `DELETE` | `/api/boards/{boardId}`          |  O   | 게시글 삭제 (작성자 본인)                                                                         |
