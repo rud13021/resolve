@@ -2,12 +2,19 @@ import http from './http'
 
 /**
  * F1314 게시글 목록
- * @param {{ boardType?: 'QUESTION'|'SOLUTION'|'FREE', problemId?: number, keyword?: string, page?: number, size?: number }} params
+ * @param {{ boardType?: 'QUESTION'|'SOLUTION'|'FREE', problemId?: number, keyword?: string,
+ *   following?: boolean, page?: number, size?: number }} params
+ *   following: true 면 내가 팔로우한 회원의 글만 (로그인 필요, 비로그인이면 401). 다른 조건과 함께 쓸 수 있다.
  * @returns PageResponse { content, page, size, totalElements, totalPages, hasNext }
  */
 export const getBoards = (params) => http.get('/api/boards', { params })
 
-/** F1314 게시글 상세 (조회수 +1, problem · comments 포함) */
+/**
+ * F1314 게시글 상세 (조회수 +1, problem · comments 포함)
+ * @returns { boardId, boardType, title, content, writer: { memberId, nickname, withdrawn },
+ *   writerFollowedByMe, viewCount, createdAt, updatedAt, problem, comments }
+ *   writerFollowedByMe: 내가 작성자를 팔로우 중인지 (비로그인 · 내 글 · 탈퇴한 작성자면 false)
+ */
 export const getBoard = (boardId) => http.get(`/api/boards/${boardId}`)
 
 /** F1314 게시글 작성 → { boardId } */
