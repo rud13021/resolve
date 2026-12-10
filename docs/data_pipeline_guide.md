@@ -1,6 +1,6 @@
-# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.2`)
+# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.3`)
 
-> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~4차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재 → AI 모델/프롬프트 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
+> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~5차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재 → AI 모델/프롬프트 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
 > **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/api_spec.md` (`v1.3`)
 
 ---
@@ -19,7 +19,7 @@
  │    ├── 📄 fix_data_bugs.py                     (2차 보정 스크립트: 전수 무결성 검증 · 도메인 TF-IDF 재매핑)
  │    ├── 📄 load_csv_to_mysql.py                 (MySQL 8.4 3NF 기준 일괄 적재 스크립트)
  │    ├── 📁 sql/
- │    │    └── 📄 clean_math_problems.sql         (3~4차 SQL 일괄 정제 스크립트 — v2.2 멱등 실행)
+ │    │    └── 📄 clean_math_problems.sql         (3~5차 SQL 일괄 정제 스크립트 — v2.3 멱등 실행)
  │    └── 📁 output_csv/
  │         ├── 📄 math_concepts.csv               (초·중·고 수학 개념 사전 — 1,631건)
  │         ├── 📄 math_concept_edges.csv          (상위 → 선수 개념 지식 그래프 — 3,446건)
@@ -36,16 +36,17 @@
 
 ---
 
-## 🔗 2. 최종 데이터셋 스펙 및 단계별 변화 요약 (`v2.2`)
+## 🔗 2. 최종 데이터셋 스펙 및 단계별 변화 요약 (`v2.3`)
 
 ### 2-1. 파이프라인 단계별 문항 수 변화
 
-| 파이프라인 단계                     | 수행 스크립트                                                | 핵심 처리 내용                                                                                                                                                                                                                                                                                    |        문항 수 변화         |
-| :---------------------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------: |
-| **1차 수집·통합**                   | `jsontocsv1.ipynb`                                           | AI Hub(`S3_`) + Hugging Face(`KMMLU`, `Orca-Math`) + OpenAI(`MMMLU KO_KR`) 통합, 이미지 필수 문항 ~400건 선제 제거, 초기 `concept_id` 매핑                                                                                                                                                        |        → **2,010건**        |
-| **2차 전수 무결성 보정 (`v2.0`)**   | `fix_data_bugs.py`<br>_(통합본: `build_math_dataset.ipynb`)_ | HTML 표 OCR 숫자 손상(30건)·수식 누락(4건) 제거, 2022 개정 교육과정 기반 `category` 오분류 217건 교정, 주관식 오염 37건 정리, 학년/단원 필터링 TF-IDF 정밀 재매핑                                                                                                                                 | 2,010 → **1,976건** (`-34`) |
-| **3차 실화면 QA SQL 정제 (`v2.1`)** | `clean_math_problems.sql`                                    | OCR 오타 교정, `⑤` 보기 중복 4건 정리, KMMLU 여집합(`Aᶜ`)·행렬 지수·평문 거듭제곱(1~3자리) 위첨자 일괄 보정, `\differentialD` 표준화, 이미지/표 깨짐 불량 문항 20건 FK 보호 삭제                                                                                                                  | 1,976 → **1,956건** (`-20`) |
-| **4차 정밀 QA SQL 정제 (`v2.2`)**   | `clean_math_problems.sql`                                    | 수열 제곱/첨자 충돌(`a₂²` vs `a₂₂`) 선교정 + 수열 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 보정, S3 깨진 보기·HTML 잔여물·중복/빈 번호 정리, MMMLU 평문 LaTeX 보기 43건 `$` 래핑, 엑셀 날짜 오염(`2-Jan` 등) 8건 분수 원복, HWP 깨짐 문자 제거, `<p>`→`⟨p⟩`·부등호 HTML 오인 방어, 조건 누락·출제 오류 5건 삭제 | 1,956 → **1,951건** (`-5`)  |
+| 파이프라인 단계                       | 수행 스크립트                                                | 핵심 처리 내용                                                                                                                                                                                                                                                                                    |        문항 수 변화         |
+| :------------------------------------ | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------: |
+| **1차 수집·통합**                     | `jsontocsv1.ipynb`                                           | AI Hub(`S3_`) + Hugging Face(`KMMLU`, `Orca-Math`) + OpenAI(`MMMLU KO_KR`) 통합, 이미지 필수 문항 ~400건 선제 제거, 초기 `concept_id` 매핑                                                                                                                                                        |        → **2,010건**        |
+| **2차 전수 무결성 보정 (`v2.0`)**     | `fix_data_bugs.py`<br>_(통합본: `build_math_dataset.ipynb`)_ | HTML 표 OCR 숫자 손상(30건)·수식 누락(4건) 제거, 2022 개정 교육과정 기반 `category` 오분류 217건 교정, 주관식 오염 37건 정리, 학년/단원 필터링 TF-IDF 정밀 재매핑                                                                                                                                 | 2,010 → **1,976건** (`-34`) |
+| **3차 실화면 QA SQL 정제 (`v2.1`)**   | `clean_math_problems.sql`                                    | OCR 오타 교정, `⑤` 보기 중복 4건 정리, KMMLU 여집합(`Aᶜ`)·행렬 지수·평문 거듭제곱(1~3자리) 위첨자 일괄 보정, `\differentialD` 표준화, 이미지/표 깨짐 불량 문항 20건 FK 보호 삭제                                                                                                                  | 1,976 → **1,956건** (`-20`) |
+| **4차 정밀 QA SQL 정제 (`v2.2`)**     | `clean_math_problems.sql`                                    | 수열 제곱/첨자 충돌(`a₂²` vs `a₂₂`) 선교정 + 수열 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 보정, S3 깨진 보기·HTML 잔여물·중복/빈 번호 정리, MMMLU 평문 LaTeX 보기 43건 `$` 래핑, 엑셀 날짜 오염(`2-Jan` 등) 8건 분수 원복, HWP 깨짐 문자 제거, `<p>`→`⟨p⟩`·부등호 HTML 오인 방어, 조건 누락·출제 오류 5건 삭제 | 1,956 → **1,951건** (`-5`)  |
+| **5차 PDF·전수 QA SQL 정제 (`v2.3`)** | `clean_math_problems.sql`                                    | 수식 내 공백 없는 `<b` HTML 오인 5건 방어, 3차원 좌표 오타(`KMMLU_Math_test_253`: `A(1. 0, -1)` → `A(1, 0, -1)`) 단독 교정, 객관식 보기 22건 및 `S3_` 본문 소수점 OCR 공백(`9. 8` → `9.8`) 일괄 제거 (0건 회귀 검증 통과)                                                                         |     **1,951건** (유지)      |
 
 ### 2-2. 최종 마스터 테이블 스펙
 
@@ -78,7 +79,7 @@ pip install pandas pymysql cryptography
 cd data_pipeline
 winpty python load_csv_to_mysql.py   # Windows Git Bash (PowerShell/macOS: python load_csv_to_mysql.py)
 
-# Step 3) MySQL Workbench에서 data_pipeline/sql/clean_math_problems.sql 전체 실행 (v2.2 최종 1,951건)
+# Step 3) MySQL Workbench에서 data_pipeline/sql/clean_math_problems.sql 전체 실행 (v2.3 최종 1,951건)
 ```
 
 ### 적재 단계 핵심 설계 포인트 (`load_csv_to_mysql.py`)
@@ -109,18 +110,16 @@ winpty python load_csv_to_mysql.py   # Windows Git Bash (PowerShell/macOS: pytho
 
 ---
 
-## 🔍 5. 3~4차 실화면 QA 기반 이상치 탐지(`SELECT`) → 정제(`UPDATE/DELETE`) → 검증 사이클
+## 🔍 5. 3~5차 실화면 QA 기반 이상치 탐지(`SELECT`) → 정제(`UPDATE/DELETE`) → 검증 사이클
 
-실제 Vue 3(KaTeX + DOMPurify) 화면에서 3분 진단·문제 은행·AI 튜터를 테스트하며 발견된 결함들을 **① `SELECT` 전수 탐지 → ② 수학적 검산 및 예외 분리 → ③ 멱등 SQL(`clean_math_problems.sql`) 작성 → ④ 0건 회귀 검증**의 4단계 사이클로 해결했습니다.
+실제 Vue 3(KaTeX + DOMPurify) 화면과 오답 시험지 PDF 출력에서 발견된 결함들을 **① `SELECT` 전수 탐지 → ② 수학적 검산 및 예외 분리 → ③ 멱등 SQL(`clean_math_problems.sql`) 작성 → ④ 0건 회귀 검증**의 4단계 사이클로 해결했습니다.
 
 ### 5-1. 이상치 탐지용 `SELECT` 진단 쿼리 (Discovery Queries)
 
-무작정 정규식 일괄 `UPDATE`를 실행하면 정상 문항을 훼손할 위험이 있으므로, 먼저 아래 5종 `SELECT` 쿼리로 전수 후보를 추출하고 패턴을 분류했습니다.
+무작정 정규식 일괄 `UPDATE`를 실행하면 정상 문항을 훼손할 위험이 있으므로, 먼저 아래 `SELECT` 쿼리로 전수 후보를 추출하고 패턴을 분류했습니다.
 
 ```sql
 -- [탐지 1] 본문 수식/조건 누락 결손 문항 탐지
--- 발견 사례: "함수 y=f(x)는  라 정의되고, 다항식 g(x)는  , g(0)=2" (KMMLU_Math_train_6)
---            "연속인 함수 f(x)가  , f(3) = 2" (KMMLU_Math_test_12)
 SELECT problem_id, problem_code, question_text
 FROM math_problems
 WHERE question_text REGEXP '(은|는|이|가)[[:space:]]+(라|이라)[[:space:]]*정의'
@@ -128,7 +127,6 @@ WHERE question_text REGEXP '(은|는|이|가)[[:space:]]+(라|이라)[[:space:]]
    OR question_text REGEXP '=[[:space:]]*(일|이|라|이고|이면|을|를)';
 
 -- [탐지 2] KMMLU 수열 평문에서 아래첨자 vs 거듭제곱 충돌 후보 전수 추출
--- 발견 사례: a22 (제22항인가, a₂²인가?), 2n2-n, r2+1
 SELECT problem_id, problem_code, question_text
 FROM math_problems
 WHERE problem_code LIKE 'KMMLU_%'
@@ -142,7 +140,6 @@ WHERE problem_code LIKE 'KMMLU_%'
   );
 
 -- [탐지 3] 객관식 보기 깨짐 전수 탐지
--- ($ 짝 불일치, 번호 뒤 백슬래시 노출 '①\ 16', '$ $' 중복, HTML 잔여 태그, 빈 보기 번호)
 SELECT problem_id, problem_code, choices
 FROM math_problems
 WHERE choices IS NOT NULL
@@ -160,16 +157,20 @@ FROM math_problems
 WHERE problem_code LIKE 'MMMLU_%'
   AND choices REGEXP '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-[0-9]|[0-9]-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
 
--- [탐지 5] 비-HTML 출처(MMMLU/KMMLU/ORCA) 본문의 '<영문자' HTML 태그 오인 위험 탐지
--- 발견 사례: "S_5에서 <p>의 지수를 구하십시오." (MMMLU_abstract_algebra_1 -> 브라우저가 <p> 태그로 먹어버림)
---            "0≤a≤b<c<12" (KMMLU_Math_test_135)
-SELECT problem_id, problem_code, question_text
+-- [탐지 5] 전체 출처 본문·해설의 '<영문자' HTML 태그 오인 위험 탐지
+SELECT problem_code, LEFT(question_text, 120) AS q_preview
+FROM math_problems
+WHERE question_text REGEXP '<[a-zA-Z]'
+  AND question_text NOT REGEXP '<(table|tbody|thead|tr|td|th|div|span|br|p|sub|sup|b|i|strong|em|img|ul|ol|li)[ >]';
+
+-- [탐지 6] 소수점 OCR 공백('9. 8') 탐지 및 비-S3 예외 분리 (목록 번호·좌표 오타 충돌 방지)
+SELECT problem_code, LEFT(question_text, 140) AS preview
 FROM math_problems
 WHERE problem_code NOT LIKE 'S3_%'
-  AND question_text REGEXP '<[a-zA-Z]';
+  AND question_text REGEXP '[0-9]\\. [0-9]';
 ```
 
-### 5-2. 핵심 트러블슈팅 5선 & 정제 SQL 로직
+### 5-2. 핵심 트러블슈팅 6선 & 정제 SQL 로직
 
 #### ① KMMLU 평문 거듭제곱(1~3자리) 위첨자 보정 & 첨자 오변환 차단 (`v2.1`)
 
@@ -233,67 +234,27 @@ WHERE problem_code LIKE 'KMMLU_%'
 - **MMMLU 평문 LaTeX 보기 43건 `$` 자동 래핑**: `\frac`, `\sqrt`, `\infty`가 평문으로 저장된 보기에 `REGEXP_REPLACE`로 `$...$` 자동 감싸기 + 닫는 중괄호 누락 1건(`\frac{\sqrt{2465}}{9}`) 수정
 - **MMMLU 엑셀 날짜 오염 8건 분수 원복**: 원본 CSV가 엑셀에서 미국식 날짜(`2-Jan`, `12-Jul`, `8-May`, `3-Feb`)로 변질된 8개 문항을 오름차순 분수 패턴(`1/2`, `7/12`, `5/8`, `2/3`)으로 복원
 
-```sql
--- MMMLU 평문 LaTeX 보기 43건 $ 자동 래핑 (이미 $가 있는 행은 제외해 멱등성 보장)
-UPDATE math_problems
-SET choices = REPLACE(
-    REGEXP_REPLACE(choices, '([①②③④⑤][[:space:]]+)([^/]*\\\\[^/]*?)(?=[[:space:]]*(?:/|$))', '$1@@$2@@'),
-    '@@', '$'
-)
-WHERE problem_code LIKE 'MMMLU_high_school_mathematics_%'
-  AND choices IS NOT NULL
-  AND choices NOT LIKE '%$%'
-  AND INSTR(choices, '\\') > 0;
+#### ④ HTML 태그 오인 방어 (`7-5 ~ 7-6)`, `v2.2 ~ v2.3`)
 
--- 동일 번호 보기 중복(① X / ① X) 및 HWP 사설 유니코드 깨짐 문자 일괄 정리
-UPDATE math_problems
-SET choices = REGEXP_REPLACE(choices, '([①②③④⑤][^/]*?)[[:space:]]*/[[:space:]]*\\1(?=[[:space:]]*(?:/|$))', '$1')
-WHERE choices REGEXP '([①②③④⑤][^/]*?)[[:space:]]*/[[:space:]]*\\1(?=[[:space:]]*(?:/|$))';
+- **문제**: `MathContent(mode="html")` 통과 시 생성 부분군 `<p>`(`MMMLU_abstract_algebra_1`)나 수식 내 공백 없는 부등호(`0≤a≤b<c<12`, `$a \leq x<b$`, `$a<b$`)가 `DOMPurify`에 의해 HTML 태그로 오인돼 텍스트가 잘릴 위험 존재
+- **해결**: `<p>` → 수학 꺾쇠 `⟨p⟩`, 부등호 앞뒤 공백 보정(`x<b$` → `x < b$`, `$a<b$` → `$a < b$`)을 적용해 본문·해설 전수 0건 방어 완료
 
-UPDATE math_problems
-SET question_text = REGEXP_REPLACE(question_text, '[\\uE000-\\uF8FF]', ''),
-    choices = CASE WHEN choices IS NOT NULL THEN REGEXP_REPLACE(choices, '[\\uE000-\\uF8FF]', '') ELSE choices END
-WHERE question_text REGEXP '[\\uE000-\\uF8FF]'
-   OR (choices IS NOT NULL AND choices REGEXP '[\\uE000-\\uF8FF]');
-```
+#### ⑤ 소수점 OCR 공백 제거 & 3차원 좌표 오타 분리 교정 (`7-7 ~ 7-9)`, `v2.3`)
 
-#### ④ 현대대수 `<p>` HTML 태그 오인 방어 (`7-5)`, `v2.2`)
+- **문제**: AI Hub(`S3_`) OCR 원본에서 `9. 8시간`, `15. 5점`, `3. 14`처럼 소수점 뒤에 공백이 들어가 시험지 PDF 가독성을 해침. 단, 무작정 전체 치환 시 비-`S3` 문항의 `KMMLU_Math_test_253`(`A(1. 0, -1)` — 3차원 좌표 쉼표 오타)이 `A(1.0, -1)`로 훼손되는 함정 발견
+- **해결**: `[탐지 6]`으로 비-`S3` 문항을 선분리해 `KMMLU_Math_test_253`만 `A(1, 0, -1)`로 단독 교정하고, 검증 완료된 `choices`(22건)와 `S3_` 본문에만 `REGEXP_REPLACE('([0-9])\\. ([0-9])', '$1.$2')` 적용
 
-- **문제**: `MMMLU_abstract_algebra_1` 본문의 생성 부분군 기호 `<p>`를 프론트엔드 `MathContent(mode="html")`가 HTML 문단 태그(`<p>`)로 파싱해 화면에서 기호가 증발하고 강제 줄바꿈이 발생
-- **해결**: 생성 부분군 `<p>`를 수학 전용 꺾쇠 유니코드 `⟨p⟩`로 치환하고, `KMMLU_Math_test_135`의 공백 없는 부등호(`0≤a≤b<c<12`)에도 공백을 보정해 HTML 파서 오인을 영구 차단
-
-```sql
-UPDATE math_problems
-SET question_text = REPLACE(question_text, '<p>', '⟨p⟩')
-WHERE problem_code = 'MMMLU_abstract_algebra_1';
-
-UPDATE math_problems
-SET question_text = REPLACE(question_text, '0≤a≤b<c<12', '0 ≤ a ≤ b < c < 12')
-WHERE problem_code = 'KMMLU_Math_test_135';
-```
-
-#### ⑤ 불량 문항 FK 보호 삭제 & 비표준 LaTeX 표준화 (`v2.1 ~ v2.2`)
+#### ⑥ 불량 문항 FK 보호 삭제 & 비표준 LaTeX 표준화 (`v2.1 ~ v2.2`)
 
 - KaTeX 미지원 매크로 `\differentialD` → `\mathrm{d}` 일괄 표준화 (`math_concepts`, `math_problems`)
 - 원본에서 함수식·첫째항이 통째로 빠져 **AI 튜터 환각을 유발하던 결손 문항**(`KMMLU_Math_train_6`, `test_12`, `test_142`), 출제 오류 전항 정답 문항(`test_61`), 보기 전면 파손 문항(`S3_중등_2_019139`) 및 이미지 의존 20건을 `NOT EXISTS` FK 보호 조건으로 안전 삭제
 
-```sql
-DELETE FROM math_problems
-WHERE problem_code IN (
-    'KMMLU_Math_train_6', 'KMMLU_Math_test_12', 'KMMLU_Math_test_61',
-    'KMMLU_Math_test_142', 'S3_중등_2_019139'
-)
-  AND NOT EXISTS (SELECT 1 FROM study_log_detail d WHERE d.problem_id = math_problems.problem_id)
-  AND NOT EXISTS (SELECT 1 FROM ai_coaching_log a WHERE a.problem_id = math_problems.problem_id)
-  AND NOT EXISTS (SELECT 1 FROM board b WHERE b.problem_id = math_problems.problem_id);
-```
+### 5-3. 정제 완료 후 0건 회귀 검증 쿼리 (`v2.3` Final Validation Query)
 
-### 5-3. 정제 완료 후 0건 회귀 검증 쿼리 (Final Validation Query)
-
-`clean_math_problems.sql` 실행 후 아래 검증 쿼리가 **0건**을 반환하면 보기 파손·`$ 짝 불일치`·HTML 잔여물·동일 번호 중복·HWP 깨짐 문자가 전수 해소되었음을 보증합니다.
+`clean_math_problems.sql` 실행 후 아래 검증 쿼리가 **0건**을 반환하면 보기 파손·`$ 짝 불일치`·HTML 잔여물·소수점 OCR 공백·HTML 태그 오인 위험이 전수 해소되었음을 보증합니다.
 
 ```sql
-SELECT problem_id, problem_code, choices
+SELECT problem_code, 'choices_broken' AS issue
 FROM math_problems
 WHERE choices IS NOT NULL
   AND (
@@ -302,8 +263,19 @@ WHERE choices IS NOT NULL
       OR choices LIKE '%</%'
       OR choices REGEXP '([①②③④⑤][^/]*?)[[:space:]]*/[[:space:]]*\\1(?=[[:space:]]*(?:/|$))'
       OR choices REGEXP '[\\uE000-\\uF8FF]'
-  );
--- 기대 결과: 0 rows returned (2026-12-09 v2.2 검증 완료)
+      OR choices REGEXP '[0-9]\\. [0-9]'
+  )
+UNION ALL
+SELECT problem_code, 's3_question_decimal_space' AS issue
+FROM math_problems
+WHERE problem_code LIKE 'S3_%'
+  AND question_text REGEXP '[0-9]\\. [0-9]'
+UNION ALL
+SELECT problem_code, 'html_lt_tag_risk' AS issue
+FROM math_problems
+WHERE question_text REGEXP '<[a-zA-Z]'
+  AND question_text NOT REGEXP '<(table|tbody|thead|tr|td|th|div|span|br|p|sub|sup|b|i|strong|em|img|ul|ol|li)[ >]';
+-- 기대 결과: 0 rows returned (2026-12-10 v2.3 검증 기준)
 ```
 
 ---
@@ -320,7 +292,7 @@ WHERE choices IS NOT NULL
   - **대학수학 개념 트리 선별 활용**: 중·고등 교육과정 트리 밖의 대학수학 문항에 무관한 고교 개념이 매핑된 경우 억지 인용을 금지하고 정확한 대학수학 기초 정의를 직접 설명
   - **Vision 정밀 OCR & JSON 복구**: 모범 해설 복사 금지, `LaTeX` 이스케이프 충돌(`\times`, `\frac`) 자동 복구 파서 적용
 
-### 6-2. 프론트엔드 렌더링 방어 & 모바일 퍼스트 디자인 개편
+### 6-2. 프론트엔드 렌더링 방어 & 모바일 퍼스트 UX 개선
 
 - **수식·표 안전 미리보기 (`frontend/src/utils/mathPreview.js`)**: 카드 말줄임(`...`) 시 HTML `<table>`을 `[표 포함]`으로 치환하고 `$...$` / `$$...$$` 수식 경계 내부에서 절단되지 않도록 방어
 - **에듀테크 디자인 시스템 (`main.css`, 전 핵심 뷰 통일)**:
@@ -330,6 +302,17 @@ WHERE choices IS NOT NULL
   - 모바일 하단 고정 5탭 내비게이션(홈 · 3분진단 · 트레일 · 오답 · 대시보드) + 슬라이드 드로어 메뉴 전환
   - 손글씨 업로드 UI를 **카메라 바로 촬영(`capture="environment"`) / 앨범 선택** 2버튼으로 분리하고, 갤럭시·아이폰 고화소 사진(최대 25MB)을 전송 직전 Canvas에서 2000px 이하로 자동 회전·리사이즈·압축
   - `vite.config.js` `/api` 프록시(`Origin` 헤더 보정 + `allowedHosts: true`)로 내부 Wi-Fi 및 강의실 외부망(`cloudflared` HTTPS 터널)에서 즉시 모바일 시연 가능
+- **브랜드 아이덴티티 & 실시간 1:1 상담 (`KakaoChatButton.vue`)**:
+  - 전용 브랜드 로고 · 파비콘(`favicon.ico`) · 모바일 홈 화면 아이콘(`apple-touch-icon.png`) 적용
+  - 카카오톡 채널 1:1 상담 플로팅 버튼 전역 배치 (모바일 하단 5탭 바 회피 배치 및 `@media print` 자동 숨김)
+- **나만의 오답 시험지 인쇄 / PDF 내보내기 (`WrongNoteExamModal.vue`)**:
+  - 오답 클리닉 문항 체크 선택(페이지 이동 유지) → 1단/2단 구성 · 풀이 여백 조절 · 뒷장 빠른 정답표 & 모범 해설 자동 페이지 분할 조판
+  - `MathContent(mode="html")`로 도수분포표·수식을 원형 렌더링하고, 네이티브 `@page` 여백과 영문 인쇄 제목 치환으로 PDF 스크롤 깨짐 및 한글 메타데이터 깨짐 방지
+- **인터랙티브 선수 개념 지식 그래프 (`components/study/ConceptTreePanel.vue`)**:
+  - 뿌리 개념 → 핵심 개념 방향 SVG 화살표 + KaTeX 노드 카드, 드래그 패닝 · 상단 줌 컨트롤(`-`/`+`/`초기화`), `구멍 주의(WEAK)` 펄스 및 경로 강조, `지식 그래프 | 단계별 리스트` 전환 지원
+- **개념 영상 학습 (`components/common/ConceptVideoPanel.vue`, `utils/conceptVideo.js`)**:
+  - 지식 그래프 상세와 개념 트레일 노드(`TrailNodeView.vue`)에 칸아카데미 한국어 · YouTube Data API v3 연동
+  - `videoDuration='medium'`(4~20분)으로 `#shorts`를 원천 차단하고, 제목/설명 키워드 일치도 + 교육 채널 스코어링 · HTML 엔티티 디코딩 · `localStorage` 캐싱(`v2`) · 검색 링크 폴백으로 1,631개 전 개념에 안정적인 영상 학습 제공
 
 ---
 
@@ -343,7 +326,7 @@ SSAFY 관통 프로젝트 기준 기획서의 요구사항(F1301~F1317)을 수�
 | :-------------- | :---------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------- |
 | **F1301~F1304** | 식단 기록 CRUD                | **일일 학습 세션 & 오답 클리닉 CRUD**<br>• 대시보드 내 `내 학습 일지 관리` 탭(`StudyLogPanel`) CRUD, 자동 채점(LaTeX 정규화·동의어 허용), 3분 진단/일반 학습 세션 자동 분리, 오답 원인 태깅/메모, 쌍둥이 극복 졸업 인증 | `study_log`,<br>`study_log_detail`,<br>`math_problems`       |
 | **F1305**       | 영양성분 분석 및 시각화       | **입체 학습 대시보드**<br>• 영역별 밸런스(정답률 vs Vision 부분점수 진단 태그), 취약 개념 TOP 5 뿌리 역추적, 최근 7일 학습 추이                                                                                         | `study_log_detail`,<br>`math_problems`,<br>`ai_coaching_log` |
-| **F1306~F1310** | 회원 CRUD & 로그인/로그아웃   | **회원 관리 & JWT 인증**<br>• 이메일(`email`) 기반 인증, 학교급(중/고/대학), 학년, 일일 목표 문항 수, 권한(`role`: `ROLE_USER`/`ROLE_ADMIN`) 관리                                                                       | `member`                                                     |
+| **F1306~F1310** | 회원 CRUD & 로그인/로그아웃   | **회원 관리 & JWT/소셜 인증**<br>• 이메일/아이디 로그인, 이메일 인증번호, Google OAuth, 탈퇴 계정 복구, 학교급(중/고/대학), 학년, 일일 목표 문항 수 관리                                                                | `member`,<br>`email_verification`                            |
 | **F1311**       | 팔로우/팔로잉                 | **학습 메이트 팔로우**<br>• 팔로우 추가/취소 및 팔로잉/팔로워 목록 조회                                                                                                                                                 | `member_follow`                                              |
 | **F1312~F1313** | 챌린지 정보관리 & 사용자 참여 | **학습 습관 챌린지**<br>• 챌린지 개설/참여 및 문제 풀이 시 진행 중인 관련 챌린지 달성률(`current_count`/`progress_rate`) 자동 갱신                                                                                      | `challenge`,<br>`challenge_participant`                      |
 | **F1314~F1315** | 커뮤니티 게시판 및 댓글 CRUD  | **수학 질문방 & 풀이 공유 커뮤니티**<br>• 문제 ID(`problem_id`) 태그 질문글(`QUESTION`/`SOLUTION`/`FREE`) 및 LaTeX 지원 풀이 댓글 공유                                                                                  | `board`,<br>`comment`                                        |
@@ -352,14 +335,14 @@ SSAFY 관통 프로젝트 기준 기획서의 요구사항(F1301~F1317)을 수�
 
 1. **⚡ 3분 빠른 개념 진단 (5문항 일괄 채점 & 이력 다시 보기)**
    - 회원 학교급 기준으로 영역별 5문항을 추출해 일괄 채점하고, 영역별 정답률과 최취약 영역을 진단해 맞춤형 개념 트레일로 즉시 연결하며 과거 진단 리포트 재열람을 지원합니다.
-2. **🗺️ 코드트리식 단계별 개념 트레일**
-   - 영역별 수학 개념을 학년·학기순 로드맵(`stepOrder`)으로 제공하고, 개념 노드별 숙련도(`UNTRIED`/`WEAK`/`MASTERED`), 직계 선수/후속 개념 이동, 난이도(`하→중→상`)순 연습 문제를 지원합니다.
-3. **🌲 선수 개념 역추적 AI 튜터 (RAG · `gpt-5-mini`)**
-   - 틀린 문제의 `concept_id`에서 `math_concept_edges`를 `from_concept_id → to_concept_id` 방향으로 역추적하여 부족한 기초 개념을 진단하고, 독립 검산 기반의 LaTeX 단계별 해설을 생성·저장합니다.
+2. **🗺️ 코드트리식 단계별 개념 트레일 & 개념 영상 학습**
+   - 영역별 수학 개념을 학년·학기순 로드맵(`stepOrder`)으로 제공하고, 개념 노드별 숙련도(`UNTRIED`/`WEAK`/`MASTERED`), 칸아카데미·유튜브 핵심 개념 영상, 직계 선수/후속 개념 이동, 난이도(`하→중→상`)순 연습 문제를 지원합니다.
+3. **🌲 인터랙티브 지식 그래프 & 선수 개념 역추적 AI 튜터 (RAG · `gpt-5-mini`)**
+   - 틀린 문제의 `concept_id`에서 `math_concept_edges`를 `from_concept_id → to_concept_id` 방향으로 역추적해 인터랙티브 방향 그래프로 시각화하고, 독립 검산 기반의 LaTeX 단계별 해설을 생성·저장합니다.
 4. **📸 손글씨 풀이 노트 Vision 채점 & 과정 첨삭 (`gemini-3.5-flash`)**
    - 스마트폰 카메라 바로 촬영 또는 앨범 업로드(최대 25MB → Canvas 자동 회전·리사이즈·압축) 후 멀티모달 Vision AI로 정밀 OCR·줄 단위 독립 검산·부분점수(0~100)·최초 오류 단계를 첨삭합니다.
-5. **🎯 오답 클리닉 — 징검다리 & 쌍둥이 극복 졸업 인증**
-   - **징검다리 문제**: 선수 개념(`to_concept_id`)에 매핑된 쉬운 문항으로 워밍업
-   - **쌍둥이 극복 졸업 인증**: 동일 `concept_id`의 쌍둥이 문제를 해결하면 원 오답 항목이 자동으로 `극복 완료` 처리
+5. **🎯 오답 클리닉 — 쌍둥이 극복 졸업 인증 & 나만의 오답 시험지 PDF**
+   - **징검다리 & 쌍둥이 졸업 인증**: 선수 개념 쉬운 문항으로 워밍업하고, 동일 `concept_id` 쌍둥이 문제를 해결하면 원 오답 항목이 자동으로 `극복 완료` 처리됩니다.
+   - **맞춤 오답 시험지 인쇄/PDF**: 선택한 오답 문항을 1·2단 A4 시험지와 뒷장 빠른 정답표·모범 해설지로 조판해 PDF로 저장할 수 있습니다.
 6. **📊 AI 주간 메타인지 학습 리포트**
    - 최근 N일(기본 7일) 풀이 통계와 반복 오답·뿌리 선수 개념을 분석해 주간 메타인지 리포트와 다음 주 3-Step 실천 루틴을 처방·아카이빙합니다.

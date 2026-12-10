@@ -1,7 +1,7 @@
 # 📡 Re:Solve 전체 REST API 명세서 (`v1.3`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
-> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.2`)
+> **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.3`)
 
 ---
 
@@ -36,11 +36,11 @@
   // 실패 — 같은 상태 코드의 다른 오류와 코드로 구분해야 하는 경우 (일부 오류만)
   { "success": false, "data": { "code": "WITHDRAWN_PASSWORD_ACCOUNT" }, "message": "이 이메일로 가입했다가 탈퇴한 계정이 있습니다. ..." }
   ```
-  * `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
-  * `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`뿐입니다.
-  * `field`와 `code`가 모두 없으면 `data`는 `null`입니다.
-  * 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
-* **주의사항**: `math_problems.question_text`, `solution`, `ai_feedback`에는 **LaTeX(`$...$`, `$$...$$`) 및 HTML `<table>`**이 포함되어 있습니다.
+
+  - `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
+  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`뿐입니다.
+  - `field`와 `code`가 모두 없으면 `data`는 `null`입니다.
+  - 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
 
 - **페이징 응답 포맷 (`PageResponse`)**:
   ```json
@@ -52,29 +52,30 @@
 
 ## 👤 2. 회원 관리 & 팔로우 (`F1306 ~ F1311`) — 담당: 김영효
 
-| 기능 ID | Method | Endpoint | 인증 | 설명 |
-| :--- | :--- | :--- | :---: | :--- |
-| F1306 | `GET` | `/api/auth/check-email` | X | 이메일 중복 확인 (`?email=`) → `{ available }`. 형식이 틀리면 `400`. ※ 가입 여부가 드러나는 API입니다 (가입 `409`도 동일). 호출 횟수 제한은 두지 않았습니다 |
-| F1306 | `GET` | `/api/auth/check-login-id` | X | 아이디 중복 확인 (`?loginId=`) → `{ available }`. 아이디 규칙에 맞지 않으면 `400` (`data.field = "loginId"`) |
-| F1306 | `GET` | `/api/auth/check-nickname` | X | 닉네임 중복 확인 (`?nickname=`) → `{ available }`. 예약어는 `false`, 2~20자가 아니면 `400`. 로그인 상태면 본인의 현재 닉네임은 `true` |
-| F1306 | `POST` | `/api/auth/email/send-code` | X | 회원가입 인증번호 받기 (`email`) → `{ email, expiresIn: 300, resendIn: 60 }`. 입력한 이메일로 6자리 인증번호를 보냄. 이미 가입한 이메일 `409`(`data.field = "email"`), 1분 안에 다시 요청 `429`, 메일 설정 전 `503`, 발송 실패 `502` |
-| F1306 | `POST` | `/api/auth/email/verify-code` | X | 회원가입 인증번호 확인 (`email`, `code`) → 성공 시 `data: null`. 틀림 · 만료 · 5회 초과 · 받은 적 없음은 `400`(`data.field = "code"`) |
-| F1306 | `POST` | `/api/auth/signup` | X | 회원가입 (`email`, `loginId`, `password`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `termsAgreed`). 30분 안에 이메일 인증을 마친 이메일만 가입 가능, 아니면 `400`("이메일 인증을 완료해 주세요.", `data.field = "code"`) |
-| F1310 | `POST` | `/api/auth/login` | X | 로그인 (`identifier`, `password`) → JWT `accessToken` + 회원 요약 반환. `identifier`는 이메일 또는 아이디 (`@`가 있으면 이메일로 봄). 예전 형식인 `email` 필드도 받음. 비밀번호는 맞지만 탈퇴한 계정이면 `403` (로그인되지 않음) |
-| F1310 | `POST` | `/api/auth/restore/send-code` | X | 탈퇴한 이메일 · 비밀번호 계정 복구 인증번호 받기 (`identifier`, `password` — 로그인과 같은 본문) → `{ email, expiresIn, resendIn }`. 가입한 이메일로 보내며 `email`은 가린 주소(예: `us***@gmail.com`). 아이디(이메일) · 비밀번호가 틀리면 `401`, 탈퇴하지 않은 계정 `409`, 1분 안에 다시 요청 `429`, 메일 설정 전 `503` |
-| F1310 | `POST` | `/api/auth/restore` | X | 탈퇴한 이메일 · 비밀번호 계정 복구 (`identifier`, `password`, `code`) → 인증번호를 확인한 뒤 계정을 다시 활성화하고 로그인과 같은 응답. 아이디(이메일) · 비밀번호가 틀리면 `401`, 인증번호 오류 `400`(`data.field = "code"`), 이미 활성인 계정이면 인증번호 확인 없이 그대로 로그인 |
-| F1310 | `POST` | `/api/auth/google` | X | Google 로그인 (`idToken` = Google 버튼이 돌려준 credential). 가입한 계정 → `{ registered: true, login: { accessToken, tokenType, expiresIn, member } }`, 처음 온 계정 → `{ registered: false, profile: { email, name } }`, 탈퇴한 계정 → `{ registered: false, withdrawn: true, profile }` (로그인되지 않음) |
-| F1306 | `POST` | `/api/auth/google/signup` | X | Google 계정으로 회원가입 (`idToken`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `termsAgreed`) → `201`, 로그인과 같은 응답. 이메일은 `idToken`에서 가져오고 비밀번호는 없음 |
-| F1310 | `POST` | `/api/auth/google/restore/send-code` | X | 탈퇴한 Google 계정 복구 인증번호 받기 (`idToken`) → `{ email, expiresIn, resendIn }`. 가입한 이메일로 보내며 `email`은 가린 주소. 가입한 적 없는 Google 계정 `404`, 탈퇴하지 않은 계정 `409`, 1분 안에 다시 요청 `429`, 메일 설정 전 `503` |
-| F1310 | `POST` | `/api/auth/google/restore` | X | 탈퇴한 Google 계정 복구 (`idToken`, `code`) → 인증번호를 확인한 뒤 계정을 다시 활성화하고 로그인과 같은 응답. 인증번호 오류 `400`(`data.field = "code"`), 가입한 적 없는 Google 계정 `404`, 이미 활성인 계정이면 인증번호 확인 없이 그대로 로그인 |
-| F1310 | `POST` | `/api/auth/logout` | O | 로그아웃 (클라이언트 토큰 폐기 / 서버 블랙리스트 선택) |
-| F1307 | `GET` | `/api/members/me` | O | 내 프로필 및 학습 목표 조회 |
-| F1308 | `PUT` | `/api/members/me` | O | 내 정보 수정 (`nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, 비밀번호 변경) |
-| F1308 | `PUT` | `/api/members/me/login-id` | O | 아이디 설정 (`loginId`) → 수정된 회원 정보. 아이디 없이 가입한 회원이 한 번만 정할 수 있음. 이미 아이디가 있으면 `409`, 다른 회원이 쓰는 아이디면 `409`, 규칙에 안 맞으면 `400` (모두 `data.field = "loginId"`), Google 가입 회원은 `400` |
-| F1309 | `DELETE` | `/api/members/me` | O | 회원 탈퇴 (Soft Delete: `member.status = 'INACTIVE'`) |
-| F1311 | `POST` | `/api/members/{targetId}/follow` | O | 특정 회원 팔로우 추가 |
-| F1311 | `DELETE` | `/api/members/{targetId}/follow` | O | 팔로우 취소 |
-| F1311 | `GET` | `/api/members/me/follows` | O | 내 팔로워 / 팔로잉 목록 조회 (`?type=following|follower`) |
+| 기능 ID | Method   | Endpoint                             | 인증 | 설명                                                                                                                                                                                                                                                                                                                     |
+| :------ | :------- | :----------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1306   | `GET`    | `/api/auth/check-email`              |  X   | 이메일 중복 확인 (`?email=`) → `{ available }`. 형식이 틀리면 `400`. ※ 가입 여부가 드러나는 API입니다 (가입 `409`도 동일). 호출 횟수 제한은 두지 않았습니다                                                                                                                                                              |
+| F1306   | `GET`    | `/api/auth/check-login-id`           |  X   | 아이디 중복 확인 (`?loginId=`) → `{ available }`. 아이디 규칙에 맞지 않으면 `400` (`data.field = "loginId"`)                                                                                                                                                                                                             |
+| F1306   | `GET`    | `/api/auth/check-nickname`           |  X   | 닉네임 중복 확인 (`?nickname=`) → `{ available }`. 예약어는 `false`, 2~20자가 아니면 `400`. 로그인 상태면 본인의 현재 닉네임은 `true`                                                                                                                                                                                    |
+| F1306   | `POST`   | `/api/auth/email/send-code`          |  X   | 회원가입 인증번호 받기 (`email`) → `{ email, expiresIn: 300, resendIn: 60 }`. 입력한 이메일로 6자리 인증번호를 보냄. 이미 가입한 이메일 `409`(`data.field = "email"`), 1분 안에 다시 요청 `429`, 메일 설정 전 `503`, 발송 실패 `502`                                                                                     |
+| F1306   | `POST`   | `/api/auth/email/verify-code`        |  X   | 회원가입 인증번호 확인 (`email`, `code`) → 성공 시 `data: null`. 틀림 · 만료 · 5회 초과 · 받은 적 없음은 `400`(`data.field = "code"`)                                                                                                                                                                                    |
+| F1306   | `POST`   | `/api/auth/signup`                   |  X   | 회원가입 (`email`, `loginId`, `password`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `termsAgreed`). 30분 안에 이메일 인증을 마친 이메일만 가입 가능, 아니면 `400`("이메일 인증을 완료해 주세요.", `data.field = "code"`)                                                              |
+| F1310   | `POST`   | `/api/auth/login`                    |  X   | 로그인 (`identifier`, `password`) → JWT `accessToken` + 회원 요약 반환. `identifier`는 이메일 또는 아이디 (`@`가 있으면 이메일로 봄). 예전 형식인 `email` 필드도 받음. 비밀번호는 맞지만 탈퇴한 계정이면 `403` (로그인되지 않음)                                                                                         |
+| F1310   | `POST`   | `/api/auth/restore/send-code`        |  X   | 탈퇴한 이메일 · 비밀번호 계정 복구 인증번호 받기 (`identifier`, `password` — 로그인과 같은 본문) → `{ email, expiresIn, resendIn }`. 가입한 이메일로 보내며 `email`은 가린 주소(예: `us***@gmail.com`). 아이디(이메일) · 비밀번호가 틀리면 `401`, 탈퇴하지 않은 계정 `409`, 1분 안에 다시 요청 `429`, 메일 설정 전 `503` |
+| F1310   | `POST`   | `/api/auth/restore`                  |  X   | 탈퇴한 이메일 · 비밀번호 계정 복구 (`identifier`, `password`, `code`) → 인증번호를 확인한 뒤 계정을 다시 활성화하고 로그인과 같은 응답. 아이디(이메일) · 비밀번호가 틀리면 `401`, 인증번호 오류 `400`(`data.field = "code"`), 이미 활성인 계정이면 인증번호 확인 없이 그대로 로그인                                      |
+| F1310   | `POST`   | `/api/auth/google`                   |  X   | Google 로그인 (`idToken` = Google 버튼이 돌려준 credential). 가입한 계정 → `{ registered: true, login: { accessToken, tokenType, expiresIn, member } }`, 처음 온 계정 → `{ registered: false, profile: { email, name } }`, 탈퇴한 계정 → `{ registered: false, withdrawn: true, profile }` (로그인되지 않음)             |
+| F1306   | `POST`   | `/api/auth/google/signup`            |  X   | Google 계정으로 회원가입 (`idToken`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `termsAgreed`) → `201`, 로그인과 같은 응답. 이메일은 `idToken`에서 가져오고 비밀번호는 없음                                                                                                            |
+| F1310   | `POST`   | `/api/auth/google/restore/send-code` |  X   | 탈퇴한 Google 계정 복구 인증번호 받기 (`idToken`) → `{ email, expiresIn, resendIn }`. 가입한 이메일로 보내며 `email`은 가린 주소. 가입한 적 없는 Google 계정 `404`, 탈퇴하지 않은 계정 `409`, 1분 안에 다시 요청 `429`, 메일 설정 전 `503`                                                                               |
+| F1310   | `POST`   | `/api/auth/google/restore`           |  X   | 탈퇴한 Google 계정 복구 (`idToken`, `code`) → 인증번호를 확인한 뒤 계정을 다시 활성화하고 로그인과 같은 응답. 인증번호 오류 `400`(`data.field = "code"`), 가입한 적 없는 Google 계정 `404`, 이미 활성인 계정이면 인증번호 확인 없이 그대로 로그인                                                                        |
+| F1310   | `POST`   | `/api/auth/logout`                   |  O   | 로그아웃 (클라이언트 토큰 폐기 / 서버 블랙리스트 선택)                                                                                                                                                                                                                                                                   |
+| F1307   | `GET`    | `/api/members/me`                    |  O   | 내 프로필 및 학습 목표 조회                                                                                                                                                                                                                                                                                              |
+| F1307   | `GET`    | `/api/members/{memberId}`            | 선택 | 회원 공개 프로필 조회 (팔로우 수 · 내 팔로우 여부 포함)                                                                                                                                                                                                                                                                  |
+| F1308   | `PUT`    | `/api/members/me`                    |  O   | 내 정보 수정 (`nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, 비밀번호 변경)                                                                                                                                                                                                                        |
+| F1308   | `PUT`    | `/api/members/me/login-id`           |  O   | 아이디 설정 (`loginId`) → 수정된 회원 정보. 아이디 없이 가입한 회원이 한 번만 정할 수 있음. 이미 아이디가 있으면 `409`, 다른 회원이 쓰는 아이디면 `409`, 규칙에 안 맞으면 `400` (모두 `data.field = "loginId"`), Google 가입 회원은 `400`                                                                                |
+| F1309   | `DELETE` | `/api/members/me`                    |  O   | 회원 탈퇴 (Soft Delete: `member.status = 'INACTIVE'`)                                                                                                                                                                                                                                                                    |
+| F1311   | `POST`   | `/api/members/{targetId}/follow`     |  O   | 특정 회원 팔로우 추가                                                                                                                                                                                                                                                                                                    |
+| F1311   | `DELETE` | `/api/members/{targetId}/follow`     |  O   | 팔로우 취소                                                                                                                                                                                                                                                                                                              |
+| F1311   | `GET`    | `/api/members/me/follows`            |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower`)                                                                                                                                                                                                                                                               |
 
 > **아이디(`loginId`)**: 이메일 대신 로그인에 쓸 수 있는 값입니다. 규칙은 영문 소문자로 시작, 영문 소문자 · 숫자 · 밑줄(`_`), 4~20자 (`^[a-z][a-z0-9_]{3,19}$`)이며 이메일 · 비밀번호 가입에서는 필수입니다. 중복이면 가입이 `409`(`data.field = "loginId"`)로 실패합니다. 로그인할 때는 대문자로 입력해도 소문자로 바꿔 찾습니다. Google로 가입한 회원과 아이디 도입 전에 가입한 회원은 아이디가 없습니다(`member.loginId = null`). 아이디 도입 전에 가입한 회원은 이메일로 로그인한 뒤 `PUT /api/members/me/login-id`로 한 번만 아이디를 정할 수 있고, Google 가입 회원은 비밀번호가 없어 아이디를 정할 수 없습니다. 한 번 정한 아이디는 바꿀 수 없습니다. 로그인 실패는 이메일 · 아이디 어느 쪽이든 같은 `401` 메시지("아이디(이메일) 또는 비밀번호가 일치하지 않습니다.")로 답합니다.
 >
@@ -85,20 +86,6 @@
 > **Google 로그인**: 백엔드가 Google 공개키로 ID 토큰의 서명 · 발급자 · 대상(`app.google.client-id`) · 만료를 검증합니다. 회원은 Google 계정 고유 ID(`member.provider = 'GOOGLE'`, `provider_id`)로 찾습니다. 오류: 토큰 검증 실패 `401`, 클라이언트 ID 미설정 `503`, Google 공개키 조회 실패 `502`, Google이 이메일을 확인하지 않은 계정 `400`, 같은 이메일로 이미 이메일 · 비밀번호 가입한 계정 `409`(자동 연결하지 않음), 같은 이메일의 탈퇴한 이메일 · 비밀번호 계정 `409` + `data.code = "WITHDRAWN_PASSWORD_ACCOUNT"`("이 이메일로 가입했다가 탈퇴한 계정이 있습니다. 이메일과 비밀번호로 로그인하면 계정을 복구할 수 있습니다." — Google이 이메일 소유를 확인해 준 경우라 탈퇴 사실을 알려 줌, 로그인 · 가입 모두 같음). 프론트는 이 오류면 "이메일로 로그인해서 복구하기" 버튼으로 이메일을 채운 로그인 화면으로 보내고, 로그인의 `403` → 복구 흐름을 그대로 씁니다. 탈퇴한 Google 계정은 오류가 아니라 `withdrawn: true`로 답하며, 사용자가 복구에 동의하면 `POST /api/auth/google/restore/send-code`로 가입한 이메일에 인증번호를 보내고 `POST /api/auth/google/restore`로 다시 활성화합니다(상태만 `ACTIVE`로 되돌리므로 닉네임 · 학습 기록 · 글 · 팔로우가 그대로 돌아옴). Google로 가입한 회원은 비밀번호가 없어 `/api/auth/login`은 `401`, 비밀번호 변경은 `400`입니다. 회원 응답(`member`)의 `provider`는 `LOCAL` 또는 `GOOGLE`입니다.
 >
 > **검증 규칙**: 비밀번호(`password`, `newPassword`)는 8~64자 · UTF-8 72바이트 이하(한글 1자 = 3바이트) · 공백만 / 앞뒤 공백 불가(NBSP 등 유니코드 공백 포함) → 위반 시 `400`. 72바이트를 넘으면 "비밀번호가 너무 깁니다. 한글·이모지를 줄이거나 더 짧게 입력해 주세요." 빈 비밀번호는 가입 시 "비밀번호를 입력해 주세요.", 수정 시 `newPassword: ""`는 "새 비밀번호를 입력해 주세요." (`400`). `newPassword`를 보내면 반드시 변경을 시도하고, `currentPassword`만 보내면 "새 비밀번호를 입력해 주세요." (`400`). 닉네임 `탈퇴한 회원`은 예약어로 가입 · 수정 불가 (`400`) — 공백 · 보이지 않는 문자(U+200B~U+200D, U+FEFF)를 지운 값으로 비교하므로 `탈퇴한회원` 같은 변형도 막습니다. 가입 시 `termsAgreed`(이용약관 · 개인정보 수집 동의)는 `true`여야 하며, 없거나 `false`면 `400` — 동의 여부만 검증하고 저장하지는 않습니다. `grade`는 30자 이하 문자열이며 화면 선택지는 `1학년`~`4학년`, `졸업/기타`입니다.
-| 기능 ID | Method   | Endpoint                         | 인증 | 설명                                                                                                        |
-| :------ | :------- | :------------------------------- | :--: | :---------------------------------------------------------------------------------------------------------- |
-| F1306   | `POST`   | `/api/auth/signup`               |  X   | 회원가입 (`email`, `password`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`) |
-| F1310   | `POST`   | `/api/auth/login`                |  X   | 로그인 (`email`, `password`) → JWT `accessToken` + 회원 요약 반환                                           |
-| F1310   | `POST`   | `/api/auth/logout`               |  O   | 로그아웃                                                                                                    |
-| F1307   | `GET`    | `/api/members/me`                |  O   | 내 프로필 및 학습 목표 조회                                                                                 |
-| F1308   | `PUT`    | `/api/members/me`                |  O   | 내 정보 수정 (`nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, 비밀번호 변경)           |
-| F1309   | `DELETE` | `/api/members/me`                |  O   | 회원 탈퇴 (Soft Delete: `member.status = 'INACTIVE'`)                                                       |
-| F1307   | `GET`    | `/api/members/{memberId}`        | 선택 | 회원 공개 프로필 조회 (팔로우 수 · 내 팔로우 여부 포함)                                                     |
-| F1311   | `POST`   | `/api/members/{targetId}/follow` |  O   | 특정 회원 팔로우 추가                                                                                       |
-| F1311   | `DELETE` | `/api/members/{targetId}/follow` |  O   | 팔로우 취소                                                                                                 |
-| F1311   | `GET`    | `/api/members/me/follows`        |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower`)                                                  |
-
-> **검증 규칙**: 비밀번호(`password`, `newPassword`)는 8~64자 · UTF-8 72바이트 이하(한글 1자 = 3바이트) · 공백만 / 앞뒤 공백 불가(NBSP 등 유니코드 공백 포함) → 위반 시 `400`. 빈 비밀번호는 가입 시 `"비밀번호를 입력해 주세요."`, 수정 시 `newPassword: ""`는 `"새 비밀번호를 입력해 주세요."` (`400`). `newPassword`를 보내면 반드시 변경을 시도하고, `currentPassword`만 보내면 `"새 비밀번호를 입력해 주세요."` (`400`). 닉네임 `탈퇴한 회원`은 예약어로 가입 · 수정 불가 (`400`) — 공백 · 보이지 않는 문자(U+200B~U+200D, U+FEFF)를 지운 값으로 비교하므로 `탈퇴한회원` 같은 변형도 막습니다.
 
 ---
 

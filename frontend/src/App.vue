@@ -2,6 +2,7 @@
 import { RouterView } from 'vue-router'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
+import KakaoChatButton from '@/components/common/KakaoChatButton.vue'
 </script>
 
 <template>
@@ -12,6 +13,7 @@ import AppFooter from '@/components/layout/AppFooter.vue'
     </main>
     <AppFooter />
   </div>
+  <KakaoChatButton />
 </template>
 
 <style scoped>

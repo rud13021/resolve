@@ -1,10 +1,10 @@
 -- ============================================================================
--- Re:Solve 문제 은행 & 개념 사전 일괄 정제 스크립트 (MySQL 8.4 / v2.2)
+-- Re:Solve 문제 은행 & 개념 사전 일괄 정제 스크립트 (MySQL 8.4 / v2.3)
 -- 사용법: MySQL Workbench에서 전체 실행 (멱등 스크립트 — 여러 번 실행해도 안전)
 -- 구성:
 --   [1~5] 3차 정제: OCR 오타, ⑤ 중복, KMMLU 여집합·행렬·거듭제곱(1~3자리) 위첨자
 --   [6]   4차 정제: 수열 내 제곱·오타 선교정 + 수열 평문 아래첨자(a/b/S) 일괄 보정
---   [7]   4차 정제: S3/MMMLU 객관식 보기 깨짐·$ 누락·엑셀 날짜 오염 복원
+--   [7]   4~5차 정제: S3/MMMLU 보기 깨짐·$ 누락·날짜 오염 복원 + HTML 오인·좌표 오타·소수점 OCR 공백 교정
 --   [8]   비표준 LaTeX 매크로(\differentialD -> \mathrm{d}) 표준화
 --   [9]   정답 문항 오답노트 오등록 정리
 --   [10]  이미지 의존·조건 누락·출제 오류·파손 불량 문항 FK 보호 안전 삭제
@@ -527,7 +527,7 @@ WHERE problem_code LIKE 'KMMLU_%'
   AND question_text REGEXP '[₀₁₂₃₄₅₆₇₈₉ₙₖ₊₋][0-9]';
 
 -- ============================================================================
--- [7] 4차 정제: S3 / MMMLU 객관식 보기 깨짐 · $ 누락 · 엑셀 날짜 오염 복원
+-- [7] 4~5차 정제: 보기 깨짐 · $ 누락 · 날짜 오염 · HTML 오인 · 소수점 공백 교정
 -- ============================================================================
 -- 7-1) S3 보기 $ 짝 깨짐 · HTML 잔여 태그 · 중복 수식 · 누락 숫자 교정
 UPDATE math_problems
@@ -679,6 +679,39 @@ UPDATE math_problems
 SET question_text = REPLACE(question_text, '0≤a≤b<c<12', '0 ≤ a ≤ b < c < 12')
 WHERE problem_code = 'KMMLU_Math_test_135';
 
+-- 7-6) [v2.3] 수식 내 공백 없는 '<b' 패턴 HTML 태그 오인 방어 (5건)
+UPDATE math_problems
+SET question_text = REPLACE(question_text, 'x<b$', 'x < b$')
+WHERE problem_code IN (
+    'S3_중등_1_020160',
+    'S3_중등_1_020163',
+    'S3_중등_1_020168',
+    'S3_중등_1_020169'
+);
+
+UPDATE math_problems
+SET question_text = REPLACE(question_text, '$a<b$', '$a < b$')
+WHERE problem_code = 'MMMLU_high_school_mathematics_4232';
+
+-- 7-7) [v2.3] KMMLU 3차원 좌표 쉼표 오타 단독 교정 (A(1. 0, -1) -> A(1, 0, -1))
+UPDATE math_problems
+SET question_text = REPLACE(question_text, 'A(1. 0, -1)', 'A(1, 0, -1)')
+WHERE problem_code = 'KMMLU_Math_test_253';
+
+-- 7-8) [v2.3] 객관식 보기(choices) 소수점 OCR 공백 제거 (22건 검증 완료, 9. 8 -> 9.8)
+UPDATE math_problems
+SET choices = REGEXP_REPLACE(choices, '([0-9])\\. ([0-9])', '$1.$2')
+WHERE problem_id > 0
+  AND choices IS NOT NULL
+  AND choices REGEXP '[0-9]\\. [0-9]';
+
+-- 7-9) [v2.3] AI Hub(S3) 본문(question_text) 소수점 OCR 공백 제거
+UPDATE math_problems
+SET question_text = REGEXP_REPLACE(question_text, '([0-9])\\. ([0-9])', '$1.$2')
+WHERE problem_id > 0
+  AND problem_code LIKE 'S3_%'
+  AND question_text REGEXP '[0-9]\\. [0-9]';
+
 -- ============================================================================
 -- [8] 비표준 LaTeX 매크로(\differentialD -> \mathrm{d}) 일괄 표준화
 -- ============================================================================
@@ -737,7 +770,7 @@ WHERE (
 SET SQL_SAFE_UPDATES = 1;
 
 -- ============================================================================
--- [실행 후 검증] 최종 문항 수 · 학교급/영역 분포 · 주요 교정 샘플 확인
+-- [실행 후 검증] 최종 문항 수 · 학교급/영역 분포 · 주요 교정 샘플 · v2.3 0건 회귀 검증
 -- ============================================================================
 SELECT COUNT(*) AS after_problem_count FROM math_problems;
 
@@ -755,7 +788,8 @@ WHERE problem_code IN (
     'KMMLU_Math_train_80',
     'KMMLU_Math_test_155',
     'KMMLU_Math_test_294',
-    'KMMLU_Math_train_17'
+    'KMMLU_Math_train_17',
+    'KMMLU_Math_test_253'
 )
 ORDER BY problem_id;
 
@@ -763,9 +797,34 @@ SELECT problem_id, problem_code, choices, answer
 FROM math_problems
 WHERE problem_code IN (
     'S3_고등_1_020480',
+    'S3_중등_1_020036',
+    'S3_중등_1_020039',
     'S3_중등_1_020166',
     'S3_중등_3_015382',
     'MMMLU_high_school_mathematics_4283',
     'MMMLU_college_mathematics_1188'
 )
 ORDER BY problem_id;
+
+-- [v2.3 0건 회귀 검증] 기대 결과: 0 rows returned
+SELECT problem_code, 'choices_broken' AS issue
+FROM math_problems
+WHERE choices IS NOT NULL
+  AND (
+      choices REGEXP '[①②③④⑤][[:space:]]*\\\\'
+      OR (LENGTH(choices) - LENGTH(REPLACE(choices, '$', ''))) % 2 = 1
+      OR choices LIKE '%</%'
+      OR choices REGEXP '([①②③④⑤][^/]*?)[[:space:]]*/[[:space:]]*\\1(?=[[:space:]]*(?:/|$))'
+      OR choices REGEXP '[\\uE000-\\uF8FF]'
+      OR choices REGEXP '[0-9]\\. [0-9]'
+  )
+UNION ALL
+SELECT problem_code, 's3_question_decimal_space' AS issue
+FROM math_problems
+WHERE problem_code LIKE 'S3_%'
+  AND question_text REGEXP '[0-9]\\. [0-9]'
+UNION ALL
+SELECT problem_code, 'html_lt_tag_risk' AS issue
+FROM math_problems
+WHERE question_text REGEXP '<[a-zA-Z]'
+  AND question_text NOT REGEXP '<(table|tbody|thead|tr|td|th|div|span|br|p|sub|sup|b|i|strong|em|img|ul|ol|li)[ >]';
