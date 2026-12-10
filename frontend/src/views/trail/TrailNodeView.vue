@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { getTrailNodeDetail } from '@/api/trail'
+import ConceptVideoPanel from '@/components/common/ConceptVideoPanel.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import { getErrorMessage } from '@/utils/error'
 import { formatMathPreview } from '@/utils/mathPreview'
@@ -20,6 +21,16 @@ const filteredProblems = computed(() => {
   const list = nodeDetail.value?.problems ?? []
   if (diffFilter.value === 'ALL') return list
   return list.filter((p) => p.difficulty === diffFilter.value)
+})
+
+const videoConcept = computed(() => {
+  const c = nodeDetail.value?.concept
+  if (!c) return null
+  return {
+    conceptId: c.conceptId ?? conceptId.value,
+    name: c.name,
+    semester: c.semester,
+  }
 })
 
 function formatDesc(desc) {
@@ -85,6 +96,8 @@ watch([conceptId, school], fetchNode, { immediate: true })
         <div class="desc-box">
           <MathContent :content="formatDesc(nodeDetail.concept.description)" />
         </div>
+
+        <ConceptVideoPanel :concept="videoConcept" class="trail-video-panel" />
 
         <div class="edge-grid">
           <div class="edge-col">
@@ -241,10 +254,14 @@ watch([conceptId, school], fetchNode, { immediate: true })
   border-radius: 14px;
   border: 1px solid var(--color-border);
   background: #fafcff;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
   font-size: 14.5px;
   line-height: 1.75;
   overflow-x: auto;
+}
+
+.trail-video-panel {
+  margin-bottom: 18px;
 }
 
 .edge-grid {

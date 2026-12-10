@@ -1,9 +1,10 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { deleteWrongNote, getWrongNotes } from '@/api/wrongNote'
 import AppPagination from '@/components/common/AppPagination.vue'
 import MathContent from '@/components/common/MathContent.vue'
+import WrongNoteExamModal from '@/components/wrongnote/WrongNoteExamModal.vue'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
 import { formatMathPreview } from '@/utils/mathPreview'
@@ -21,6 +22,59 @@ const totalPages = ref(0)
 const totalElements = ref(0)
 const loading = ref(false)
 const errorMessage = ref('')
+
+// 시험지 출제용 선택 상태 (detailId -> wrongNote item, 페이지 이동해도 유지)
+const selectedMap = ref(new Map())
+const examModalOpen = ref(false)
+const examTargetItems = ref([])
+
+const selectedCount = computed(() => selectedMap.value.size)
+
+const isCurrentPageAllSelected = computed(
+  () =>
+    items.value.length > 0 &&
+    items.value.every((item) => selectedMap.value.has(item.detailId)),
+)
+
+function isSelected(detailId) {
+  return selectedMap.value.has(detailId)
+}
+
+function toggleSelect(item) {
+  const next = new Map(selectedMap.value)
+  if (next.has(item.detailId)) {
+    next.delete(item.detailId)
+  } else {
+    next.set(item.detailId, item)
+  }
+  selectedMap.value = next
+}
+
+function toggleSelectCurrentPage() {
+  const next = new Map(selectedMap.value)
+  if (isCurrentPageAllSelected.value) {
+    items.value.forEach((item) => next.delete(item.detailId))
+  } else {
+    items.value.forEach((item) => next.set(item.detailId, item))
+  }
+  selectedMap.value = next
+}
+
+function clearSelection() {
+  selectedMap.value = new Map()
+}
+
+function openExamModal() {
+  if (selectedCount.value > 0) {
+    examTargetItems.value = Array.from(selectedMap.value.values())
+  } else if (items.value.length > 0) {
+    // 선택 없이 버튼 클릭 시 현재 목록(최대 10문항)으로 즉시 시험지 생성
+    examTargetItems.value = items.value.slice(0, 10)
+  } else {
+    return
+  }
+  examModalOpen.value = true
+}
 
 async function fetchList(targetPage = 0) {
   loading.value = true
@@ -52,6 +106,11 @@ async function handleRemove(detailId) {
   if (!window.confirm('이 항목을 오답노트에서 제외할까요?')) return
   try {
     await deleteWrongNote(detailId)
+    if (selectedMap.value.has(detailId)) {
+      const next = new Map(selectedMap.value)
+      next.delete(detailId)
+      selectedMap.value = next
+    }
     fetchList(page.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '오답노트 제외에 실패했어요.')
@@ -75,9 +134,19 @@ onMounted(() => fetchList(0))
           틀린 문제의 선수 개념 구멍을 찾고, 쌍둥이 문제를 해결해 완벽히 극복 인증을 받아보세요.
         </p>
       </div>
-      <RouterLink :to="{ name: 'dashboard' }" class="btn btn-secondary head-btn">
-        학습 대시보드
-      </RouterLink>
+      <div class="head-actions">
+        <button type="button" class="btn btn-primary head-btn"
+          :disabled="loading || (selectedCount === 0 && items.length === 0)" @click="openExamModal">
+          {{
+            selectedCount > 0
+              ? `오답 시험지 만들기 (${selectedCount}문항)`
+              : '오답 시험지 만들기 / PDF'
+          }}
+        </button>
+        <RouterLink :to="{ name: 'dashboard' }" class="btn btn-secondary head-btn">
+          학습 대시보드
+        </RouterLink>
+      </div>
     </div>
 
     <div class="filter-bar">
@@ -117,23 +186,43 @@ onMounted(() => fetchList(0))
     </div>
 
     <template v-else>
-      <p class="count-text">총 <strong>{{ totalElements }}</strong>건</p>
+      <div class="list-toolbar">
+        <p class="count-text">총 <strong>{{ totalElements }}</strong>건</p>
+        <div class="select-controls">
+          <button type="button" class="mini-btn" @click="toggleSelectCurrentPage">
+            {{ isCurrentPageAllSelected ? '현재 페이지 선택 해제' : '현재 페이지 전체 선택' }}
+          </button>
+          <button v-if="selectedCount > 0" type="button" class="mini-btn" @click="clearSelection">
+            선택 초기화 ({{ selectedCount }})
+          </button>
+        </div>
+      </div>
 
       <ul class="wrong-list">
-        <li v-for="item in items" :key="item.detailId" class="wrong-card" :class="{ 'is-resolved': item.resolved }">
+        <li v-for="item in items" :key="item.detailId" class="wrong-card" :class="{
+          'is-resolved': item.resolved,
+          'is-selected': isSelected(item.detailId),
+        }">
           <div class="card-top">
-            <div class="tags">
-              <span class="pill" :class="item.resolved ? 'pill-ok' : 'pill-warn'">
-                {{ item.resolved ? '극복 완료' : '미극복' }}
-              </span>
-              <span class="pill pill-cat">{{ item.category }}</span>
-              <span class="pill pill-concept">
-                <MathContent :content="item.conceptName" inline />
-              </span>
-              <span v-if="item.wrongReason" class="pill pill-reason">{{ item.wrongReason }}</span>
-              <span v-if="item.latestPartialScore != null" class="pill pill-vision">
-                Vision {{ item.latestPartialScore }}점
-              </span>
+            <div class="top-left">
+              <label class="select-check" :title="'시험지에 담기'">
+                <input type="checkbox" :checked="isSelected(item.detailId)" @change="toggleSelect(item)" />
+                <span class="sr-only">시험지에 이 문항 담기</span>
+              </label>
+
+              <div class="tags">
+                <span class="pill" :class="item.resolved ? 'pill-ok' : 'pill-warn'">
+                  {{ item.resolved ? '극복 완료' : '미극복' }}
+                </span>
+                <span class="pill pill-cat">{{ item.category }}</span>
+                <span class="pill pill-concept">
+                  <MathContent :content="item.conceptName" inline />
+                </span>
+                <span v-if="item.wrongReason" class="pill pill-reason">{{ item.wrongReason }}</span>
+                <span v-if="item.latestPartialScore != null" class="pill pill-vision">
+                  Vision {{ item.latestPartialScore }}점
+                </span>
+              </div>
             </div>
             <span class="date">{{ formatDateTime(item.solvedAt) }}</span>
           </div>
@@ -176,6 +265,8 @@ onMounted(() => fetchList(0))
 
       <AppPagination :page="page" :total-pages="totalPages" @change="fetchList" />
     </template>
+
+    <WrongNoteExamModal :open="examModalOpen" :items="examTargetItems" @close="examModalOpen = false" />
   </section>
 </template>
 
@@ -191,6 +282,13 @@ onMounted(() => fetchList(0))
   justify-content: space-between;
   align-items: flex-end;
   gap: 14px;
+  flex-wrap: wrap;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -255,6 +353,38 @@ onMounted(() => fetchList(0))
   width: 180px;
 }
 
+.list-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.select-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mini-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-sub);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+}
+
 .count-text {
   margin: 0;
   font-size: 14px;
@@ -291,7 +421,8 @@ onMounted(() => fetchList(0))
   box-shadow: var(--shadow-xs);
   transition:
     border-color 0.16s ease,
-    box-shadow 0.16s ease;
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
 }
 
 .wrong-card:hover {
@@ -304,12 +435,50 @@ onMounted(() => fetchList(0))
   background: linear-gradient(180deg, #f6fef9 0%, #ffffff 100%);
 }
 
+.wrong-card.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.14);
+}
+
 .card-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.top-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.select-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.select-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .tags {
@@ -434,6 +603,10 @@ onMounted(() => fetchList(0))
 }
 
 @media (max-width: 640px) {
+  .head-actions {
+    width: 100%;
+    flex-direction: column;
+  }
 
   .head-btn,
   .reason-select {
