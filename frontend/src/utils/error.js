@@ -40,3 +40,14 @@ export function getErrorCode(error) {
 export function isWithdrawnPasswordAccountError(error) {
   return error?.response?.status === 409 && getErrorCode(error) === 'WITHDRAWN_PASSWORD_ACCOUNT'
 }
+
+/**
+ * 관리자 API 오류 메시지. 403 은 대부분 "토큰에 관리자 권한이 없음"(DB 에서 역할만 바꾸고 다시 로그인하지 않음)이라
+ * 다시 로그인하라고 안내한다. 정지된 계정의 403(SUSPENDED_ACCOUNT)은 서버 메시지를 그대로 보여 준다.
+ */
+export function getAdminErrorMessage(error, fallback) {
+  if (error?.response?.status === 403 && getErrorCode(error) !== 'SUSPENDED_ACCOUNT') {
+    return '관리자 권한이 확인되지 않았어요. 다시 로그인해 주세요.'
+  }
+  return getErrorMessage(error, fallback)
+}
