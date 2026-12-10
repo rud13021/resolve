@@ -6,6 +6,7 @@ import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import CommentSection from '@/components/board/CommentSection.vue'
 import WriterLink from '@/components/board/WriterLink.vue'
 import MathContent from '@/components/common/MathContent.vue'
+import FollowButton from '@/components/member/FollowButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
@@ -24,6 +25,15 @@ const actionError = ref('')
 const isMine = computed(
   () => board.value && auth.memberId !== null && board.value.writer.memberId === auth.memberId,
 )
+
+// 작성자 옆 팔로우 버튼: 로그인했고, 내 글이 아니고, 탈퇴한 작성자가 아닐 때만 보여 준다.
+const canFollowWriter = computed(
+  () => !!board.value && auth.isLoggedIn && !isMine.value && !board.value.writer.withdrawn,
+)
+
+function onWriterFollowChange(following) {
+  board.value.writerFollowedByMe = following
+}
 
 async function load() {
   loading.value = true
@@ -85,7 +95,17 @@ function goBack() {
             <h1 class="post-title">{{ board.title }}</h1>
           </div>
           <div class="meta">
-            <WriterLink :writer="board.writer" />
+            <span class="writer-row">
+              <WriterLink :writer="board.writer" />
+              <FollowButton
+                v-if="canFollowWriter"
+                :member-id="board.writer.memberId"
+                :following="board.writerFollowedByMe"
+                size="sm"
+                @change="onWriterFollowChange"
+                @error="actionError = $event"
+              />
+            </span>
             <span>{{ formatDateTime(board.createdAt) }}</span>
             <span v-if="board.updatedAt !== board.createdAt">(수정됨)</span>
             <span>조회 {{ board.viewCount }}</span>
@@ -174,6 +194,19 @@ function goBack() {
   margin: 0;
   font-size: 22px;
   overflow-wrap: anywhere;
+}
+
+.writer-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.writer-row :deep(.follow-btn) {
+  min-height: 30px;
+  height: 30px;
+  min-width: 72px;
+  font-size: 13px;
 }
 
 .meta {
