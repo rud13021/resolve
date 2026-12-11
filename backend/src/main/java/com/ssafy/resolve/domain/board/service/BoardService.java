@@ -55,7 +55,7 @@ public class BoardService {
      */
     @Transactional
     public BoardDetailResponse getBoard(Long boardId, Long loginMemberId) {
-        Board origin = getBoardOrThrow(boardId);
+        Board origin = getVisibleBoardOrThrow(boardId);
         if (!origin.getMemberId().equals(loginMemberId)) {
             boardMapper.increaseViewCount(boardId);
         }
@@ -91,11 +91,11 @@ public class BoardService {
         return board.getBoardId();
     }
 
-    /** F1314 게시글 수정 (작성자 본인) */
+    /** F1314 게시글 수정 (작성자 본인). 관리자가 숨긴 글은 없는 글로 처리한다(404). */
     @Transactional
     public void updateBoard(Long memberId, Long boardId, BoardRequest request) {
         memberService.getActiveMember(memberId);
-        Board board = getWritableBoard(memberId, boardId);
+        Board board = getWritableBoard(memberId, getVisibleBoardOrThrow(boardId));
         validateProblem(request.problemId());
 
         board.setProblemId(request.problemId());
@@ -105,15 +105,15 @@ public class BoardService {
         boardMapper.update(board);
     }
 
-    /** F1314 게시글 삭제 (작성자 본인, 댓글은 FK CASCADE 로 함께 삭제) */
+    /** F1314 게시글 삭제 (작성자 본인, 댓글은 FK CASCADE 로 함께 삭제). 관리자가 숨긴 글도 작성자는 지울 수 있다. */
     @Transactional
     public void deleteBoard(Long memberId, Long boardId) {
         memberService.getActiveMember(memberId);
-        getWritableBoard(memberId, boardId);
+        getWritableBoard(memberId, getBoardOrThrow(boardId));
         boardMapper.delete(boardId);
     }
 
-    /** 존재하는 게시글인지 확인 (댓글 서비스에서도 사용) */
+    /** 존재하는 게시글인지 확인. 관리자가 숨긴 글도 돌려준다. (작성자 삭제처럼 숨긴 글도 허용하는 곳에서만 쓴다) */
     public Board getBoardOrThrow(Long boardId) {
         Board board = boardMapper.findById(boardId);
         if (board == null) {
@@ -122,8 +122,19 @@ public class BoardService {
         return board;
     }
 
-    private Board getWritableBoard(Long memberId, Long boardId) {
+    /**
+     * 공개된 게시글만 돌려준다. 관리자가 숨긴 글은 상세와 같이 없는 글(404 BOARD_NOT_FOUND)로 처리한다.
+     * 일반 API 의 조회 · 수정 · 댓글 조회 · 댓글 작성 · 댓글 수정에서 쓴다. (관리자 API 는 별도 매퍼를 쓴다)
+     */
+    public Board getVisibleBoardOrThrow(Long boardId) {
         Board board = getBoardOrThrow(boardId);
+        if (board.isHidden()) {
+            throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
+        }
+        return board;
+    }
+
+    private Board getWritableBoard(Long memberId, Board board) {
         if (!board.getMemberId().equals(memberId)) {
             throw new BusinessException(ErrorCode.NOT_BOARD_WRITER);
         }

@@ -9,6 +9,8 @@ import { getToken } from '@/utils/token'
  * - 응답: 백엔드 공통 포맷 { success, data, message } 를 그대로 반환
  * - 401: 로그인 상태를 지우고 로그인 페이지로 이동 (로그인 · Google 로그인 등 /api/auth/ 요청의 401 은 제외)
  *        로그인돼 있다가 401 을 받은 경우 reason=expired 를 붙여 만료 안내를 보여 준다.
+ * - 403 SUSPENDED_ACCOUNT: 로그인한 채로 관리자에게 정지됐다는 뜻이다. 로그인 상태를 지우고
+ *        로그인 페이지로 보내 reason=suspended 로 정지 안내를 보여 준다. (/api/auth/ 요청은 화면이 직접 안내한다)
  */
 const baseURL = import.meta.env.DEV ? '' : import.meta.env.VITE_API_BASE_URL || ''
 
@@ -30,6 +32,19 @@ http.interceptors.response.use(
   async (error) => {
     // /api/auth/ 의 401 은 "로그인에 실패했다" 는 뜻이지 세션이 만료된 것이 아니므로, 화면이 직접 안내한다.
     const isAuthRequest = error.config?.url?.includes('/api/auth/')
+    const isSuspended =
+      error.response?.status === 403 && error.response?.data?.data?.code === 'SUSPENDED_ACCOUNT'
+    if (isSuspended && !isAuthRequest) {
+      const [{ useAuthStore }, { default: router }] = await Promise.all([
+        import('@/stores/auth'),
+        import('@/router'),
+      ])
+      const auth = useAuthStore()
+      if (auth.isLoggedIn) {
+        auth.clearAuth()
+        router.push({ name: 'login', query: { reason: 'suspended' } })
+      }
+    }
     if (error.response?.status === 401 && !isAuthRequest) {
       // 순환 import 를 피하기 위해 store · router 는 필요할 때 불러온다.
       const [{ useAuthStore }, { default: router }] = await Promise.all([

@@ -27,8 +27,11 @@ public enum ErrorCode {
     DUPLICATE_NICKNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.", "nickname"),
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디(이메일) 또는 비밀번호가 일치하지 않습니다."),
     INACTIVE_MEMBER(HttpStatus.UNAUTHORIZED, "탈퇴했거나 존재하지 않는 회원입니다."),
-    /** 로그인에서 비밀번호까지 맞았지만 탈퇴한 계정일 때. 프론트는 이 403 을 보고 복구할지 묻는다. */
-    WITHDRAWN_MEMBER(HttpStatus.FORBIDDEN, "탈퇴한 계정입니다. 계정을 복구하면 다시 이용할 수 있습니다."),
+    /**
+     * 로그인에서 비밀번호까지 맞았지만 탈퇴한 계정일 때. 프론트는 이 403 을 보고 복구할지 묻는다.
+     * 같은 403 인 정지(SUSPENDED_ACCOUNT)와 구분하도록 data.code 를 내려 준다.
+     */
+    WITHDRAWN_MEMBER(HttpStatus.FORBIDDEN, "탈퇴한 계정입니다. 계정을 복구하면 다시 이용할 수 있습니다.", null, true),
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."),
     /**
      * 관리자가 정지한 계정. 로그인 · 계정 복구(비밀번호 · Google 토큰으로 본인 확인이 된 뒤)와
@@ -92,6 +95,7 @@ public enum ErrorCode {
     NOT_BOARD_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 게시글만 수정 · 삭제할 수 있습니다."),
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),
     NOT_COMMENT_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 댓글만 수정 · 삭제할 수 있습니다."),
+    HIDDEN_COMMENT_LOCKED(HttpStatus.FORBIDDEN, "관리자가 숨긴 댓글은 수정할 수 없습니다."),
 
 	// 문제 · 개념
     CONCEPT_NOT_FOUND(HttpStatus.NOT_FOUND, "수학 개념을 찾을 수 없습니다."),

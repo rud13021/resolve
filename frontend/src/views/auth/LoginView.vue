@@ -2,7 +2,13 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { getErrorMessage, isWithdrawnPasswordAccountError } from '@/utils/error'
+import {
+  getErrorMessage,
+  getSuspendedMessage,
+  isSuspendedAccountError,
+  isWithdrawnMemberError,
+  isWithdrawnPasswordAccountError,
+} from '@/utils/error'
 import { readGoogleEmail } from '@/utils/googleToken'
 import { safeRedirect } from '@/utils/redirect'
 import { focusField, useFormValidation } from '@/composables/useFormValidation'
@@ -38,6 +44,8 @@ const signupLink = computed(() => ({
 const REASON_MESSAGES = {
   expired: '로그인 시간이 만료됐어요. 다시 로그인해 주세요.',
   required: '로그인이 필요한 페이지예요.',
+  // 로그인한 채로 관리자에게 정지됐을 때 (http.js 인터셉터가 로그아웃시키고 보낸다)
+  suspended: '이용이 정지된 계정이에요. 문의가 필요하면 관리자에게 연락해 주세요.',
 }
 const reasonMessage = computed(() => REASON_MESSAGES[route.query.reason] ?? '')
 
@@ -88,7 +96,9 @@ async function onGoogleCredential(idToken) {
       googleNotice.value = { message: getErrorMessage(error), email: readGoogleEmail(idToken) }
       return
     }
-    errorMessage.value = getErrorMessage(error, 'Google 로그인에 실패했어요.')
+    errorMessage.value = isSuspendedAccountError(error)
+      ? getSuspendedMessage(error)
+      : getErrorMessage(error, 'Google 로그인에 실패했어요.')
   } finally {
     loading.value = false
   }
@@ -108,8 +118,9 @@ async function onSubmit() {
     try {
       await auth.login(identifier, form.password)
     } catch (error) {
-      // 403 은 비밀번호는 맞지만 탈퇴한 계정이라는 뜻이다. 복구 모달에서 인증번호를 받아 복구한다.
-      if (error?.response?.status !== 403) throw error
+      // WITHDRAWN_MEMBER(403) 는 비밀번호는 맞지만 탈퇴한 계정이라는 뜻이다. 복구 모달에서 인증번호를 받아 복구한다.
+      // 같은 403 이어도 정지(SUSPENDED_ACCOUNT)는 복구할 수 없으므로 아래에서 정지 안내를 보여 준다.
+      if (!isWithdrawnMemberError(error)) throw error
       Object.assign(restoreModal, {
         open: true,
         identifier,
@@ -120,6 +131,10 @@ async function onSubmit() {
     }
     router.replace(redirect.value ?? '/')
   } catch (error) {
+    if (isSuspendedAccountError(error)) {
+      errorMessage.value = getSuspendedMessage(error)
+      return
+    }
     // 어느 쪽이 틀렸는지는 알려 주지 않으므로 폼 전체 오류로 보여 주고, 다시 입력하기 쉽게 비밀번호로 이동한다.
     errorMessage.value = getErrorMessage(error, '로그인에 실패했어요.')
     focusField('password')
@@ -206,6 +221,7 @@ async function onSubmit() {
       :password="restoreModal.password"
       :id-token="restoreModal.idToken"
       @restored="router.replace(redirect ?? '/')"
+      @suspended="errorMessage = $event"
     />
   </section>
 </template>

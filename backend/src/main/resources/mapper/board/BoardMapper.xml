@@ -76,7 +76,8 @@
     </select>
 
     <select id="findById" resultType="Board">
-        SELECT board_id, member_id, problem_id, board_type, title, content, view_count, created_at, updated_at
+        SELECT board_id, member_id, problem_id, board_type, title, content, view_count, created_at, updated_at,
+               is_hidden AS hidden
         FROM board
         WHERE board_id = #{boardId}
     </select>

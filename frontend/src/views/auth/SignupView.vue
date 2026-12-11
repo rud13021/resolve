@@ -10,7 +10,13 @@ import {
   verifySignupCode,
 } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
-import { getErrorField, getErrorMessage, isWithdrawnPasswordAccountError } from '@/utils/error'
+import {
+  getErrorField,
+  getErrorMessage,
+  getSuspendedMessage,
+  isSuspendedAccountError,
+  isWithdrawnPasswordAccountError,
+} from '@/utils/error'
 import { readGoogleEmail } from '@/utils/googleToken'
 import { safeRedirect } from '@/utils/redirect'
 import { useAvailabilityCheck } from '@/composables/useAvailabilityCheck'
@@ -125,7 +131,9 @@ async function onGoogleCredential(idToken) {
       showWithdrawnPasswordAccount(error, readGoogleEmail(idToken))
       return
     }
-    formError.value = getErrorMessage(error, 'Google 계정을 확인하지 못했어요.')
+    formError.value = isSuspendedAccountError(error)
+      ? getSuspendedMessage(error)
+      : getErrorMessage(error, 'Google 계정을 확인하지 못했어요.')
   } finally {
     loading.value = false
   }
@@ -832,6 +840,7 @@ async function onSubmit() {
       v-model:open="googleRestore.open"
       :id-token="googleRestore.idToken"
       @restored="router.replace(redirect ?? '/')"
+      @suspended="formError = $event"
     />
   </section>
 </template>

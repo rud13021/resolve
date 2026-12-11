@@ -188,10 +188,13 @@ public class AuthService {
         return toLoginResponse(member);
     }
 
-    /** 관리자가 정지한 계정이면 거절한다. 본인 확인(비밀번호 · Google 토큰)이 끝난 뒤에만 부른다. */
+    /**
+     * 관리자가 정지한 계정이면 거절한다. 본인 확인(비밀번호 · Google 토큰)이 끝난 뒤에만 부른다.
+     * 본인임이 확인됐으므로 정지 사유를 응답 data.reason 으로 알려 준다.
+     */
     static void rejectIfSuspended(Member member) {
         if (member.isSuspended()) {
-            throw new BusinessException(ErrorCode.SUSPENDED_ACCOUNT);
+            throw BusinessException.withReason(ErrorCode.SUSPENDED_ACCOUNT, member.getSuspendedReason());
         }
     }
 

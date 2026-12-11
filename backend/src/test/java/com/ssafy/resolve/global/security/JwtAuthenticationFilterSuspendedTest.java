@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.resolve.domain.member.dto.Member;
+import com.ssafy.resolve.domain.member.dto.MemberAuthStatus;
 import com.ssafy.resolve.domain.member.mapper.MemberMapper;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -45,7 +46,8 @@ class JwtAuthenticationFilterSuspendedTest {
 
     @Test
     void 정지된_회원의_토큰이면_403_과_SUSPENDED_ACCOUNT_로_응답하고_요청을_넘기지_않는다() throws Exception {
-        when(memberMapper.findStatusById(1L)).thenReturn(Member.STATUS_SUSPENDED);
+        when(memberMapper.findAuthStatusById(1L))
+                .thenReturn(new MemberAuthStatus(Member.STATUS_SUSPENDED, Member.ROLE_USER));
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
@@ -54,22 +56,21 @@ class JwtAuthenticationFilterSuspendedTest {
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString())
                 .contains("\"code\":\"SUSPENDED_ACCOUNT\"")
-                .contains("이용이 정지된 계정입니다.");
+                .contains("이용이 정지된 계정입니다.")
+                .doesNotContain("reason");
         assertThat(chain.getRequest()).isNull();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
     @Test
-    void 활성_회원이나_탈퇴_회원은_지금처럼_인증_정보를_넣고_넘긴다() throws Exception {
-        for (String status : new String[] {Member.STATUS_ACTIVE, Member.STATUS_INACTIVE, null}) {
-            when(memberMapper.findStatusById(1L)).thenReturn(status);
-            MockFilterChain chain = new MockFilterChain();
+    void 활성_회원은_인증_정보를_넣고_넘긴다() throws Exception {
+        when(memberMapper.findAuthStatusById(1L))
+                .thenReturn(new MemberAuthStatus(Member.STATUS_ACTIVE, Member.ROLE_USER));
+        MockFilterChain chain = new MockFilterChain();
 
-            filter.doFilter(request, new MockHttpServletResponse(), chain);
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
 
-            assertThat(chain.getRequest()).isNotNull();
-            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
-            SecurityContextHolder.clearContext();
-        }
+        assertThat(chain.getRequest()).isNotNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
     }
 }

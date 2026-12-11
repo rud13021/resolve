@@ -83,8 +83,8 @@
         UPDATE member SET status = #{status} WHERE member_id = #{memberId} AND status &lt;&gt; 'SUSPENDED'
     </update>
 
-    <!-- JWT 필터가 요청마다 쓰는 가벼운 상태 조회 (없는 회원이면 null) -->
-    <select id="findStatusById" resultType="string">
-        SELECT status FROM member WHERE member_id = #{memberId}
+    <!-- JWT 필터가 요청마다 쓰는 가벼운 상태 · 역할 조회 (없는 회원이면 null) -->
+    <select id="findAuthStatusById" resultType="MemberAuthStatus">
+        SELECT status, role FROM member WHERE member_id = #{memberId}
     </select>
 </mapper>

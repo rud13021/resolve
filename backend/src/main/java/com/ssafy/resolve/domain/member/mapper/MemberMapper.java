@@ -1,6 +1,7 @@
 package com.ssafy.resolve.domain.member.mapper;
 
 import com.ssafy.resolve.domain.member.dto.Member;
+import com.ssafy.resolve.domain.member.dto.MemberAuthStatus;
 import com.ssafy.resolve.domain.member.dto.MemberProfileUpdate;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -37,6 +38,6 @@ public interface MemberMapper {
     /** 탈퇴 · 복구용 상태 변경. 정지(SUSPENDED)된 회원은 바뀌지 않는다(0 반환). */
     int updateStatus(@Param("memberId") Long memberId, @Param("status") String status);
 
-    /** 회원 상태만 조회 (JWT 필터용). 없는 회원이면 null */
-    String findStatusById(Long memberId);
+    /** 회원 상태 · 역할만 조회 (JWT 필터용, 요청마다 한 번). 없는 회원이면 null */
+    MemberAuthStatus findAuthStatusById(Long memberId);
 }

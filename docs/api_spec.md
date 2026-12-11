@@ -35,11 +35,15 @@
 
   // 실패 — 같은 상태 코드의 다른 오류와 코드로 구분해야 하는 경우 (일부 오류만)
   { "success": false, "data": { "code": "WITHDRAWN_PASSWORD_ACCOUNT" }, "message": "이 이메일로 가입했다가 탈퇴한 계정이 있습니다. ..." }
+
+  // 실패 — 코드에 사유를 덧붙이는 경우 (정지된 계정의 로그인 · 복구, 본인 확인이 끝난 뒤에만)
+  { "success": false, "data": { "code": "SUSPENDED_ACCOUNT", "reason": "욕설 게시글 반복" }, "message": "이용이 정지된 계정입니다." }
   ```
 
   - `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
-  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`뿐입니다.
-  - `field`와 `code`가 모두 없으면 `data`는 `null`입니다.
+  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`입니다.
+  - `data.reason`은 오류에 덧붙이는 사유입니다. 현재는 `SUSPENDED_ACCOUNT`의 정지 사유뿐이며, 로그인 · 계정 복구에서 비밀번호가 맞았거나 Google이 본인을 확인한 뒤에만 들어갑니다. JWT 필터가 내는 `SUSPENDED_ACCOUNT`에는 없습니다.
+  - `field`, `code`, `reason`이 모두 없으면 `data`는 `null`입니다.
   - 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
 
 - **페이징 응답 포맷 (`PageResponse`)**:
@@ -182,7 +186,7 @@
 | F1315   | `PUT`    | `/api/comments/{commentId}`      |  O   | 댓글 수정 (작성자 본인)                                                                           |
 | F1315   | `DELETE` | `/api/comments/{commentId}`      |  O   | 댓글 삭제 (작성자 본인)                                                                           |
 
-> **관리자 숨김 · 공지 (8-2)**: 게시글 목록은 관리자가 숨긴 글을 빼고 공지(`is_notice = 1`)를 먼저, 그다음 최신순으로 보여 주며 `commentCount`는 숨긴 댓글을 세지 않습니다. 숨긴 글의 상세는 `404`입니다. 댓글에는 `hidden` 필드가 있고, 숨긴 댓글은 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려갑니다.
+> **관리자 숨김 · 공지 (8-2)**: 게시글 목록은 관리자가 숨긴 글을 빼고 공지(`is_notice = 1`)를 먼저, 그다음 최신순으로 보여 주며 `commentCount`는 숨긴 댓글을 세지 않습니다. 숨긴 글의 상세 · 댓글 목록 · 댓글 작성 · 수정은 `404`이고, 작성자의 삭제만 됩니다(8-2 표 참고). 댓글에는 `hidden` 필드가 있고, 숨긴 댓글은 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려갑니다.
 >
 > **작성자 필드**: 게시글 · 댓글의 `writer`는 `{ memberId, nickname, withdrawn }`입니다. 탈퇴한 회원(`status = 'INACTIVE'`)이면 `withdrawn: true`, `nickname`은 표시용 `"탈퇴한 회원"`(관리자가 정지한 회원은 탈퇴가 아니므로 닉네임 그대로) — 탈퇴 여부는 닉네임이 아니라 `withdrawn`으로 판단합니다.
 
@@ -234,14 +238,15 @@
 | F1318 | MVP | `GET` | `/api/admin/members` | 관리자 | 회원 목록 조회 (`?keyword=&status=ACTIVE\|INACTIVE\|SUSPENDED&provider=LOCAL\|GOOGLE&role=ROLE_USER\|ROLE_ADMIN&page=0&size=20`) → `PageResponse<{ memberId, email, loginId, nickname, name, provider, role, status, createdAt }>`. `keyword`는 이메일 · 아이디 · 닉네임 부분 일치. 최신 가입순. `status` · `provider` · `role`에 정해진 값이 아닌 값을 보내면 `400`, `size`는 최대 100 |
 | F1318 | MVP | `GET` | `/api/admin/members/{memberId}` | 관리자 | 회원 상세 조회 → 목록 필드 + `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `updatedAt`, `boardCount`, `commentCount`(둘 다 숨긴 것 포함), `solvedCount`(문제 풀이 기록 `study_log_detail` 수), 정지 정보(`suspendedReason`, `suspendedAt`, `suspendedBy` — 정지 중일 때만 값, 아니면 `null`). 없는 회원 `404` |
 | F1318 | MVP | `PATCH` | `/api/admin/members/{memberId}/status` | 관리자 | 회원 정지 / 해제 (`{ "status": "SUSPENDED", "reason": "욕설 게시글 반복" }` 또는 `{ "status": "ACTIVE" }`) → 수정된 회원 상세. 정지 시 `reason` 필수(앞뒤 공백 제외 1~200자, 없거나 200자 초과면 `400`, `data.field = "reason"`). 해제 시 `reason`은 무시. `INACTIVE`(탈퇴) 등 다른 상태로는 바꿀 수 없음 `400`(`data.field = "status"`). 탈퇴한 회원은 정지 · 해제 모두 `409`. 이미 같은 상태면 바꾸지 않고(정지 사유도 처음 것 유지) 그대로 `200`. 정지하면 `suspended_reason` · `suspended_at` · `suspended_by`(처리한 관리자 ID)를 기록하고, 해제하면 비웁니다. 조회와 변경 사이에 대상이 탈퇴하거나 관리자가 되면 `409` |
-| F1318 | 선택 | `PATCH` | `/api/admin/members/{memberId}/role` | 관리자 | 권한 변경 (`{ "role": "ROLE_ADMIN" \| "ROLE_USER" }`) → 수정된 회원 상세. 바뀐 권한은 대상 회원이 **다시 로그인한 뒤** 적용됨(JWT `role` 클레임) |
+| F1318 | 선택 | `PATCH` | `/api/admin/members/{memberId}/role` | 관리자 | 권한 변경 (`{ "role": "ROLE_ADMIN" \| "ROLE_USER" }`) → 수정된 회원 상세. JWT 필터가 요청마다 DB의 `role`로 권한을 만들므로 바뀐 권한은 **기존 토큰에도 바로** 적용됨 |
 | F1318 | 선택 | `PATCH` | `/api/admin/members/{memberId}/nickname` | 관리자 | 부적절한 닉네임 강제 초기화 → `member_{memberId}` 형식의 임의 닉네임으로 교체(중복 시 뒤에 숫자 추가) 후 수정된 회원 상세 반환 |
 
 > **정지(`SUSPENDED`) 규칙**:
 > - `member.status`에 `SUSPENDED`를 추가합니다. 탈퇴(`INACTIVE`)와는 별개 상태이며, 정지된 회원은 **계정 복구 API(`/api/auth/restore`, `/api/auth/google/restore`)로 스스로 풀 수 없습니다** (`403`).
-> - 로그인(`/api/auth/login`, `/api/auth/google`)은 `403` + `data.code = "SUSPENDED_ACCOUNT"`("이용이 정지된 계정입니다.")로 거절합니다. 비밀번호가 틀리면 일반 로그인 실패와 같은 `401`입니다.
-> - 계정 복구 인증번호 받기(`/api/auth/restore/send-code`, `/api/auth/google/restore/send-code`)도 같은 `403`으로 거절합니다(메일을 보내지 않음). Google 로그인 · 가입에서 같은 이메일의 정지된 이메일 계정이 있으면 탈퇴 안내가 아니라 "이미 가입된 계정"(`409`)으로 안내합니다.
-> - 이미 발급된 토큰도 바로 막기 위해, JWT 필터가 인증된 요청마다 회원 상태를 확인해 `SUSPENDED`면 `403` + `data.code = "SUSPENDED_ACCOUNT"`로 답합니다. 토큰을 붙여 보낸 요청이면 로그인 없이 볼 수 있는 API(게시글 목록 등)도 같은 `403`이므로, 프론트는 이 코드를 받으면 저장된 토큰을 지우고 안내해야 합니다. 회원이 없거나 탈퇴한 경우는 지금처럼 각 API가 처리합니다.
+> - 로그인(`/api/auth/login`, `/api/auth/google`)은 `403` + `data.code = "SUSPENDED_ACCOUNT"`("이용이 정지된 계정입니다.")로 거절하고, `data.reason`에 정지 사유를 담습니다(`{ "code": "SUSPENDED_ACCOUNT", "reason": "욕설 게시글 반복" }`). 비밀번호가 틀리면 사유 없이 일반 로그인 실패와 같은 `401`입니다. 탈퇴 계정의 `403`은 `data.code = "WITHDRAWN_MEMBER"`이므로, 프론트는 이 코드일 때만 복구할지 묻습니다.
+> - 계정 복구 인증번호 받기(`/api/auth/restore/send-code`, `/api/auth/google/restore/send-code`)와 복구도 같은 `403`(사유 포함)으로 거절합니다(메일을 보내지 않음). Google 로그인 · 가입에서 같은 이메일의 정지된 이메일 계정이 있으면 탈퇴 안내가 아니라 "이미 가입된 계정"(`409`)으로 안내합니다.
+> - 이미 발급된 토큰도 바로 막기 위해, JWT 필터가 인증된 요청마다 회원 상태를 확인해 `SUSPENDED`면 `403` + `data.code = "SUSPENDED_ACCOUNT"`로 답합니다. 토큰을 붙여 보낸 요청이면 로그인 없이 볼 수 있는 API(게시글 목록 등)도 같은 `403`이므로, 프론트(`http.js`)는 이 코드를 받으면 저장된 토큰을 지우고 로그인 화면(`?reason=suspended`)으로 보냅니다. 이 응답에는 `reason`이 없습니다.
+> - 같은 조회로 역할도 확인합니다: 권한은 토큰의 `role` 클레임이 아니라 **DB의 `role`**로 만들므로, 관리자 권한을 회수하면 기존 토큰으로도 `/api/admin/**`가 바로 `403`입니다. 회원이 없거나 탈퇴(`INACTIVE`)한 토큰은 인증하지 않은 요청으로 처리해, 로그인이 필요한 API는 `401`("유효하지 않거나 만료된 토큰입니다.")이고 공개 GET은 비로그인으로 응답합니다.
 > - 정지된 회원의 글 · 댓글은 닉네임 그대로 보이며(필요하면 8-2에서 개별로 숨김), 공개 프로필 조회 · 팔로우 목록 · 팔로우 대상에서도 빠지지 않습니다.
 > - 탈퇴 · 복구용 상태 변경 쿼리는 정지된 회원을 바꾸지 않으므로, 정지 해제는 이 API로만 할 수 있습니다.
 >
@@ -264,7 +269,15 @@
 | F1319 | 선택 | `POST` | `/api/admin/boards/notice` | 관리자 | 공지글 작성 (`boardType`, `title`, `content`) → `201`, 작성된 게시글. `notice = true`로 저장되어 게시글 목록 첫 페이지 상단에 고정 |
 | F1319 | 선택 | `PATCH` | `/api/admin/boards/{boardId}/notice` | 관리자 | 기존 게시글 공지 고정 / 해제 (`{ "notice": true }`) → `{ boardId, notice }` |
 
-> **구현 상태**: 8-1 · 8-2의 `MVP` 항목은 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). `선택` 항목은 미구현입니다. 일반 회원의 글 수정 · 삭제와 댓글 작성은 숨긴 글에도 그대로 동작합니다(작성자 본인 확인만 함).
+> **구현 상태**: 8-1 · 8-2의 `MVP` 항목은 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). `선택` 항목은 미구현입니다.
+>
+> **숨긴 글 · 댓글과 일반 API** (관리자 API는 아래와 관계없이 모두 가능):
+>
+> | 대상 | 숨긴 글 | 숨긴 댓글 |
+> |---|---|---|
+> | 상세 · 댓글 목록 · 댓글 작성 | `404` `BOARD_NOT_FOUND` | 목록에 안내 문구로 표시 |
+> | 작성자 수정 | `404` `BOARD_NOT_FOUND` (숨긴 글에 달린 댓글 수정도 `404`) | `403` "관리자가 숨긴 댓글은 수정할 수 없습니다." |
+> | 작성자 삭제 | 허용 (숨긴 글에 달린 댓글 삭제도 허용) | 허용 |
 >
 > 관리자는 다른 회원 명의로 글 · 댓글을 **작성 · 수정할 수 없습니다**. 관리자 조치는 숨김 · 삭제 · 공지 지정뿐입니다. 숨김 처리를 우선 쓰고, 삭제는 복구가 필요 없을 때만 씁니다.
 

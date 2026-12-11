@@ -34,6 +34,7 @@ class AuthServiceSuspendedTest {
     private static final String EMAIL = "user@resolve.com";
     private static final String PASSWORD = "Passw0rd!";
     private static final String ID_TOKEN = "google-id-token";
+    private static final String REASON = "커뮤니티 운영 정책 위반";
 
     private MemberMapper memberMapper;
     private EmailVerificationService emailVerificationService;
@@ -58,13 +59,13 @@ class AuthServiceSuspendedTest {
     private void suspendedLocalMember() {
         when(memberMapper.findByEmail(EMAIL)).thenReturn(Member.builder()
                 .memberId(1L).email(EMAIL).password("hashed").provider(Member.PROVIDER_LOCAL)
-                .role(Member.ROLE_USER).status(Member.STATUS_SUSPENDED).build());
+                .role(Member.ROLE_USER).status(Member.STATUS_SUSPENDED).suspendedReason(REASON).build());
     }
 
     private void suspendedGoogleMember() {
         when(memberMapper.findByProvider(Member.PROVIDER_GOOGLE, "sub-1")).thenReturn(Member.builder()
                 .memberId(2L).email("user@gmail.com").provider(Member.PROVIDER_GOOGLE).providerId("sub-1")
-                .role(Member.ROLE_USER).status(Member.STATUS_SUSPENDED).build());
+                .role(Member.ROLE_USER).status(Member.STATUS_SUSPENDED).suspendedReason(REASON).build());
     }
 
     private static void assertSuspended(Runnable action) {
@@ -78,6 +79,37 @@ class AuthServiceSuspendedTest {
         assertThat(ErrorCode.SUSPENDED_ACCOUNT.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(ErrorCode.SUSPENDED_ACCOUNT.isCodeExposed()).isTrue();
         assertThat(ErrorCode.SUSPENDED_ACCOUNT.getMessage()).isEqualTo("이용이 정지된 계정입니다.");
+    }
+
+    @Test
+    void 비밀번호가_맞으면_정지_사유를_함께_알려_준다() {
+        suspendedLocalMember();
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, PASSWORD)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("reason").isEqualTo(REASON);
+        assertThatThrownBy(() -> authService.restore(new RestoreRequest(EMAIL, PASSWORD, "123456")))
+                .extracting("reason").isEqualTo(REASON);
+    }
+
+    @Test
+    void Google_이_본인을_확인하면_정지_사유를_함께_알려_준다() {
+        suspendedGoogleMember();
+
+        assertThatThrownBy(() -> googleAuthService.login(ID_TOKEN))
+                .isInstanceOf(BusinessException.class)
+                .extracting("reason").isEqualTo(REASON);
+        assertThatThrownBy(() -> googleAuthService.restore(new GoogleRestoreRequest(ID_TOKEN, "123456")))
+                .extracting("reason").isEqualTo(REASON);
+    }
+
+    @Test
+    void 비밀번호가_틀리면_정지_사유를_알려_주지_않는다() {
+        suspendedLocalMember();
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong-password")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode", "reason").containsExactly(ErrorCode.LOGIN_FAILED, null);
     }
 
     @Test
