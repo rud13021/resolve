@@ -34,7 +34,14 @@ public record ApiResponse<T>(boolean success, T data, String message) {
 
     /** field · code 중 하나라도 있으면 data 로 내려가고, 둘 다 없으면 data 는 null 이다. */
     public static ApiResponse<ErrorDetail> fail(String message, String field, String code) {
-        ErrorDetail detail = field != null || code != null ? new ErrorDetail(field, code) : null;
+        return fail(message, field, code, null);
+    }
+
+    /** reason 은 오류에 덧붙이는 사유 (예: 정지 사유). field · code · reason 이 모두 없으면 data 는 null 이다. */
+    public static ApiResponse<ErrorDetail> fail(String message, String field, String code, String reason) {
+        ErrorDetail detail = field != null || code != null || reason != null
+                ? new ErrorDetail(field, code, reason)
+                : null;
         return new ApiResponse<>(false, detail, message);
     }
 }

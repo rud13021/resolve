@@ -80,14 +80,14 @@ erDiagram
 | **수학 마스터** | `math_concepts`         | 초·중·고 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`)                                                | 지식 그래프 노드          |
 | **수학 마스터** | `math_concept_edges`    | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                 | 지식 그래프 엣지          |
 | **수학 마스터** | `math_problems`         | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`)                       | 문제 풀이 / 추천 / 트레일 |
-| **회원/소셜**   | `member`                | 회원 정보 (`email` 로그인 ID, `password` BCrypt, `school_level`, `daily_goal_count`, `role`, `status`)                         | F1306~F1310               |
+| **회원/소셜**   | `member`                | 회원 정보 (`email` 로그인 ID, `password` BCrypt, `school_level`, `daily_goal_count`, `role`, `status`: `ACTIVE`/`INACTIVE`(탈퇴)/`SUSPENDED`(관리자 정지), `suspended_reason` · `suspended_at` · `suspended_by`) | F1306~F1310               |
 | **회원/소셜**   | `member_follow`         | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                             | F1311                     |
 | **학습/오답**   | `study_log`             | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                     | F1301~F1304               |
 | **학습/오답**   | `study_log_detail`      | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                         | F1301~F1305               |
 | **챌린지**      | `challenge`             | 학습 챌린지 (`creator_id`, `category`, `target_count`, `start_date`, `end_date`)                                               | F1312                     |
 | **챌린지**      | `challenge_participant` | 참여자 및 달성률 (`current_count`, `progress_rate`, `status`)                                                                  | F1313                     |
-| **커뮤니티**    | `board`                 | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그)                                          | F1314                     |
-| **커뮤니티**    | `comment`               | 게시글 댓글 (`board_id`, `member_id`, `content`)                                                                               | F1315                     |
+| **커뮤니티**    | `board`                 | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그, `is_hidden` 관리자 숨김, `is_notice` 공지) | F1314, F1319              |
+| **커뮤니티**    | `comment`               | 게시글 댓글 (`board_id`, `member_id`, `content`, `is_hidden` 관리자 숨김)                                                       | F1315, F1319              |
 | **AI 심화**     | `ai_coaching_log`       | RAG 튜터 & Vision 손글씨 채점 로그 (`coaching_type`: `RAG_TUTOR`/`VISION_GRADING`, `traced_concept_ids` JSON, `partial_score`) | F1316~F1317               |
 | **AI 심화**     | `ai_weekly_report`      | 주간 메타인지 리포트 (`weak_category`, `root_concept_id`, `summary_json` JSON, `ai_report_content`)                            | 주간 AI 리포트            |
 

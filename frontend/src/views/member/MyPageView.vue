@@ -24,9 +24,13 @@ import {
 const auth = useAuthStore()
 const router = useRouter()
 
-/* ───── 프로필 불러오기 ───── */
+/* ───── 프로필 불러오기 ─────
+ * 화면에 들어오면 저장된 정보(auth.member)로 먼저 채우고, 서버에서 최신 정보를 받아 다시 채운다.
+ * 이번 방문에서 최신 정보를 받기 전에는 프로필 · 아이디 폼을 잠근다. (오래된 값으로 덮어쓰지 않게)
+ * 비밀번호 변경과 탈퇴는 서버가 직접 확인하므로 잠그지 않는다. */
 const loading = ref(true)
 const loadError = ref('')
+const profileReady = ref(false)
 const member = computed(() => auth.member)
 // Google 로 가입한 회원은 비밀번호가 없어 비밀번호 변경을 보여 주지 않는다.
 const isGoogleMember = computed(() => auth.member?.provider === 'GOOGLE')
@@ -38,6 +42,7 @@ async function loadProfile() {
   try {
     const me = await auth.fetchMe()
     resetProfileForm()
+    profileReady.value = true
     loadFollowCounts(me.memberId)
   } catch (error) {
     loadError.value = getErrorMessage(error, '회원 정보를 불러오지 못했어요.')
@@ -56,7 +61,10 @@ async function loadFollowCounts(memberId) {
   }
 }
 
-onMounted(loadProfile)
+onMounted(() => {
+  resetProfileForm()
+  loadProfile()
+})
 
 /* ───── 프로필 · 학습 목표 수정 ───── */
 const profile = reactive({
@@ -144,6 +152,7 @@ function revertProfileForm() {
 }
 
 async function saveProfile() {
+  if (!profileReady.value) return
   profileMessage.value = { type: '', text: '' }
   profileValidation.validateAll()
 
@@ -163,7 +172,8 @@ async function saveProfile() {
     const { data } = await updateMe({
       nickname,
       schoolLevel: profile.schoolLevel,
-      grade: profile.grade || null,
+      // 비운 학년 · 학습 목표는 '' 로 보내 지운다. (서버가 NULL 로 저장 · null 을 보내면 기존 값이 남는다)
+      grade: profile.grade,
       targetLevel: profile.targetLevel.trim(),
       dailyGoalCount: Number(profile.dailyGoalCount),
     })
@@ -230,6 +240,7 @@ const loginIdError = computed(
 )
 
 async function saveLoginId() {
+  if (!profileReady.value) return
   loginIdMessage.value = { type: '', text: '' }
   loginIdValidation.validateAll()
 
@@ -339,7 +350,7 @@ const withdrawError = ref('')
 async function onWithdraw() {
   withdrawError.value = ''
   const ok = window.confirm(
-    '정말 탈퇴하시겠어요?\n탈퇴하면 같은 계정으로 다시 로그인할 수 없어요. 작성한 글과 댓글은 "탈퇴한 회원"으로 남아요.',
+    '정말 탈퇴하시겠어요?\n탈퇴하면 로그아웃되고, 작성한 글과 댓글은 "탈퇴한 회원"으로 표시돼요.\n나중에 다시 로그인하면 이메일 인증을 거쳐 계정을 복구할 수 있어요.',
   )
   if (!ok) return
 
@@ -368,6 +379,14 @@ async function onWithdraw() {
     </div>
 
     <template v-else-if="member">
+      <!-- 저장된 정보는 있지만 최신 정보를 불러오지 못했을 때: 수정은 잠그고 다시 시도하게 한다. -->
+      <div v-if="loadError" class="alert alert-error load-warning" role="alert">
+        <p>최신 회원 정보를 불러오지 못해 수정할 수 없어요. {{ loadError }}</p>
+        <button class="btn btn-secondary" type="button" :disabled="loading" @click="loadProfile">
+          {{ loading ? '불러오는 중…' : '다시 시도' }}
+        </button>
+      </div>
+
       <!-- 프로필 요약 -->
       <div class="card summary">
         <div class="avatar" aria-hidden="true">{{ member.nickname.charAt(0) }}</div>
@@ -395,96 +414,101 @@ async function onWithdraw() {
 
       <!-- 프로필 · 학습 목표 수정 -->
       <div class="card">
-        <h2 class="section-title">프로필 · 학습 목표</h2>
+        <h2 class="section-title">
+          프로필 · 학습 목표
+          <span v-if="loading" class="loading-hint" role="status">불러오는 중…</span>
+        </h2>
         <form class="form" novalidate @submit.prevent="saveProfile">
-          <div class="form-row">
-            <FormField id="email" v-slot="{ aria }" label="이메일">
-              <input v-bind="aria" class="input" :value="member.email" disabled />
-            </FormField>
-            <FormField
-              id="nickname"
-              v-slot="{ aria, invalid }"
-              label="닉네임"
-              :error="profileErrors.nickname"
-              :status="nicknameStatus"
+          <fieldset class="form-lock" :disabled="!profileReady">
+            <div class="form-row">
+              <FormField id="email" v-slot="{ aria }" label="이메일">
+                <input v-bind="aria" class="input" :value="member.email" disabled />
+              </FormField>
+              <FormField
+                id="nickname"
+                v-slot="{ aria, invalid }"
+                label="닉네임"
+                :error="profileErrors.nickname"
+                :status="nicknameStatus"
+              >
+                <input
+                  v-bind="aria"
+                  v-model="profile.nickname"
+                  class="input"
+                  :class="{ invalid }"
+                  autocomplete="nickname"
+                  :maxlength="NICKNAME_MAX_LENGTH"
+                  @blur="onNicknameBlur"
+                />
+              </FormField>
+            </div>
+
+            <div class="form-row">
+              <FormField id="schoolLevel" v-slot="{ aria }" label="학교급">
+                <select v-bind="aria" v-model="profile.schoolLevel" class="input">
+                  <option v-for="level in SCHOOL_LEVELS" :key="level" :value="level">
+                    {{ level }}
+                  </option>
+                </select>
+              </FormField>
+              <FormField id="grade" v-slot="{ aria }" label="학년" optional>
+                <select v-bind="aria" v-model="profile.grade" class="input">
+                  <option value="">선택해 주세요</option>
+                  <option v-for="grade in gradeOptions" :key="grade" :value="grade">
+                    {{ grade }}
+                  </option>
+                </select>
+              </FormField>
+            </div>
+
+            <div class="form-row">
+              <FormField id="targetLevel" v-slot="{ aria }" label="학습 목표" optional>
+                <input
+                  v-bind="aria"
+                  v-model="profile.targetLevel"
+                  class="input"
+                  maxlength="100"
+                  placeholder="예: 내신 1등급"
+                />
+              </FormField>
+              <FormField
+                id="dailyGoalCount"
+                v-slot="{ aria, invalid }"
+                label="하루 목표 문항 수"
+                :error="profileErrors.dailyGoalCount"
+              >
+                <input
+                  v-bind="aria"
+                  v-model.number="profile.dailyGoalCount"
+                  class="input"
+                  :class="{ invalid }"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="100"
+                  @blur="profileValidation.blur('dailyGoalCount')"
+                />
+              </FormField>
+            </div>
+
+            <p
+              v-if="profileMessage.text"
+              class="alert"
+              :class="profileMessage.type === 'success' ? 'alert-success' : 'alert-error'"
+              role="status"
             >
-              <input
-                v-bind="aria"
-                v-model="profile.nickname"
-                class="input"
-                :class="{ invalid }"
-                autocomplete="nickname"
-                :maxlength="NICKNAME_MAX_LENGTH"
-                @blur="onNicknameBlur"
-              />
-            </FormField>
-          </div>
+              {{ profileMessage.text }}
+            </p>
 
-          <div class="form-row">
-            <FormField id="schoolLevel" v-slot="{ aria }" label="학교급">
-              <select v-bind="aria" v-model="profile.schoolLevel" class="input">
-                <option v-for="level in SCHOOL_LEVELS" :key="level" :value="level">
-                  {{ level }}
-                </option>
-              </select>
-            </FormField>
-            <FormField id="grade" v-slot="{ aria }" label="학년">
-              <select v-bind="aria" v-model="profile.grade" class="input">
-                <option value="">선택해 주세요</option>
-                <option v-for="grade in gradeOptions" :key="grade" :value="grade">
-                  {{ grade }}
-                </option>
-              </select>
-            </FormField>
-          </div>
-
-          <div class="form-row">
-            <FormField id="targetLevel" v-slot="{ aria }" label="학습 목표">
-              <input
-                v-bind="aria"
-                v-model="profile.targetLevel"
-                class="input"
-                maxlength="100"
-                placeholder="예: 내신 1등급"
-              />
-            </FormField>
-            <FormField
-              id="dailyGoalCount"
-              v-slot="{ aria, invalid }"
-              label="하루 목표 문항 수"
-              :error="profileErrors.dailyGoalCount"
-            >
-              <input
-                v-bind="aria"
-                v-model.number="profile.dailyGoalCount"
-                class="input"
-                :class="{ invalid }"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max="100"
-                @blur="profileValidation.blur('dailyGoalCount')"
-              />
-            </FormField>
-          </div>
-
-          <p
-            v-if="profileMessage.text"
-            class="alert"
-            :class="profileMessage.type === 'success' ? 'alert-success' : 'alert-error'"
-            role="status"
-          >
-            {{ profileMessage.text }}
-          </p>
-
-          <div class="actions">
-            <button class="btn btn-secondary" type="button" @click="revertProfileForm">
-              되돌리기
-            </button>
-            <button class="btn btn-primary" type="submit" :disabled="profileSaving">
-              {{ profileSaving ? '저장 중…' : '저장' }}
-            </button>
-          </div>
+            <div class="actions">
+              <button class="btn btn-secondary" type="button" @click="revertProfileForm">
+                되돌리기
+              </button>
+              <button class="btn btn-primary" type="submit" :disabled="profileSaving">
+                {{ profileSaving ? '저장 중…' : '저장' }}
+              </button>
+            </div>
+          </fieldset>
         </form>
       </div>
 
@@ -496,37 +520,39 @@ async function onWithdraw() {
           >(으)로 설정되었어요. 이제 이메일 대신 아이디로도 로그인할 수 있어요.
         </p>
         <form v-else class="form" novalidate @submit.prevent="saveLoginId">
-          <FormField
-            id="loginId"
-            v-slot="{ aria, invalid }"
-            label="아이디"
-            :error="loginIdError"
-            :status="loginIdStatus"
-            hint="이메일 대신 로그인에 쓸 수 있어요. 영문 소문자로 시작하는 4~20자 (영문 소문자 · 숫자 · 밑줄). 한 번 정하면 바꿀 수 없어요."
-          >
-            <input
-              v-bind="aria"
-              v-model="loginIdForm.loginId"
-              class="input"
-              :class="{ invalid }"
-              type="text"
-              autocomplete="username"
-              autocapitalize="none"
-              spellcheck="false"
-              :maxlength="LOGIN_ID_MAX_LENGTH"
-              @blur="onLoginIdBlur"
-            />
-          </FormField>
+          <fieldset class="form-lock" :disabled="!profileReady">
+            <FormField
+              id="loginId"
+              v-slot="{ aria, invalid }"
+              label="아이디"
+              :error="loginIdError"
+              :status="loginIdStatus"
+              hint="이메일 대신 로그인에 쓸 수 있어요. 영문 소문자로 시작하는 4~20자 (영문 소문자 · 숫자 · 밑줄). 한 번 정하면 바꿀 수 없어요."
+            >
+              <input
+                v-bind="aria"
+                v-model="loginIdForm.loginId"
+                class="input"
+                :class="{ invalid }"
+                type="text"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+                :maxlength="LOGIN_ID_MAX_LENGTH"
+                @blur="onLoginIdBlur"
+              />
+            </FormField>
 
-          <p v-if="loginIdMessage.text" class="alert alert-error" role="alert">
-            {{ loginIdMessage.text }}
-          </p>
+            <p v-if="loginIdMessage.text" class="alert alert-error" role="alert">
+              {{ loginIdMessage.text }}
+            </p>
 
-          <div class="actions">
-            <button class="btn btn-primary" type="submit" :disabled="loginIdSaving">
-              {{ loginIdSaving ? '저장 중…' : '아이디 설정' }}
-            </button>
-          </div>
+            <div class="actions">
+              <button class="btn btn-primary" type="submit" :disabled="loginIdSaving">
+                {{ loginIdSaving ? '저장 중…' : '아이디 설정' }}
+              </button>
+            </div>
+          </fieldset>
         </form>
       </div>
 
@@ -615,7 +641,7 @@ async function onWithdraw() {
       <div class="card danger-zone">
         <div>
           <h2 class="section-title">회원 탈퇴</h2>
-          <p class="meta">탈퇴하면 같은 계정으로 다시 로그인할 수 없어요.</p>
+          <p class="meta">탈퇴해도 다시 로그인하면 이메일 인증을 거쳐 계정을 복구할 수 있어요.</p>
           <p v-if="withdrawError" class="alert alert-error" role="alert">{{ withdrawError }}</p>
         </div>
         <button class="btn btn-danger" type="button" :disabled="withdrawing" @click="onWithdraw">
@@ -689,6 +715,37 @@ async function onWithdraw() {
 .section-title {
   font-size: 17px;
   margin-bottom: 16px;
+}
+
+.loading-hint {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-sub);
+}
+
+/* 폼 잠금용 fieldset: 기본 테두리 · 여백 없이 form 의 세로 배치를 그대로 따른다. */
+.form-lock {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.load-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.load-warning p {
+  margin: 0;
+}
+
+.load-warning .btn {
+  flex-shrink: 0;
 }
 
 .actions {

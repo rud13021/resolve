@@ -40,3 +40,34 @@ export function getErrorCode(error) {
 export function isWithdrawnPasswordAccountError(error) {
   return error?.response?.status === 409 && getErrorCode(error) === 'WITHDRAWN_PASSWORD_ACCOUNT'
 }
+
+/** 비밀번호(또는 Google)는 맞았지만 탈퇴한 계정 (403 WITHDRAWN_MEMBER) → 복구할지 묻는다 */
+export function isWithdrawnMemberError(error) {
+  return error?.response?.status === 403 && getErrorCode(error) === 'WITHDRAWN_MEMBER'
+}
+
+/** 관리자가 정지한 계정 (403 SUSPENDED_ACCOUNT). 로그인 · 복구 · 로그인한 채로 보낸 요청에서 온다. */
+export function isSuspendedAccountError(error) {
+  return error?.response?.status === 403 && getErrorCode(error) === 'SUSPENDED_ACCOUNT'
+}
+
+/**
+ * 정지 안내 문구. 로그인 · 복구 응답에는 본인 확인이 끝난 경우에만 정지 사유(data.reason)가 들어 있다.
+ * 예: "이용이 정지된 계정이에요. 사유: 운영 정책 위반. 문의가 필요하면 관리자에게 연락해 주세요."
+ */
+export function getSuspendedMessage(error) {
+  const reason = error?.response?.data?.data?.reason?.trim().replace(/[.。]+$/, '')
+  const reasonText = reason ? ` 사유: ${reason}.` : ''
+  return `이용이 정지된 계정이에요.${reasonText} 문의가 필요하면 관리자에게 연락해 주세요.`
+}
+
+/**
+ * 관리자 API 오류 메시지. 403 은 대부분 "토큰에 관리자 권한이 없음"(DB 에서 역할만 바꾸고 다시 로그인하지 않음)이라
+ * 다시 로그인하라고 안내한다. 정지된 계정의 403(SUSPENDED_ACCOUNT)은 서버 메시지를 그대로 보여 준다.
+ */
+export function getAdminErrorMessage(error, fallback) {
+  if (error?.response?.status === 403 && getErrorCode(error) !== 'SUSPENDED_ACCOUNT') {
+    return '관리자 권한이 확인되지 않았어요. 다시 로그인해 주세요.'
+  }
+  return getErrorMessage(error, fallback)
+}

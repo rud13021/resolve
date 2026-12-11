@@ -40,10 +40,12 @@ public class SecurityErrorResponder implements AuthenticationEntryPoint, AccessD
         write(response, ErrorCode.FORBIDDEN);
     }
 
-    private void write(HttpServletResponse response, ErrorCode errorCode) throws IOException {
+    /** 오류 응답을 쓴다. GlobalExceptionHandler 와 같이 codeExposed 인 오류는 data.code 를 함께 내려 준다. */
+    public void write(HttpServletResponse response, ErrorCode errorCode) throws IOException {
         response.setStatus(errorCode.getStatus().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        objectMapper.writeValue(response.getWriter(), ApiResponse.fail(errorCode.getMessage()));
+        String code = errorCode.isCodeExposed() ? errorCode.name() : null;
+        objectMapper.writeValue(response.getWriter(), ApiResponse.fail(errorCode.getMessage(), errorCode.getField(), code));
     }
 }

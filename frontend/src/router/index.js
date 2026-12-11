@@ -5,6 +5,7 @@ import HomeView from '@/views/HomeView.vue'
 /**
  * meta.requiresAuth: true  → 로그인 필요 (없으면 로그인 페이지로)
  * meta.guestOnly: true     → 비로그인 전용 (로그인 상태면 홈으로)
+ * meta.requiresAdmin: true → 관리자 전용 (관리자가 아니면 홈으로. 화면 보호용이고 실제 권한은 서버가 확인한다)
  * 각 화면은 담당자가 구현하면서 placeholder 를 교체한다.
  */
 const router = createRouter({
@@ -121,6 +122,13 @@ const router = createRouter({
       component: () => import('@/views/dashboard/DashboardView.vue'),
       meta: { requiresAuth: true },
     },
+    // 관리자 (김영효)
+    {
+      path: '/admin/boards',
+      name: 'admin-boards',
+      component: () => import('@/views/admin/AdminBoardListView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
     // 3분 개념 진단 (최경환)
     {
       path: '/diagnostic',
@@ -143,6 +151,9 @@ router.beforeEach((to) => {
     // (새로고침 직후 토큰이 만료된 것으로 확인된 경우에도 만료 안내가 나오도록 store 의 sessionExpired 를 본다)
     const reason = auth.sessionExpired ? 'expired' : 'required'
     return { name: 'login', query: { redirect: to.fullPath, reason } }
+  }
+  if (to.meta.requiresAdmin && !auth.isAdmin) {
+    return { name: 'home' }
   }
   if (to.meta.guestOnly && auth.isLoggedIn) {
     return { name: 'home' }

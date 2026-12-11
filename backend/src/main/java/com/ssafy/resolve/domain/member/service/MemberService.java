@@ -3,6 +3,7 @@ package com.ssafy.resolve.domain.member.service;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.dto.Member;
 import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
+import com.ssafy.resolve.domain.member.dto.MemberProfileUpdate;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
 import com.ssafy.resolve.domain.member.mapper.MemberMapper;
@@ -30,12 +31,12 @@ public class MemberService {
     }
 
     /**
-     * 회원 공개 프로필 조회 (팔로우 버튼 · 팔로워 수 표시용). 탈퇴한 회원이면 404.
+     * 회원 공개 프로필 조회 (팔로우 버튼 · 팔로워 수 표시용). 탈퇴한 회원이면 404. (정지된 회원은 조회된다)
      * @param loginMemberId 로그인하지 않았으면 null
      */
     public MemberProfileResponse getProfile(Long targetId, Long loginMemberId) {
         Member target = memberMapper.findById(targetId);
-        if (target == null || !target.isActive()) {
+        if (target == null || target.isWithdrawn()) {
             throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
         }
         boolean me = targetId.equals(loginMemberId);
@@ -75,14 +76,18 @@ public class MemberService {
             throw new BusinessException(ErrorCode.NEW_PASSWORD_REQUIRED);
         }
 
+        // 학년 · 학습 목표: null = 바꾸지 않음, "" 또는 공백 = 지움(NULL), 그 외 = 앞뒤 공백을 뺀 값
+        // (빈 값도 "지우기" 라는 변경이므로 hasProfileChanges 가 변경으로 본다)
         if (hasProfileChanges(request)) {
-            Member changes = Member.builder()
+            MemberProfileUpdate changes = MemberProfileUpdate.builder()
                     .memberId(memberId)
                     .nickname(request.nickname())
                     .schoolLevel(request.schoolLevel())
-                    .grade(request.grade())
-                    .targetLevel(request.targetLevel())
                     .dailyGoalCount(request.dailyGoalCount())
+                    .gradeChanged(request.grade() != null)
+                    .grade(blankToNull(request.grade()))
+                    .targetLevelChanged(request.targetLevel() != null)
+                    .targetLevel(blankToNull(request.targetLevel()))
                     .build();
             memberMapper.updateProfile(changes);
         }
@@ -135,6 +140,11 @@ public class MemberService {
     private boolean hasProfileChanges(MemberUpdateRequest request) {
         return request.nickname() != null || request.schoolLevel() != null || request.grade() != null
                 || request.targetLevel() != null || request.dailyGoalCount() != null;
+    }
+
+    /** 앞뒤 공백을 빼고, 남는 글자가 없으면 null (DB 에는 NULL 로 저장) */
+    private static String blankToNull(String value) {
+        return StringUtils.hasText(value) ? value.strip() : null;
     }
 
     private void changePassword(Member member, String currentPassword, String newPassword) {

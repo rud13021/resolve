@@ -26,6 +26,13 @@ const filters = computed(() => ({
 }))
 
 const keywordInput = ref('')
+
+// 상세 화면에서 관리자가 글을 숨기거나 삭제하고 넘어오면 history state 로 안내 문구를 받는다.
+// 새로고침했을 때 다시 뜨지 않도록 읽은 뒤 state 에서 지운다.
+const notice = ref(window.history.state?.notice ?? '')
+if (notice.value) {
+  window.history.replaceState({ ...window.history.state, notice: undefined }, '')
+}
 const result = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
@@ -155,6 +162,8 @@ const hasFilter = computed(
       </button>
     </p>
 
+    <p v-if="notice" class="alert alert-success notice" role="status">{{ notice }}</p>
+
     <div class="card list-card">
       <div v-if="loading" class="state-box">게시글을 불러오는 중…</div>
 
@@ -208,6 +217,10 @@ const hasFilter = computed(
 </template>
 
 <style scoped>
+.notice {
+  margin-bottom: 12px;
+}
+
 .board-page {
   max-width: 880px;
   margin: 0 auto;
