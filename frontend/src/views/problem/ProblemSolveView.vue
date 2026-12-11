@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { getCoachingLogs, requestAiTutor, requestVisionGrade } from '@/api/ai'
 import { getProblem, getProblemConcepts, getProblemRecommend } from '@/api/problem'
 import { submitProblem } from '@/api/study'
 import MathContent from '@/components/common/MathContent.vue'
 import ConceptTreePanel from '@/components/study/ConceptTreePanel.vue'
+import HandwritingPad from '@/components/study/HandwritingPad.vue'
 import MarkdownMath from '@/components/study/MarkdownMath.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
@@ -49,12 +50,15 @@ let tutorStageTimer = null
 const tutorResult = ref(null)
 const tutorError = ref('')
 
-// 손글씨 Vision 채점 상태 & 단계 안내
+// 손글씨 Vision 채점 상태 (웹 연습장 + 사진 업로드 2모드)
 const VISION_STAGES = [
   '손글씨 이미지를 정방향 보정하고 전송하고 있어요…',
   '풀이 노트의 수식을 OCR로 줄 단위 인식하고 있어요…',
   '단계별 논리 검산과 부분점수를 채점하고 있어요…',
 ]
+const visionInputMode = ref('pad') // 'pad' | 'upload'
+const handwritingPadRef = ref(null)
+const padHasContent = ref(false)
 const visionFile = ref(null)
 const visionPreviewUrl = ref('')
 const visionRotation = ref(0)
@@ -69,6 +73,11 @@ const visionAlbumInputRef = ref(null)
 
 // 이 문제의 과거 AI 이력
 const coachingHistory = ref([])
+
+const canSubmitVision = computed(() => {
+  if (visionLoading.value) return false
+  return visionInputMode.value === 'pad' ? padHasContent.value : Boolean(visionFile.value)
+})
 
 const parsedChoices = computed(() => {
   const raw = problem.value?.choices
@@ -119,13 +128,33 @@ function stopStageTimers() {
   }
 }
 
-function openClinicTab(tab) {
+function openClinicTab(tab, visionMode = null) {
   activeTab.value = tab
+  if (tab === 'vision' && visionMode) {
+    visionInputMode.value = visionMode
+  }
   clinicCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const VALID_CLINIC_TABS = new Set(['concepts', 'tutor', 'vision'])
+
+function applyRouteTabQuery({ scroll = false } = {}) {
+  const tab = String(route.query.tab || '')
+  if (!VALID_CLINIC_TABS.has(tab)) return
+  activeTab.value = tab
+  if (tab === 'vision' && (route.query.mode === 'pad' || route.query.mode === 'upload')) {
+    visionInputMode.value = route.query.mode
+  }
+  if (scroll) {
+    nextTick(() => {
+      clinicCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
 }
 
 function resetLocalState() {
   stopStageTimers()
+  activeTab.value = 'concepts'
   submittedAnswer.value = ''
   submitResult.value = null
   submitError.value = ''
@@ -133,6 +162,8 @@ function resetLocalState() {
   tutorResult.value = null
   tutorError.value = ''
   clearVisionFile()
+  handwritingPadRef.value?.clearCanvas()
+  padHasContent.value = false
   visionAnswer.value = ''
   visionResult.value = null
   visionError.value = ''
@@ -161,6 +192,9 @@ async function loadProblemData() {
     errorMessage.value = getErrorMessage(error, '문제를 불러오지 못했어요.')
   } finally {
     loading.value = false
+    if (problem.value) {
+      applyRouteTabQuery({ scroll: true })
+    }
   }
 }
 
@@ -281,7 +315,8 @@ async function prepareUploadImage(file, degrees) {
     const img = await new Promise((resolve, reject) => {
       const el = new Image()
       el.onload = () => resolve(el)
-      el.onerror = () => reject(new Error('이미지 형식을 브라우저에서 읽을 수 없어요. JPG/PNG 사진으로 선택해 주세요.'))
+      el.onerror = () =>
+        reject(new Error('이미지 형식을 브라우저에서 읽을 수 없어요. JPG/PNG 사진으로 선택해 주세요.'))
       el.src = objectUrl
     })
 
@@ -317,10 +352,21 @@ async function prepareUploadImage(file, degrees) {
 
 async function handleVisionGrade() {
   visionError.value = ''
-  if (!visionFile.value) {
-    visionError.value = '손글씨 풀이 사진을 먼저 선택해 주세요.'
-    return
+  let uploadImage = null
+
+  if (visionInputMode.value === 'pad') {
+    uploadImage = await handwritingPadRef.value?.exportImageFile(`solve-${problemId.value}.png`)
+    if (!uploadImage) {
+      visionError.value = '웹 연습장에 풀이 과정을 먼저 작성해 주세요.'
+      return
+    }
+  } else {
+    if (!visionFile.value) {
+      visionError.value = '손글씨 풀이 사진을 먼저 선택해 주세요.'
+      return
+    }
   }
+
   visionLoading.value = true
   visionStageIdx.value = 0
   if (visionStageTimer !== null) window.clearInterval(visionStageTimer)
@@ -331,7 +377,9 @@ async function handleVisionGrade() {
   }, 4200)
 
   try {
-    const uploadImage = await prepareUploadImage(visionFile.value, visionRotation.value)
+    if (visionInputMode.value === 'upload') {
+      uploadImage = await prepareUploadImage(visionFile.value, visionRotation.value)
+    }
     const { data } = await requestVisionGrade({
       problemId: problemId.value,
       image: uploadImage,
@@ -352,6 +400,14 @@ async function handleVisionGrade() {
 }
 
 watch(problemId, loadProblemData)
+watch(
+  () => [route.query.tab, route.query.mode],
+  () => {
+    if (!loading.value && problem.value) {
+      applyRouteTabQuery({ scroll: true })
+    }
+  },
+)
 onMounted(loadProblemData)
 onBeforeUnmount(() => {
   stopTimer()
@@ -368,10 +424,15 @@ onBeforeUnmount(() => {
         <span class="back-arrow" aria-hidden="true">←</span>
         문제은행으로
       </RouterLink>
-      <div v-if="problem" class="timer-pill" aria-live="off">
-        <span class="timer-dot" aria-hidden="true"></span>
-        <span>풀이 시간</span>
-        <strong>{{ formattedTimer }}</strong>
+      <div v-if="problem" class="top-right">
+        <button type="button" class="pad-jump-btn" @click="openClinicTab('vision', 'pad')">
+          ✏️ 웹 연습장
+        </button>
+        <div class="timer-pill" aria-live="off">
+          <span class="timer-dot" aria-hidden="true"></span>
+          <span>풀이 시간</span>
+          <strong>{{ formattedTimer }}</strong>
+        </div>
       </div>
     </div>
 
@@ -485,7 +546,7 @@ onBeforeUnmount(() => {
             <button type="button" class="btn btn-secondary btn-sm" @click="openClinicTab('tutor')">
               AI 튜터 질문
             </button>
-            <button type="button" class="btn btn-secondary btn-sm" @click="openClinicTab('vision')">
+            <button type="button" class="btn btn-secondary btn-sm" @click="openClinicTab('vision', 'pad')">
               손글씨 첨삭
             </button>
           </div>
@@ -615,10 +676,12 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <!-- TAB 3: 손글씨 Vision 채점 -->
+        <!-- TAB 3: 손글씨 Vision 채점 (웹 연습장 + 사진 업로드) -->
         <div v-else class="tab-panel">
           <div v-if="!auth.isLoggedIn" class="login-guide">
-            <p>로그인하면 노트에 직접 푼 손글씨 사진을 올려 과정 부분점수와 오류 단계를 첨삭받을 수 있어요.</p>
+            <p>
+              로그인하면 웹 연습장에 직접 쓰거나 공책 풀이 사진을 올려 과정 부분점수와 오류 단계를 첨삭받을 수 있어요.
+            </p>
             <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-sm">
               로그인하고 손글씨 채점하기
             </RouterLink>
@@ -626,65 +689,92 @@ onBeforeUnmount(() => {
 
           <template v-else>
             <div class="vision-form">
-              <div class="upload-dropzone" :class="{ 'has-file': Boolean(visionFile) }">
-                <input ref="visionCameraInputRef" type="file" accept="image/*" capture="environment" class="sr-only"
-                  @change="onSelectVisionFile" />
-                <input ref="visionAlbumInputRef" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only"
-                  @change="onSelectVisionFile" />
-
-                <span class="upload-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
-                    <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
-                    <circle cx="12" cy="13" r="3.5" />
-                  </svg>
-                </span>
-
-                <div class="upload-copy">
-                  <strong>
-                    {{ visionFile ? visionFile.name : '손글씨 풀이 사진 촬영 또는 선택' }}
-                  </strong>
-                  <span>JPG · PNG · WEBP (최대 25MB · 자동 압축) · 회전하지 않아도 자동 보정 가능</span>
-                </div>
-
-                <div class="upload-btns">
-                  <button type="button" class="btn btn-primary btn-sm" @click="visionCameraInputRef?.click()">
-                    카메라 촬영
-                  </button>
-                  <button type="button" class="btn btn-secondary btn-sm" @click="visionAlbumInputRef?.click()">
-                    앨범 선택
-                  </button>
-                </div>
+              <!-- 입력 방식 전환 스위치 -->
+              <div class="vision-mode-bar" role="tablist" aria-label="풀이 입력 방식">
+                <button type="button" role="tab" :aria-selected="visionInputMode === 'pad'" class="vmode-btn"
+                  :class="{ active: visionInputMode === 'pad' }" @click="visionInputMode = 'pad'">
+                  ✏️ 웹 손글씨 · 수식 연습장
+                </button>
+                <button type="button" role="tab" :aria-selected="visionInputMode === 'upload'" class="vmode-btn"
+                  :class="{ active: visionInputMode === 'upload' }" @click="visionInputMode = 'upload'">
+                  📸 공책 사진 업로드 (카메라·앨범)
+                </button>
               </div>
 
-              <div v-if="visionPreviewUrl" class="preview-box">
-                <div class="preview-stage">
-                  <img :src="visionPreviewUrl" alt="손글씨 풀이 미리보기" class="preview-img"
-                    :style="{ transform: `rotate(${visionRotation}deg)` }" />
+              <!-- 모드 A: 웹 손글씨 + 수식 입력 연습장 (v-show로 전환 시 필기 보존) -->
+              <div v-show="visionInputMode === 'pad'">
+                <HandwritingPad ref="handwritingPadRef" :disabled="visionLoading" @change="padHasContent = $event" />
+              </div>
+
+              <!-- 모드 B: 기존 공책 사진 촬영 / 앨범 업로드 -->
+              <div v-show="visionInputMode === 'upload'" class="upload-mode-wrap">
+                <div class="upload-dropzone" :class="{ 'has-file': Boolean(visionFile) }">
+                  <input ref="visionCameraInputRef" type="file" accept="image/*" capture="environment" class="sr-only"
+                    @change="onSelectVisionFile" />
+                  <input ref="visionAlbumInputRef" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only"
+                    @change="onSelectVisionFile" />
+
+                  <span class="upload-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                      <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
+                      <circle cx="12" cy="13" r="3.5" />
+                    </svg>
+                  </span>
+
+                  <div class="upload-copy">
+                    <strong>
+                      {{ visionFile ? visionFile.name : '손글씨 풀이 사진 촬영 또는 선택' }}
+                    </strong>
+                    <span>JPG · PNG · WEBP (최대 25MB · 자동 압축) · 회전하지 않아도 자동 보정 가능</span>
+                  </div>
+
+                  <div class="upload-btns">
+                    <button type="button" class="btn btn-primary btn-sm" @click="visionCameraInputRef?.click()">
+                      카메라 촬영
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" @click="visionAlbumInputRef?.click()">
+                      앨범 선택
+                    </button>
+                  </div>
                 </div>
-                <div class="preview-controls">
-                  <p class="preview-guide">
-                    수식이 정방향으로 읽히도록 회전해 주세요. <strong>(현재 {{ visionRotation }}°)</strong>
-                  </p>
-                  <div class="rotate-btns">
-                    <button type="button" class="btn btn-secondary btn-sm" @click="rotateVisionImage(-90)">
-                      ↺ 왼쪽 90°
-                    </button>
-                    <button type="button" class="btn btn-secondary btn-sm" @click="rotateVisionImage(90)">
-                      ↻ 오른쪽 90°
-                    </button>
-                    <button type="button" class="btn btn-danger btn-sm" @click="clearVisionFile">
-                      사진 제거
-                    </button>
+
+                <div v-if="visionPreviewUrl" class="preview-box">
+                  <div class="preview-stage">
+                    <img :src="visionPreviewUrl" alt="손글씨 풀이 미리보기" class="preview-img"
+                      :style="{ transform: `rotate(${visionRotation}deg)` }" />
+                  </div>
+                  <div class="preview-controls">
+                    <p class="preview-guide">
+                      수식이 정방향으로 읽히도록 회전해 주세요. <strong>(현재 {{ visionRotation }}°)</strong>
+                    </p>
+                    <div class="rotate-btns">
+                      <button type="button" class="btn btn-secondary btn-sm" @click="rotateVisionImage(-90)">
+                        ↺ 왼쪽 90°
+                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" @click="rotateVisionImage(90)">
+                        ↻ 오른쪽 90°
+                      </button>
+                      <button type="button" class="btn btn-danger btn-sm" @click="clearVisionFile">
+                        사진 제거
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
 
+              <!-- 공통 제출 행 -->
               <div class="vision-submit-row">
                 <input v-model="visionAnswer" type="text" class="input vision-ans-input"
-                  placeholder="최종 답안 (선택 입력 — 사진에서 자동 인식)" />
-                <button type="button" class="btn btn-ai vision-submit-btn" :disabled="visionLoading || !visionFile"
+                  placeholder="최종 답안 (선택 입력 — 풀이에서 자동 인식)" />
+                <button type="button" class="btn btn-ai vision-submit-btn" :disabled="!canSubmitVision"
                   @click="handleVisionGrade">
-                  {{ visionLoading ? 'Vision 과정 채점 중…' : '손글씨 과정 채점 요청' }}
+                  {{
+                    visionLoading
+                      ? 'Vision 과정 채점 중…'
+                      : visionInputMode === 'pad'
+                        ? '연습장 풀이 Vision 채점 요청'
+                        : '사진 풀이 Vision 채점 요청'
+                  }}
                 </button>
               </div>
             </div>
@@ -783,6 +873,34 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pad-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: var(--color-ai, #6d28d9);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.pad-jump-btn:hover {
+  background: #ede9fe;
+  transform: translateY(-1px);
 }
 
 .back-link {
@@ -1254,6 +1372,47 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.vision-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.vmode-btn {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text-sub);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.vmode-btn:hover {
+  color: var(--color-text);
+}
+
+.vmode-btn.active {
+  background: var(--color-surface);
+  color: var(--color-ai, #6d28d9);
+  border-color: #ddd6fe;
+  box-shadow: var(--shadow-xs);
+}
+
+.upload-mode-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .textarea {
   height: auto;
   min-height: 92px;
@@ -1681,6 +1840,10 @@ onBeforeUnmount(() => {
   }
 
   .choices-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vision-mode-bar {
     grid-template-columns: 1fr;
   }
 

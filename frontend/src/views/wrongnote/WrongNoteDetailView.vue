@@ -5,9 +5,11 @@ import { getProblem } from '@/api/problem'
 import { getWrongNoteDetail, updateWrongNote, verifyWrongNote } from '@/api/wrongNote'
 import MathContent from '@/components/common/MathContent.vue'
 import ConceptTreePanel from '@/components/study/ConceptTreePanel.vue'
+import HandwritingPad from '@/components/study/HandwritingPad.vue'
 import { getErrorMessage } from '@/utils/error'
 
 const REASONS = ['개념부족', '계산실수', '문제오독', '시간부족']
+const NUM_TO_CIRCLE = { '1': '①', '2': '②', '3': '③', '4': '④', '5': '⑤' }
 
 const route = useRoute()
 const detailId = computed(() => Number(route.params.detailId))
@@ -25,17 +27,19 @@ const editForm = reactive({
 const saving = ref(false)
 const saveMessage = ref('')
 
-// 쌍둥이 극복 인증 상태
+// 쌍둥이 극복 인증 & 연습장 상태
 const selectedTwinId = ref(null)
 const twinDetail = ref(null)
 const twinLoading = ref(false)
 const twinAnswer = ref('')
+const twinStartedAt = ref(Date.now())
+const showTwinPad = ref(false)
+const twinPadRef = ref(null)
 const verifying = ref(false)
 const verifyResult = ref(null)
 const verifyError = ref('')
 
-const twinChoices = computed(() => {
-  const raw = twinDetail.value?.choices
+function parseChoices(raw) {
   if (!raw) return []
   const matches = [...raw.matchAll(/([①②③④⑤])\s*([\s\S]*?)(?=(?:\s*\/\s*)?[①②③④⑤]|$)/g)]
   if (matches.length >= 2) {
@@ -49,15 +53,47 @@ const twinChoices = computed(() => {
       })
   }
   return []
-})
+}
+
+function normalizeChoiceSymbol(raw) {
+  const trimmed = String(raw ?? '')
+    .trim()
+    .replace(/번$/, '')
+  return NUM_TO_CIRCLE[trimmed] || trimmed
+}
+
+const originChoices = computed(() => parseChoices(clinic.value?.choices))
+const twinChoices = computed(() => parseChoices(twinDetail.value?.choices))
+
+const normalizedCorrectSymbol = computed(() =>
+  normalizeChoiceSymbol(clinic.value?.wrongNote?.correctAnswer),
+)
+const normalizedMineSymbol = computed(() =>
+  normalizeChoiceSymbol(clinic.value?.wrongNote?.submittedAnswer),
+)
+
+function isOriginCorrectChoice(symbol) {
+  return symbol === normalizedCorrectSymbol.value
+}
+
+function isOriginMineWrongChoice(symbol) {
+  return symbol === normalizedMineSymbol.value && symbol !== normalizedCorrectSymbol.value
+}
 
 const hasMetaSaved = computed(() => Boolean(editForm.wrongReason || editForm.wrongMemo.trim()))
 
 async function fetchClinic() {
   loading.value = true
   errorMessage.value = ''
+  saveMessage.value = ''
+  selectedTwinId.value = null
+  twinDetail.value = null
+  twinAnswer.value = ''
+  showTwinPad.value = false
+  twinPadRef.value?.clearCanvas()
   verifyResult.value = null
   verifyError.value = ''
+
   try {
     const { data } = await getWrongNoteDetail(detailId.value)
     clinic.value = data
@@ -102,10 +138,12 @@ async function selectTwin(problemId) {
   twinAnswer.value = ''
   verifyResult.value = null
   verifyError.value = ''
+  twinPadRef.value?.clearCanvas()
   twinLoading.value = true
   try {
     const { data } = await getProblem(problemId, false)
     twinDetail.value = data
+    twinStartedAt.value = Date.now()
   } catch {
     twinDetail.value = null
   } finally {
@@ -120,12 +158,14 @@ async function handleVerify() {
     verifyError.value = '쌍둥이 문제의 답안을 선택하거나 입력해 주세요.'
     return
   }
+
+  const elapsedSeconds = Math.max(1, Math.round((Date.now() - twinStartedAt.value) / 1000))
   verifying.value = true
   try {
     const { data } = await verifyWrongNote(detailId.value, {
       twinProblemId: selectedTwinId.value,
       submittedAnswer: twinAnswer.value.trim(),
-      solvedSeconds: 60,
+      solvedSeconds: elapsedSeconds,
     })
     verifyResult.value = data
     if (data.resolved) {
@@ -198,15 +238,41 @@ watch(detailId, fetchClinic, { immediate: true })
               <MathContent :content="clinic.wrongNote.conceptName" inline />
             </span>
           </div>
-          <RouterLink :to="{ name: 'problem-solve', params: { problemId: clinic.wrongNote.problemId } }"
-            class="btn btn-secondary btn-sm">
-            AI 튜터 · Vision 첨삭 열기 →
-          </RouterLink>
+          <div class="ai-direct-links">
+            <RouterLink :to="{
+              name: 'problem-solve',
+              params: { problemId: clinic.wrongNote.problemId },
+              query: { tab: 'tutor' },
+            }" class="btn btn-secondary btn-sm">
+              AI 튜터 질문 →
+            </RouterLink>
+            <RouterLink :to="{
+              name: 'problem-solve',
+              params: { problemId: clinic.wrongNote.problemId },
+              query: { tab: 'vision', mode: 'pad' },
+            }" class="btn btn-ai-soft btn-sm">
+              손글씨 첨삭 →
+            </RouterLink>
+          </div>
         </div>
 
         <div class="question-box">
           <MathContent :content="clinic.wrongNote.questionText" mode="html" />
-          <MathContent v-if="clinic.choices" :content="clinic.choices" class="choices-line" />
+
+          <ul v-if="originChoices.length > 0" class="origin-choices-list">
+            <li v-for="c in originChoices" :key="c.symbol" class="origin-choice-item" :class="{
+              'oc-correct': isOriginCorrectChoice(c.symbol),
+              'oc-mine-wrong': isOriginMineWrongChoice(c.symbol),
+            }">
+              <span class="oc-symbol">{{ c.symbol }}</span>
+              <MathContent :content="c.text" class="oc-text" />
+              <span v-if="isOriginCorrectChoice(c.symbol)" class="oc-badge oc-badge-ok">정답</span>
+              <span v-else-if="isOriginMineWrongChoice(c.symbol)" class="oc-badge oc-badge-mine">
+                내 답안
+              </span>
+            </li>
+          </ul>
+          <MathContent v-else-if="clinic.choices" :content="clinic.choices" class="choices-line" />
         </div>
 
         <div class="answer-compare">
@@ -236,7 +302,7 @@ watch(detailId, fetchClinic, { immediate: true })
       <article class="card">
         <div class="section-head-row">
           <span class="step-chip">STEP 01</span>
-          <h2 class="section-title">오답 원인 태깅 & 회고 메모</h2>
+          <h2 class="section-title">오답 원인 태깅 &amp; 회고 메모</h2>
         </div>
 
         <div class="reason-chips">
@@ -262,7 +328,7 @@ watch(detailId, fetchClinic, { immediate: true })
       <article class="card">
         <div class="section-head-row">
           <span class="step-chip chip-ai">STEP 02</span>
-          <h2 class="section-title">선수 개념 구멍 진단 & 징검다리 연습</h2>
+          <h2 class="section-title">선수 개념 구멍 진단 &amp; 징검다리 연습</h2>
         </div>
 
         <ConceptTreePanel :nodes="clinic.prerequisiteTree" />
@@ -285,10 +351,18 @@ watch(detailId, fetchClinic, { immediate: true })
 
       <!-- 4. 쌍둥이 극복 졸업 인증 -->
       <article class="card verify-card" :class="{ 'verify-graduated': clinic.wrongNote.resolved }">
-        <div class="section-head-row">
-          <span class="step-chip chip-emerald">STEP 03</span>
-          <h2 class="section-title">쌍둥이 문제 극복 졸업 인증</h2>
+        <div class="verify-head-row">
+          <div class="section-head-row verify-title-group">
+            <span class="step-chip chip-emerald">STEP 03</span>
+            <h2 class="section-title">쌍둥이 문제 극복 졸업 인증</h2>
+          </div>
+
+          <button v-if="clinic.twinProblems?.length" type="button" class="pad-toggle-btn"
+            :class="{ active: showTwinPad }" @click="showTwinPad = !showTwinPad">
+            {{ showTwinPad ? '✏️ 연습장 접기' : '✏️ 풀이 연습장 열기' }}
+          </button>
         </div>
+
         <p class="section-sub">
           동일 개념의 쌍둥이 문제를 맞히면 이 오답 항목이 자동으로 <strong>극복 완료</strong>로 졸업 처리됩니다.
         </p>
@@ -313,6 +387,11 @@ watch(detailId, fetchClinic, { immediate: true })
           <div v-else-if="twinDetail" class="twin-workspace">
             <div class="question-box">
               <MathContent :content="twinDetail.questionText" mode="html" />
+            </div>
+
+            <!-- 접이식 웹 손글씨 연습장 (v-show로 열고 닫을 때 필기 유지) -->
+            <div v-show="showTwinPad" class="twin-pad-wrap">
+              <HandwritingPad ref="twinPadRef" :disabled="verifying" />
             </div>
 
             <div v-if="twinChoices.length > 0" class="choices-grid">
@@ -342,8 +421,8 @@ watch(detailId, fetchClinic, { immediate: true })
                 제출:
                 <strong>
                   <MathContent :content="verifyResult.submittedAnswer" inline />
-                </strong> ·
-                정답:
+                </strong>
+                · 정답:
                 <strong>
                   <MathContent :content="verifyResult.correctAnswer" inline />
                 </strong>
@@ -511,6 +590,22 @@ watch(detailId, fetchClinic, { immediate: true })
   gap: 7px;
 }
 
+.ai-direct-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-ai-soft {
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: var(--color-ai, #6d28d9);
+}
+
+.btn-ai-soft:hover {
+  background: #ede9fe;
+}
+
 .pill {
   padding: 4px 10px;
   border-radius: 999px;
@@ -536,6 +631,76 @@ watch(detailId, fetchClinic, { immediate: true })
   margin-bottom: 14px;
   line-height: 1.75;
   overflow-x: auto;
+}
+
+.origin-choices-list {
+  margin: 14px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.origin-choice-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font-size: 14px;
+}
+
+.origin-choice-item.oc-correct {
+  border-color: #6ee7b7;
+  background: #ecfdf5;
+}
+
+.origin-choice-item.oc-mine-wrong {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.oc-symbol {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.oc-correct .oc-symbol {
+  color: var(--color-success);
+}
+
+.oc-mine-wrong .oc-symbol {
+  color: var(--color-danger);
+}
+
+.oc-text {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.oc-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.oc-badge-ok {
+  background: var(--color-success);
+  color: #ffffff;
+}
+
+.oc-badge-mine {
+  background: var(--color-danger);
+  color: #ffffff;
 }
 
 .choices-line {
@@ -780,6 +945,51 @@ watch(detailId, fetchClinic, { immediate: true })
   border-color: #a7f3d0;
 }
 
+.verify-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.verify-title-group {
+  margin-bottom: 0;
+}
+
+.pad-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: var(--color-ai, #6d28d9);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.pad-toggle-btn:hover,
+.pad-toggle-btn.active {
+  border-color: var(--color-ai, #6d28d9);
+  background: var(--color-ai, #6d28d9);
+  color: #ffffff;
+}
+
+.twin-pad-wrap {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #ddd6fe;
+  border-radius: 14px;
+  background: #fbfaff;
+}
+
 .twin-tabs {
   display: flex;
   gap: 8px;
@@ -929,17 +1139,28 @@ watch(detailId, fetchClinic, { immediate: true })
     grid-template-columns: 1fr;
   }
 
+  .ai-direct-links {
+    width: 100%;
+  }
+
+  .ai-direct-links .btn {
+    flex: 1;
+  }
+
   .question-box {
     padding: 16px 14px;
   }
 
+  .origin-choices-list,
   .choices-grid {
     grid-template-columns: 1fr;
   }
 
   .save-btn,
-  .verify-btn {
+  .verify-btn,
+  .pad-toggle-btn {
     width: 100%;
+    justify-content: center;
   }
 }
 </style>
