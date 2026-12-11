@@ -41,6 +41,7 @@ public class MemberService {
         }
         boolean me = targetId.equals(loginMemberId);
         boolean followedByMe = loginMemberId != null && !me && followMapper.exists(loginMemberId, targetId);
+        boolean followsMe = loginMemberId != null && !me && followMapper.exists(targetId, loginMemberId);
 
         return new MemberProfileResponse(
                 target.getMemberId(),
@@ -51,6 +52,7 @@ public class MemberService {
                 followMapper.countFollowings(targetId),
                 followMapper.countFollowers(targetId),
                 followedByMe,
+                followsMe,
                 me);
     }
 

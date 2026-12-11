@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { getMemberFollows, getMyFollows, removeFollower } from '@/api/follow'
 import { getMember } from '@/api/member'
 import AppModal from '@/components/common/AppModal.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
 import FollowButton from '@/components/member/FollowButton.vue'
+import FollowRelationBadge from '@/components/member/FollowRelationBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getErrorMessage } from '@/utils/error'
 
@@ -13,9 +14,10 @@ import { getErrorMessage } from '@/utils/error'
  * 팔로잉 · 팔로워 목록. 두 라우트가 함께 쓴다.
  * - /mypage/follows           : 내 목록 (memberId 파라미터 없음)
  * - /members/:memberId/follows : 다른 회원의 목록 (비로그인도 볼 수 있다)
- * 목록 종류(type) · 페이지(page)는 URL 쿼리에 둔다.
+ * 목록 종류(type) · 닉네임 검색어(keyword) · 페이지(page)는 URL 쿼리에 둔다.
  */
 const PAGE_SIZE = 20
+const SEARCH_DELAY_MS = 300
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -31,6 +33,7 @@ const targetId = computed(() => (route.params.memberId ? Number(route.params.mem
 const isMine = computed(() => targetId.value === null || targetId.value === auth.memberId)
 const type = computed(() => (route.query.type === 'follower' ? 'follower' : 'following'))
 const page = computed(() => (/^\d+$/.test(route.query.page ?? '') ? Number(route.query.page) : 0))
+const keyword = computed(() => (typeof route.query.keyword === 'string' ? route.query.keyword : ''))
 
 const result = ref(null)
 const nickname = ref('')
@@ -44,7 +47,7 @@ async function load() {
   errorMessage.value = ''
   notFound.value = false
   actionError.value = ''
-  const paging = { page: page.value, size: PAGE_SIZE }
+  const paging = { keyword: keyword.value || undefined, page: page.value, size: PAGE_SIZE }
   try {
     if (isMine.value) {
       const { data } = await getMyFollows(type.value, paging)
@@ -66,11 +69,39 @@ async function load() {
   }
 }
 
-watch([targetId, type, page], load, { immediate: true })
+watch([targetId, type, keyword, page], load, { immediate: true })
+
+/* ───── 닉네임 검색: 입력이 멈추고 300ms 뒤에 검색하고, 페이지는 처음으로 ───── */
+const searchInput = ref(keyword.value)
+let searchTimer = null
+
+// 다른 회원 목록으로 옮기거나 뒤로 가기로 검색어가 바뀌면 입력칸도 맞춘다.
+watch(keyword, (value) => {
+  if (value !== searchInput.value.trim()) searchInput.value = value
+})
+
+function onSearchInput() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    const next = searchInput.value.trim()
+    if (next === keyword.value) return
+    router.replace({ query: { ...route.query, keyword: next || undefined, page: undefined } })
+  }, SEARCH_DELAY_MS)
+}
+
+function clearSearch() {
+  clearTimeout(searchTimer)
+  searchInput.value = ''
+  if (keyword.value)
+    router.replace({ query: { ...route.query, keyword: undefined, page: undefined } })
+}
+
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 function selectTab(nextType) {
   if (nextType !== type.value) {
-    router.replace({ query: { type: nextType } })
+    // 검색어는 탭을 바꿔도 유지한다.
+    router.replace({ query: { type: nextType, keyword: keyword.value || undefined } })
   }
 }
 
@@ -129,6 +160,7 @@ const backLink = computed(() =>
 )
 
 const emptyText = computed(() => {
+  if (keyword.value) return `'${keyword.value}'(이)가 들어간 닉네임이 없어요.`
   if (isMine.value) {
     return type.value === 'following'
       ? '아직 팔로우한 회원이 없어요. 커뮤니티에서 다른 회원을 찾아보세요.'
@@ -160,6 +192,22 @@ const emptyText = computed(() => {
       </button>
     </div>
 
+    <div class="search-box">
+      <input
+        v-model="searchInput"
+        type="search"
+        class="input search-input"
+        placeholder="닉네임으로 찾기"
+        aria-label="닉네임으로 찾기"
+        maxlength="20"
+        @input="onSearchInput"
+        @keydown.esc="clearSearch"
+      />
+      <button v-if="searchInput" type="button" class="search-clear" @click="clearSearch">
+        지우기
+      </button>
+    </div>
+
     <div class="card list-card">
       <div v-if="loading" class="state-box">불러오는 중…</div>
 
@@ -174,7 +222,7 @@ const emptyText = computed(() => {
       <div v-else-if="result.members.content.length === 0" class="state-box">
         <p>{{ emptyText }}</p>
         <RouterLink
-          v-if="isMine && type === 'following'"
+          v-if="isMine && type === 'following' && !keyword"
           :to="{ name: 'boards' }"
           class="text-link"
         >
@@ -192,7 +240,13 @@ const emptyText = computed(() => {
             >
               <span class="avatar" aria-hidden="true">{{ member.nickname.charAt(0) }}</span>
               <span>
-                <span class="nickname">{{ member.nickname }}</span>
+                <span class="nickname">
+                  {{ member.nickname }}
+                  <FollowRelationBadge
+                    :followed-by-me="member.followedByMe"
+                    :follows-me="member.followsMe"
+                  />
+                </span>
                 <span class="meta">{{ member.schoolLevel }} {{ member.grade ?? '' }}</span>
               </span>
             </RouterLink>
@@ -291,6 +345,29 @@ const emptyText = computed(() => {
   font-weight: 500;
 }
 
+.search-box {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.search-input {
+  width: 100%;
+  padding-right: 64px;
+}
+
+.search-clear {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  color: var(--color-text-sub);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .list-card {
   padding: 8px 20px;
 }
@@ -337,7 +414,9 @@ const emptyText = computed(() => {
 }
 
 .nickname {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
 }
 
