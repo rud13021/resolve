@@ -122,11 +122,11 @@ function buildDomainBadges(categoryBalances = [], trails = []) {
     const totalConcepts = Number(tr?.totalConcepts || 0)
     const progressRate = Number(tr?.progressRate || 0)
 
-    let unlocked = false
-    let tier = 'BRONZE'
-    let desc = ''
-    let progressPct = 0
-    let progressText = ''
+    let unlocked
+    let tier
+    let desc
+    let progressPct
+    let progressText
 
     if (progressRate >= 50 || mastered >= 5) {
       unlocked = true
@@ -190,6 +190,7 @@ export function computeBadgeSystem({
   trails = [],
   reports = [],
   ragTutorCount = 0,
+  isPro = false,
 }) {
   const s = overview?.summary || {}
   const categoryBalances = overview?.categoryBalances || []
@@ -617,6 +618,21 @@ export function computeBadgeSystem({
       progressText: solved < 20 ? `${solved}/20문항 · ${acc}%` : `정답률 ${acc}%`,
       to: { name: 'problems' },
       cta: '정확도 높이기',
+    },
+    {
+      id: 'membership-pro',
+      group: 'AI_TRAIL',
+      icon: '✦',
+      tone: 'violet',
+      tier: 'GOLD',
+      title: 'Re:Solve PRO',
+      shortTitle: 'Re:Solve PRO',
+      desc: 'Re:Solve PRO 무제한 패스 활성화 시 획득하는 스페셜 뱃지',
+      unlocked: Boolean(isPro),
+      progressPct: isPro ? 100 : 0,
+      progressText: isPro ? 'PRO 멤버십 활성 중' : 'PRO 패스 구독 시 해금',
+      to: { name: 'pricing' },
+      cta: isPro ? '멤버십 관리' : 'PRO 알아보기',
     },
   ]
 

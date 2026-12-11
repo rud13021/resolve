@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ssafy.resolve.domain.payment.mapper.PaymentMapper">
+
+    <insert id="insertMembershipIfAbsent">
+        INSERT IGNORE INTO member_membership (member_id)
+        VALUES (#{memberId})
+    </insert>
+
+    <select id="findMembershipByMemberId"
+            resultType="com.ssafy.resolve.domain.payment.dto.MemberMembership">
+        SELECT member_id,
+               plan_type,
+               pro_expires_at,
+               ai_credits,
+               daily_free_used,
+               daily_usage_date,
+               created_at,
+               updated_at
+        FROM member_membership
+        WHERE member_id = #{memberId}
+    </select>
+
+    <select id="findMembershipForUpdate"
+            resultType="com.ssafy.resolve.domain.payment.dto.MemberMembership">
+        SELECT member_id,
+               plan_type,
+               pro_expires_at,
+               ai_credits,
+               daily_free_used,
+               daily_usage_date,
+               created_at,
+               updated_at
+        FROM member_membership
+        WHERE member_id = #{memberId}
+        FOR UPDATE
+    </select>
+
+    <update id="updateMembership"
+            parameterType="com.ssafy.resolve.domain.payment.dto.MemberMembership">
+        UPDATE member_membership
+        SET plan_type        = #{planType},
+            pro_expires_at   = #{proExpiresAt},
+            ai_credits       = #{aiCredits},
+            daily_free_used  = #{dailyFreeUsed},
+            daily_usage_date = #{dailyUsageDate}
+        WHERE member_id = #{memberId}
+    </update>
+
+    <insert id="insertOrder"
+            parameterType="com.ssafy.resolve.domain.payment.dto.PaymentOrder"
+            useGeneratedKeys="true" keyProperty="paymentId">
+        INSERT INTO payment_order (
+            order_id,
+            member_id,
+            plan_code,
+            order_name,
+            amount,
+            granted_days,
+            granted_credit,
+            status
+        ) VALUES (
+            #{orderId},
+            #{memberId},
+            #{planCode},
+            #{orderName},
+            #{amount},
+            #{grantedDays},
+            #{grantedCredit},
+            #{status}
+        )
+    </insert>
+
+    <select id="findOrderByOrderIdForUpdate"
+            resultType="com.ssafy.resolve.domain.payment.dto.PaymentOrder">
+        SELECT payment_id,
+               order_id,
+               member_id,
+               payment_key,
+               plan_code,
+               order_name,
+               amount,
+               granted_days,
+               granted_credit,
+               status,
+               method,
+               receipt_url,
+               cancel_reason,
+               approved_at,
+               canceled_at,
+               created_at,
+               updated_at
+        FROM payment_order
+        WHERE order_id = #{orderId}
+        FOR UPDATE
+    </select>
+
+    <select id="findOrdersByMember"
+            resultType="com.ssafy.resolve.domain.payment.dto.PaymentOrder">
+        SELECT payment_id,
+               order_id,
+               member_id,
+               payment_key,
+               plan_code,
+               order_name,
+               amount,
+               granted_days,
+               granted_credit,
+               status,
+               method,
+               receipt_url,
+               cancel_reason,
+               approved_at,
+               canceled_at,
+               created_at,
+               updated_at
+        FROM payment_order
+        WHERE member_id = #{memberId}
+          AND status &lt;&gt; 'READY'
+        ORDER BY created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countOrdersByMember" resultType="long">
+        SELECT COUNT(*)
+        FROM payment_order
+        WHERE member_id = #{memberId}
+          AND status &lt;&gt; 'READY'
+    </select>
+
+    <update id="updateOrderDone">
+        UPDATE payment_order
+        SET status      = 'DONE',
+            payment_key = #{paymentKey},
+            method      = #{method},
+            receipt_url = #{receiptUrl},
+            approved_at = #{approvedAt}
+        WHERE order_id = #{orderId}
+    </update>
+
+    <update id="updateOrderCanceled">
+        UPDATE payment_order
+        SET status        = 'CANCELED',
+            cancel_reason = #{cancelReason},
+            canceled_at   = #{canceledAt}
+        WHERE order_id = #{orderId}
+    </update>
+
+    <update id="updateOrderStatus">
+        UPDATE payment_order
+        SET status = #{status}
+        WHERE order_id = #{orderId}
+    </update>
+
+</mapper>

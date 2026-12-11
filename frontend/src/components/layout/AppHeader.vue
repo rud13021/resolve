@@ -1,9 +1,12 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import UpgradeModal from '@/components/payment/UpgradeModal.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useMembershipStore } from '@/stores/membership'
 
 const auth = useAuthStore()
+const membership = useMembershipStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -33,6 +36,7 @@ const drawerExtraMenus = [
   { name: 'problems', label: '문제은행', desc: '중·고·대학 1,951문항 필터 검색' },
   { name: 'boards', label: '수학 질문방', desc: '문제 태그 질문 · 풀이 공유' },
   { name: 'challenges', label: '학습 챌린지', desc: '매일 꾸준히 목표 달성하기' },
+  { name: 'pricing', label: '멤버십 · AI 크레딧', desc: 'PRO 무제한 패스 · 결제 내역 관리' },
 ]
 
 function closeDrawer() {
@@ -41,9 +45,22 @@ function closeDrawer() {
 
 async function logout() {
   closeDrawer()
+  membership.reset()
   await auth.logout()
   router.push({ name: 'home' })
 }
+
+watch(
+  () => auth.isLoggedIn,
+  (loggedIn) => {
+    if (loggedIn) {
+      membership.fetchStatus()
+    } else {
+      membership.reset()
+    }
+  },
+  { immediate: true },
+)
 
 watch(() => route.fullPath, closeDrawer)
 </script>
@@ -74,22 +91,41 @@ watch(() => route.fullPath, closeDrawer)
       <!-- 데스크톱 우측 액션 -->
       <div class="actions">
         <template v-if="auth.isLoggedIn">
-          <RouterLink :to="{ name: 'mypage' }" class="user-chip">
+          <RouterLink :to="{ name: 'pricing' }" class="membership-pill" :class="membership.isPro ? 'mp-pro' : 'mp-free'"
+            :title="membership.isPro ? 'PRO 멤버십 · 결제 내역 관리' : '요금제 · AI 크레딧 충전'">
+            <template v-if="membership.isPro">
+              ✦ PRO <span class="mp-sub">D-{{ membership.remainingProDays }}</span>
+            </template>
+            <template v-else-if="membership.loaded">
+              ⚡ AI {{ membership.dailyFreeRemaining }}/{{ membership.dailyFreeLimit }}
+            </template>
+            <template v-else>멤버십</template>
+          </RouterLink>
+
+          <RouterLink :to="{ name: 'mypage' }" class="user-chip" :class="{ 'is-pro': membership.isPro }">
             <span class="user-avatar" aria-hidden="true">
               {{ (auth.member?.nickname ?? '회').slice(0, 1) }}
             </span>
             <span class="user-name">{{ auth.member?.nickname ?? '마이페이지' }}</span>
+            <span v-if="membership.isPro" class="pro-mini-tag">PRO</span>
           </RouterLink>
+
           <button type="button" class="btn-logout" @click="logout">로그아웃</button>
         </template>
         <template v-else>
+          <RouterLink :to="{ name: 'pricing' }" class="nav-link pricing-link">요금제</RouterLink>
           <RouterLink :to="{ name: 'login' }" class="nav-link login-link">로그인</RouterLink>
           <RouterLink :to="{ name: 'signup' }" class="signup-btn">시작하기</RouterLink>
         </template>
       </div>
 
-      <!-- 모바일 우측 액션 (로그인/프로필 + 전체 메뉴 토글) -->
+      <!-- 모바일 우측 액션 (멤버십 배지 + 프로필/로그인 + 전체 메뉴 토글) -->
       <div class="mobile-actions">
+        <RouterLink v-if="auth.isLoggedIn" :to="{ name: 'pricing' }" class="mobile-plan-pill"
+          :class="membership.isPro ? 'mp-pro' : 'mp-free'">
+          {{ membership.isPro ? '✦ PRO' : '⚡ 멤버십' }}
+        </RouterLink>
+
         <RouterLink v-if="auth.isLoggedIn" :to="{ name: 'mypage' }" class="mobile-profile-btn">
           <span class="user-avatar sm">{{ (auth.member?.nickname ?? '회').slice(0, 1) }}</span>
         </RouterLink>
@@ -111,6 +147,15 @@ watch(() => route.fullPath, closeDrawer)
     <Transition name="drawer">
       <div v-if="drawerOpen" class="mobile-drawer-wrap" @click.self="closeDrawer">
         <div class="mobile-drawer">
+          <RouterLink v-if="auth.isLoggedIn && membership.status" :to="{ name: 'pricing' }" class="drawer-plan-card"
+            :class="{ 'is-pro': membership.isPro }">
+            <div>
+              <strong>{{ membership.isPro ? '✦ Re:Solve PRO 이용 중' : 'Basic 무료 플랜' }}</strong>
+              <span>{{ membership.quotaChipText }}</span>
+            </div>
+            <span class="drawer-plan-go">관리 →</span>
+          </RouterLink>
+
           <div class="drawer-section">
             <p class="drawer-label">학습 · 커뮤니티</p>
             <RouterLink v-for="item in drawerExtraMenus" :key="item.name" :to="{ name: item.name }" class="drawer-item">
@@ -157,29 +202,24 @@ watch(() => route.fullPath, closeDrawer)
     <RouterLink v-for="tab in mobileTabs" :key="tab.name" :to="{ name: tab.name }" class="bottom-tab"
       :class="{ 'is-exact-home': tab.name === 'home' }">
       <span class="tab-icon" aria-hidden="true">
-        <!-- 홈 -->
         <svg v-if="tab.name === 'home'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" stroke-linejoin="round" />
         </svg>
-        <!-- 3분 진단 -->
         <svg v-else-if="tab.name === 'diagnostic'" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2">
           <path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z" stroke-linejoin="round" />
         </svg>
-        <!-- 개념 트레일 -->
         <svg v-else-if="tab.name === 'trails'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="6" cy="18" r="2.5" />
           <circle cx="12" cy="11" r="2.5" />
           <circle cx="18" cy="6" r="2.5" />
           <path d="M7.8 16L10.3 13M13.8 9.2L16.2 7.5" stroke-linecap="round" />
         </svg>
-        <!-- 오답 클리닉 -->
         <svg v-else-if="tab.name === 'wrong-notes'" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2">
           <path d="M9 11l2.5 2.5L16 9" stroke-linecap="round" stroke-linejoin="round" />
           <rect x="4" y="4" width="16" height="16" rx="3" />
         </svg>
-        <!-- 대시보드 -->
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M5 19V11M12 19V5M19 19v-8" stroke-linecap="round" />
         </svg>
@@ -187,6 +227,9 @@ watch(() => route.fullPath, closeDrawer)
       <span class="tab-label">{{ tab.label }}</span>
     </RouterLink>
   </nav>
+
+  <!-- 전역 AI 쿼터 초과 업그레이드 모달 (Teleport to body) -->
+  <UpgradeModal />
 </template>
 
 <style scoped>
@@ -204,7 +247,7 @@ watch(() => route.fullPath, closeDrawer)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
   max-width: var(--content-width);
   height: 64px;
   margin: 0 auto;
@@ -254,7 +297,7 @@ watch(() => route.fullPath, closeDrawer)
 }
 
 .nav-link {
-  padding: 8px 12px;
+  padding: 8px 11px;
   border-radius: 9px;
   color: var(--color-text-sub);
   font-size: 14px;
@@ -286,11 +329,50 @@ watch(() => route.fullPath, closeDrawer)
   flex-shrink: 0;
 }
 
+/* ───── 멤버십 · PRO 배지 ───── */
+.membership-pill,
+.mobile-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform 0.12s ease, filter 0.14s ease;
+}
+
+.membership-pill:hover,
+.mobile-plan-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.mp-pro {
+  background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(109, 40, 217, 0.55);
+}
+
+.mp-sub {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.mp-free {
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: var(--color-ai, #6d28d9);
+}
+
 .user-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 5px;
+  gap: 7px;
+  padding: 4px 11px 4px 5px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-surface);
@@ -300,8 +382,23 @@ watch(() => route.fullPath, closeDrawer)
   transition: border-color 0.15s ease;
 }
 
+.user-chip.is-pro {
+  border-color: #c4b5fd;
+  background: #fbfaff;
+}
+
 .user-chip:hover {
   border-color: var(--color-primary);
+}
+
+.pro-mini-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
 }
 
 .user-avatar {
@@ -370,18 +467,18 @@ watch(() => route.fullPath, closeDrawer)
   display: none;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1040px) {
   .nav {
     gap: 1px;
   }
 
   .nav-link {
-    padding: 7px 9px;
+    padding: 7px 8px;
     font-size: 13.5px;
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .header-inner {
     height: 56px;
     padding: 0 16px;
@@ -395,7 +492,13 @@ watch(() => route.fullPath, closeDrawer)
   .mobile-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
+  }
+
+  .mobile-plan-pill {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 11.5px;
   }
 
   .mobile-login-btn {
@@ -449,6 +552,39 @@ watch(() => route.fullPath, closeDrawer)
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+
+  .drawer-plan-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 14px;
+    border-radius: 12px;
+    border: 1px solid #ddd6fe;
+    background: linear-gradient(135deg, #f5f3ff 0%, #eff6ff 100%);
+  }
+
+  .drawer-plan-card.is-pro {
+    background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+    color: #ffffff;
+    border-color: transparent;
+  }
+
+  .drawer-plan-card strong {
+    display: block;
+    font-size: 14px;
+  }
+
+  .drawer-plan-card span {
+    font-size: 12px;
+    opacity: 0.88;
+  }
+
+  .drawer-plan-go {
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
   }
 
   .drawer-section {

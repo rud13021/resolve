@@ -9,11 +9,13 @@ import ConceptTreePanel from '@/components/study/ConceptTreePanel.vue'
 import HandwritingPad from '@/components/study/HandwritingPad.vue'
 import MarkdownMath from '@/components/study/MarkdownMath.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useMembershipStore } from '@/stores/membership'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
 
 const route = useRoute()
 const auth = useAuthStore()
+const membership = useMembershipStore()
 
 const problemId = computed(() => Number(route.params.problemId))
 const clinicCardRef = ref(null)
@@ -170,6 +172,12 @@ function resetLocalState() {
   coachingHistory.value = []
 }
 
+function isQuotaExceededError(error) {
+  const status = error?.response?.status
+  const code = error?.response?.data?.data?.code || error?.response?.data?.code || error?.code
+  return status === 402 || code === 'AI_QUOTA_EXCEEDED'
+}
+
 async function loadProblemData() {
   loading.value = true
   errorMessage.value = ''
@@ -236,6 +244,10 @@ async function handleSubmit() {
 
 async function handleAskTutor() {
   tutorError.value = ''
+  if (membership.loaded && !membership.canUseAi) {
+    membership.openUpgradeModal()
+    return
+  }
   tutorLoading.value = true
   tutorStageIdx.value = 0
   if (tutorStageTimer !== null) window.clearInterval(tutorStageTimer)
@@ -254,7 +266,13 @@ async function handleAskTutor() {
     })
     tutorResult.value = data
     loadHistory()
+    membership.fetchStatus()
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      membership.fetchStatus()
+      membership.openUpgradeModal(getErrorMessage(error))
+      return
+    }
     tutorError.value = getErrorMessage(error, 'AI 튜터 진단에 실패했어요. 잠시 후 다시 시도해 주세요.')
   } finally {
     tutorLoading.value = false
@@ -352,6 +370,10 @@ async function prepareUploadImage(file, degrees) {
 
 async function handleVisionGrade() {
   visionError.value = ''
+  if (membership.loaded && !membership.canUseAi) {
+    membership.openUpgradeModal()
+    return
+  }
   let uploadImage = null
 
   if (visionInputMode.value === 'pad') {
@@ -388,7 +410,13 @@ async function handleVisionGrade() {
     })
     visionResult.value = data
     loadHistory()
+    membership.fetchStatus()
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      membership.fetchStatus()
+      membership.openUpgradeModal(getErrorMessage(error))
+      return
+    }
     visionError.value = getErrorMessage(error, '손글씨 Vision 채점에 실패했어요.')
   } finally {
     visionLoading.value = false
@@ -634,6 +662,14 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-else>
+            <div v-if="membership.status" class="ai-quota-bar"
+              :class="{ 'is-pro': membership.isPro, 'is-empty': !membership.canUseAi }">
+              <span class="quota-text">{{ membership.quotaChipText }}</span>
+              <RouterLink :to="{ name: 'pricing' }" class="quota-link">
+                {{ membership.isPro ? '멤버십 관리 →' : '무제한 업그레이드 →' }}
+              </RouterLink>
+            </div>
+
             <div class="ai-form">
               <textarea v-model="tutorQuestion" class="input textarea" rows="3"
                 placeholder="막히는 부분을 자유롭게 적어보세요. 비워두고 눌러도 오답 원인과 단계별 풀이를 자동으로 진단해 드려요."></textarea>
@@ -688,6 +724,14 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-else>
+            <div v-if="membership.status" class="ai-quota-bar"
+              :class="{ 'is-pro': membership.isPro, 'is-empty': !membership.canUseAi }">
+              <span class="quota-text">{{ membership.quotaChipText }}</span>
+              <RouterLink :to="{ name: 'pricing' }" class="quota-link">
+                {{ membership.isPro ? '멤버십 관리 →' : '무제한 업그레이드 →' }}
+              </RouterLink>
+            </div>
+
             <div class="vision-form">
               <!-- 입력 방식 전환 스위치 -->
               <div class="vision-mode-bar" role="tablist" aria-label="풀이 입력 방식">
@@ -1660,6 +1704,44 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 
+.ai-quota-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid #ddd6fe;
+  background: #f8f5ff;
+  font-size: 13px;
+}
+
+.ai-quota-bar.is-pro {
+  border-color: #c4b5fd;
+  background: linear-gradient(90deg, #eff6ff 0%, #f5f3ff 100%);
+}
+
+.ai-quota-bar.is-empty {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.quota-text {
+  font-weight: 700;
+  color: var(--color-ai, #6d28d9);
+}
+
+.ai-quota-bar.is-empty .quota-text {
+  color: var(--color-danger);
+}
+
+.quota-link {
+  font-weight: 800;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+
 .model-badge {
   padding: 3px 9px;
   border-radius: 999px;
@@ -1816,6 +1898,8 @@ onBeforeUnmount(() => {
   padding: 0 13px;
   font-size: 13px;
 }
+
+
 
 /* ───── 모바일 최적화 ───── */
 @media (max-width: 768px) {

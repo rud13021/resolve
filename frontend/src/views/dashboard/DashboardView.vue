@@ -14,6 +14,7 @@ import StudyLogPanel from '@/components/study/StudyLogPanel.vue'
 import { computeBadgeSystem } from '@/utils/badges'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
+import { useMembershipStore } from '@/stores/membership'
 
 const REPORT_STAGES = [
   '최근 7일 풀이 통계와 영역별 정답률을 집계하고 있어요…',
@@ -26,6 +27,13 @@ const VALID_TABS = new Set(['overview', 'badges', 'report', 'logs'])
 
 const route = useRoute()
 const router = useRouter()
+const membership = useMembershipStore()
+
+function isQuotaExceededError(error) {
+  const status = error?.response?.status
+  const code = error?.response?.data?.data?.code || error?.response?.data?.code || error?.code
+  return status === 402 || code === 'AI_QUOTA_EXCEEDED'
+}
 
 function resolveTab(raw) {
   const val = String(raw || 'overview')
@@ -55,6 +63,7 @@ const badgeSystem = computed(() =>
     trails: trails.value,
     reports: reports.value,
     ragTutorCount: ragTutorCount.value,
+    isPro: membership.isPro,
   }),
 )
 
@@ -165,6 +174,10 @@ async function refreshOverviewQuietly() {
 }
 
 async function handleGenerateReport() {
+  if (membership.loaded && !membership.canUseAi) {
+    membership.openUpgradeModal()
+    return
+  }
   generating.value = true
   reportError.value = ''
   reportStageIdx.value = 0
@@ -184,7 +197,13 @@ async function handleGenerateReport() {
       reports.value.unshift(data)
     }
     selectedReport.value = data
+    membership.fetchStatus()
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      membership.fetchStatus()
+      membership.openUpgradeModal(getErrorMessage(error))
+      return
+    }
     reportError.value = getErrorMessage(
       error,
       '주간 리포트 생성에 실패했어요. 최근 7일간 풀이 기록이 있는지 확인해 주세요.',
@@ -208,7 +227,12 @@ onBeforeUnmount(stopReportTimer)
     <div class="page-head">
       <div>
         <span class="page-kicker">ANALYTICS &amp; GROWTH</span>
-        <h1 class="page-title">입체 학습 대시보드</h1>
+        <div class="title-with-pro">
+          <h1 class="page-title">입체 학습 대시보드</h1>
+          <RouterLink v-if="membership.isPro" :to="{ name: 'pricing' }" class="dash-pro-badge">
+            ✦ PRO D-{{ membership.remainingProDays }}
+          </RouterLink>
+        </div>
         <p class="page-sub">
           학습 잔디·성취 뱃지·영역 밸런스·AI 주간 리포트와 일일 학습 일지를 한곳에서 관리하세요.
         </p>
@@ -276,9 +300,15 @@ onBeforeUnmount(stopReportTimer)
               최근 7일간의 영역별 성적과 반복 오답·뿌리 개념을 종합해 다음 주 실천 루틴을 처방합니다.
             </p>
           </div>
-          <button type="button" class="btn btn-ai report-gen-btn" :disabled="generating" @click="handleGenerateReport">
-            {{ generating ? 'AI 리포트 생성 중…' : '이번 주 AI 리포트 생성' }}
-          </button>
+          <div class="report-head-right">
+            <RouterLink v-if="membership.status" :to="{ name: 'pricing' }" class="report-quota-chip">
+              {{ membership.quotaChipText }}
+            </RouterLink>
+            <button type="button" class="btn btn-ai report-gen-btn" :disabled="generating"
+              @click="handleGenerateReport">
+              {{ generating ? 'AI 리포트 생성 중…' : '이번 주 AI 리포트 생성' }}
+            </button>
+          </div>
         </div>
 
         <div v-if="generating" class="ai-loading-card" role="status" aria-live="polite">
@@ -917,6 +947,25 @@ onBeforeUnmount(stopReportTimer)
   color: var(--color-text-sub);
 }
 
+.title-with-pro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dash-pro-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 /* ───── AI 리포트 탭 ───── */
 .report-head {
   display: flex;
@@ -925,6 +974,24 @@ onBeforeUnmount(stopReportTimer)
   gap: 14px;
   flex-wrap: wrap;
   margin-bottom: 16px;
+}
+
+.report-head-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.report-quota-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: var(--color-ai, #6d28d9);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .ai-kicker {

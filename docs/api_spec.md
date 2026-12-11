@@ -1,4 +1,4 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.4`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.5`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
 > **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.3`)
@@ -9,8 +9,8 @@
 
 | 서버          | 기술 스택                                                                       | 로컬 Base URL           | 담당                 |
 | :------------ | :------------------------------------------------------------------------------ | :---------------------- | :------------------- |
-| **Frontend**  | Vue 3 + Pinia + Vue Router + KaTeX (Mobile-First)                               | `http://localhost:5173` | 김영효 / 최경환 분담 |
-| **Backend**   | Spring Boot + MyBatis + JWT                                                     | `http://localhost:8080` | 김영효 / 최경환 분담 |
+| **Frontend**  | Vue 3 + Pinia + Vue Router + KaTeX + Toss Payments SDK v2 (Mobile-First)        | `http://localhost:5173` | 김영효 / 최경환 분담 |
+| **Backend**   | Spring Boot + MyBatis + JWT + Toss Payments REST API                            | `http://localhost:8080` | 김영효 / 최경환 분담 |
 | **AI Server** | Python FastAPI (`v0.2.2` · GMS `gpt-5-mini` / `gemini-3.5-flash` + Gemini 폴백) | `http://localhost:8000` | 최경환               |
 
 ### 공통 규칙
@@ -27,7 +27,7 @@
   // 성공
   { "success": true, "data": { ... }, "message": "요청이 처리되었습니다." }
 
-  // 실패 (400 / 401 / 403 / 404 / 409 / 413 / 500 / 502)
+  // 실패 (400 / 401 / 402 / 403 / 404 / 409 / 413 / 500 / 502)
   { "success": false, "data": null, "message": "오류 사유 메시지" }
 
   // 실패 — 특정 입력 필드의 오류 (검증 실패 400 · 중복 409 등)
@@ -41,7 +41,7 @@
   ```
 
   - `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
-  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`입니다.
+  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`, `AI_QUOTA_EXCEEDED`입니다.
   - `data.reason`은 오류에 덧붙이는 사유입니다. 현재는 `SUSPENDED_ACCOUNT`의 정지 사유뿐이며, 로그인 · 계정 복구에서 비밀번호가 맞았거나 Google이 본인을 확인한 뒤에만 들어갑니다. JWT 필터가 내는 `SUSPENDED_ACCOUNT`에는 없습니다.
   - `field`, `code`, `reason`이 모두 없으면 `data`는 `null`입니다.
   - 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
@@ -159,7 +159,7 @@
 | F1305   | `GET`  | `/api/dashboard/category-balance` |  O   | 수학 영역별 밸런스 및 진단 태그 (`개념 이해 양호 · 계산 실수 교정 우선` 등)                                                                    |
 | F1305   | `GET`  | `/api/dashboard/weak-concepts`    |  O   | 반복 오답 개념 TOP 5 및 각 개념의 뿌리 선수 개념 요약                                                                                          |
 
-> **대시보드 학습 잔디 & 37종 성취 뱃지 집계**: 프론트엔드 대시보드(`DashboardView.vue`)는 별도 테이블·엔드포인트 추가 없이 `GET /api/dashboard/overview`, `GET /api/study-logs?fromDate=&toDate=`, `GET /api/trails`, `GET /api/ai/coaching-logs?coachingType=RAG_TUTOR`, `GET /api/ai/reports/weekly` 5개 API의 실데이터를 조합해 최근 16주 학습 잔디와 37종 성취·영역 마스터 뱃지(등급·칭호)를 실시간 산출합니다.
+> **대시보드 학습 잔디 & 38종 성취 뱃지 집계**: 프론트엔드 대시보드(`DashboardView.vue`)는 `GET /api/dashboard/overview`, `GET /api/study-logs?fromDate=&toDate=`, `GET /api/trails`, `GET /api/ai/coaching-logs?coachingType=RAG_TUTOR`, `GET /api/ai/reports/weekly`, `GET /api/payments/membership` 실데이터를 조합해 최근 16주 학습 잔디와 38종 성취·영역 마스터 뱃지(`Re:Solve PRO` 스페셜 뱃지 포함) 및 학습자 칭호를 실시간 산출합니다.
 
 ---
 
@@ -201,15 +201,15 @@
 
 ### 7-1. Spring Boot 외부 API (프론트엔드가 호출 → FastAPI 연동 + DB 저장)
 
-| Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                                                                                                                                             |
-| :----- | :----------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 반환                                                                                                                                                                                              |
-| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(서버 ≤10MB · **웹 손글씨·수식 연습장**의 격자 제거 순백 PNG 직결 전송 또는 모바일 25MB 촬영본을 2000px 이하로 자동 리사이즈/회전/압축 후 전송), `detailId`(선택), `submittedAnswer`(선택)<br>→ FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 반환 |
-| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                                                                                                                                                    |
-| `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                          |
-| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → `ai_weekly_report` 저장(`UPSERT`) 및 반환                                                                                                                                                                                                                                                                                           |
-| `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                                                                                                                                                       |
-| `GET`  | `/api/ai/reports/weekly/{reportId}`  |  O   | 주간 메타인지 리포트 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                              |
+| Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                                                                                                                                                                     |
+| :----- | :----------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ AI 쿼터 확인(`402 AI_QUOTA_EXCEEDED`) → FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 쿼터 1회 차감                                                                                                                                                                     |
+| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(서버 ≤10MB · **웹 손글씨·수식 연습장**의 격자 제거 순백 PNG 직결 전송 또는 모바일 25MB 촬영본을 2000px 이하로 자동 리사이즈/회전/압축 후 전송), `detailId`(선택), `submittedAnswer`(선택)<br>→ AI 쿼터 확인 → FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 쿼터 1회 차감 |
+| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                                                                                                                                                                            |
+| `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                                                  |
+| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → AI 쿼터 확인 → `ai_weekly_report` 저장(`UPSERT`) 및 쿼터 1회 차감                                                                                                                                                                                                                                                                                           |
+| `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                                                                                                                                                                               |
+| `GET`  | `/api/ai/reports/weekly/{reportId}`  |  O   | 주간 메타인지 리포트 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ### 7-2. Python FastAPI 내부 API (`http://localhost:8000`, `v0.2.2`)
 
@@ -320,3 +320,25 @@
 | `challenge`     | `is_official TINYINT(1) NOT NULL DEFAULT 0`                                                                                 | 공식 챌린지 (선택)    |
 
 > 기존 일반 API 영향: 게시글 목록 · 상세는 `is_hidden = 0`만 조회하고 공지(`is_notice = 1`)를 먼저 정렬합니다. 문제 조회 · 출제 API는 `is_active = 1`만 대상으로 합니다. 로그인 · 복구 · JWT 필터는 `SUSPENDED`를 거절합니다.
+
+---
+
+## 💳 9. 결제 · PRO 멤버십 · AI 크레딧 (`토스페이먼츠 SDK v2`) — 담당: 최경환
+
+> **적용 마이그레이션**: `docs/migrations/005_payment.sql` (`member_membership`, `payment_order` 독립 테이블 2개 — 기존 `member` 테이블 무변경)  
+> **환경 설정**: 프론트 `VITE_TOSS_CLIENT_KEY` (`test_ck_...` / 배포 시 `live_ck_...`), 백엔드 `app.toss.secret-key` (`TOSS_SECRET_KEY` 환경변수 또는 `application-secret.yml`)
+
+| Method | Endpoint                                | 인증 | 설명                                                                                                                                                                                                                                 |
+| :----- | :-------------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/payments/plans`                   |  X   | 학생 맞춤 결제 상품 5종 목록 조회 (`PASS_7D` 2,900원 · `PRO_30D` 5,900원 · `PRO_90D` 13,900원 · `CREDIT_15` 1,900원 · `CREDIT_50` 4,900원/55크레딧)                                                                                  |
+| `GET`  | `/api/payments/membership`              |  O   | 내 멤버십 현황 조회 → `{ planType, proActive, proExpiresAt, remainingProDays, dailyFreeLimit: 5, dailyFreeUsed, dailyFreeRemaining, aiCredits, canUseAi }`                                                                           |
+| `POST` | `/api/payments/prepare`                 |  O   | **1단계 주문 준비**: Body `{ "planCode": "PRO_30D" }` → 서버 공식 가격으로 `orderId` 발급 및 `payment_order(READY)` 저장 → `{ orderId, orderName, planCode, amount, customerKey, customerEmail, customerName }`                      |
+| `POST` | `/api/payments/confirm`                 |  O   | **2단계 최종 승인**: Body `{ "paymentKey", "orderId", "amount" }` → `FOR UPDATE` 행 락 및 서버 금액 위변조 검증 → 토스 승인 API(`Idempotency-Key`) → `DONE` 갱신 + PRO 일수/크레딧 즉시 지급 (동일 `paymentKey` 재요청 시 멱등 응답) |
+| `GET`  | `/api/payments/orders`                  |  O   | 내 결제·환불 내역 페이징 조회 (`?page=0&size=20`, `READY` 제외) — 매출전표 URL(`receiptUrl`) 및 취소 가능 여부(`cancelable`) 포함                                                                                                    |
+| `POST` | `/api/payments/orders/{orderId}/cancel` |  O   | **3단계 결제 취소(환불)**: Body `{ "cancelReason": "..." }` (선택) → 토스 결제 취소 API 호출 + `CANCELED` 갱신 + 지급된 PRO 기간/크레딧 안전 회수 (크레딧 일부 사용 시 `400 PAYMENT_CANCEL_NOT_ALLOWED`)                             |
+
+> **AI 무료 쿼터 & 차감 규칙**:
+>
+> - 모든 로그인 회원은 매일 **한국시간(KST) 00시 기준 무료 AI 코칭 5회**(AI 튜터 · 손글씨 Vision 채점 · AI 주간 리포트 공용)를 제공받습니다.
+> - 차감 우선순위: **PRO 무제한 통과 → 오늘 무료 5회 차감 → 영구 크레딧 1개 차감 → 모두 소진 시 `402` + `data.code = "AI_QUOTA_EXCEEDED"`** (프론트 업그레이드 모달 자동 팝업).
+> - AI 서버 오류(`502`) 등으로 응답 생성이 실패한 경우에는 쿼터를 차감하지 않습니다.
