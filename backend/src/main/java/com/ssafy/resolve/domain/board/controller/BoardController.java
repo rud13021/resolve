@@ -34,15 +34,21 @@ public class BoardController {
 
     private final BoardService boardService;
 
-    @Operation(summary = "게시글 목록", description = "F1314 · 최신순. keyword 는 제목 · 본문에서 검색합니다. page 는 0부터 시작합니다.")
+    @Operation(summary = "게시글 목록",
+            description = "F1314 · 최신순. keyword 는 제목 · 본문에서 검색합니다. page 는 0부터 시작합니다. "
+                    + "following=true 면 내가 팔로우한 회원의 글만 보여 주며 로그인이 필요합니다(아니면 401).")
     @GetMapping
     public ApiResponse<PageResponse<BoardSummaryResponse>> getBoards(
             @Parameter(description = "QUESTION | SOLUTION | FREE (생략 시 전체)") @RequestParam(required = false) BoardType boardType,
             @RequestParam(required = false) Long problemId,
             @RequestParam(required = false) String keyword,
+            @Parameter(description = "true: 내가 팔로우한 회원의 글만 (로그인 필요)")
+            @RequestParam(defaultValue = "false") boolean following,
+            @LoginMember(required = false) Long loginMemberId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(boardService.getBoards(boardType, problemId, keyword, page, size));
+        return ApiResponse.ok(boardService.getBoards(
+                boardType, problemId, keyword, following, loginMemberId, page, size));
     }
 
     @Operation(summary = "게시글 상세",

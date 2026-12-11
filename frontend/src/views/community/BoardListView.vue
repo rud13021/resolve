@@ -22,6 +22,8 @@ const filters = computed(() => ({
     : undefined,
   keyword: typeof route.query.keyword === 'string' ? route.query.keyword : undefined,
   problemId: /^\d+$/.test(route.query.problemId ?? '') ? Number(route.query.problemId) : undefined,
+  // 팔로잉 피드는 로그인했을 때만 (비로그인으로 주소에 남아 있으면 무시해 401 을 피한다)
+  following: route.query.following === 'true' && auth.isLoggedIn ? true : undefined,
   page: /^\d+$/.test(route.query.page ?? '') ? Number(route.query.page) : 0,
 }))
 
@@ -77,6 +79,10 @@ function search() {
   updateQuery({ keyword: keywordInput.value.trim() || undefined, page: undefined })
 }
 
+function toggleFollowing() {
+  updateQuery({ following: filters.value.following ? undefined : 'true', page: undefined })
+}
+
 function clearFilters() {
   router.push({ query: {} })
 }
@@ -99,7 +105,13 @@ function goWrite() {
 }
 
 const hasFilter = computed(
-  () => !!(filters.value.boardType || filters.value.keyword || filters.value.problemId),
+  () =>
+    !!(
+      filters.value.boardType ||
+      filters.value.keyword ||
+      filters.value.problemId ||
+      filters.value.following
+    ),
 )
 </script>
 
@@ -137,6 +149,17 @@ const hasFilter = computed(
         >
           {{ type.label }}
         </button>
+        <!-- 팔로잉 피드: 게시판 유형 · 검색과 함께 쓸 수 있도록 따로 켜고 끈다. -->
+        <button
+          v-if="auth.isLoggedIn"
+          type="button"
+          class="tab tab-following"
+          :class="{ active: filters.following }"
+          :aria-pressed="!!filters.following"
+          @click="toggleFollowing"
+        >
+          팔로잉
+        </button>
       </div>
 
       <form class="search" role="search" @submit.prevent="search">
@@ -173,7 +196,11 @@ const hasFilter = computed(
       </div>
 
       <div v-else-if="result.content.length === 0" class="state-box">
-        <template v-if="hasFilter">
+        <template v-if="filters.following && !filters.keyword && !filters.boardType">
+          <p>팔로우한 회원의 글이 없어요.</p>
+          <RouterLink :to="{ name: 'my-follows' }" class="text-link">내 팔로우 보기</RouterLink>
+        </template>
+        <template v-else-if="hasFilter">
           <p>조건에 맞는 게시글이 없어요.</p>
           <button type="button" class="btn btn-secondary" @click="clearFilters">조건 초기화</button>
         </template>
@@ -257,6 +284,10 @@ const hasFilter = computed(
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.tab-following {
+  margin-left: 8px;
 }
 
 .tab.active {
