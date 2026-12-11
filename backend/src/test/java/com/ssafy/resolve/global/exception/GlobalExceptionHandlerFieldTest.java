@@ -107,4 +107,14 @@ class GlobalExceptionHandlerFieldTest {
     @SuppressWarnings("unused")
     private void update(MemberUpdateRequest request) {
     }
+
+    @Test
+    void 사유가_있는_오류는_data_reason_으로_함께_내려준다() throws Exception {
+        ResponseEntity<ApiResponse<ErrorDetail>> response = handler.handleBusiness(
+                BusinessException.withReason(ErrorCode.SUSPENDED_ACCOUNT, "운영 정책 위반"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(new ObjectMapper().writeValueAsString(response.getBody().data()))
+                .isEqualTo("{\"code\":\"SUSPENDED_ACCOUNT\",\"reason\":\"운영 정책 위반\"}");
+    }
 }

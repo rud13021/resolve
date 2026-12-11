@@ -52,7 +52,7 @@
         FROM member_follow f
         JOIN member m ON m.member_id = f.following_id
         WHERE f.follower_id = #{memberId}
-          AND m.status = 'ACTIVE'
+          AND m.status &lt;&gt; 'INACTIVE'
         ORDER BY f.created_at DESC, f.follow_id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -64,7 +64,7 @@
         FROM member_follow f
         JOIN member m ON m.member_id = f.follower_id
         WHERE f.following_id = #{memberId}
-          AND m.status = 'ACTIVE'
+          AND m.status &lt;&gt; 'INACTIVE'
         ORDER BY f.created_at DESC, f.follow_id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -73,13 +73,13 @@
         SELECT COUNT(*)
         FROM member_follow f
         JOIN member m ON m.member_id = f.following_id
-        WHERE f.follower_id = #{memberId} AND m.status = 'ACTIVE'
+        WHERE f.follower_id = #{memberId} AND m.status &lt;&gt; 'INACTIVE'
     </select>
 
     <select id="countFollowers" resultType="long">
         SELECT COUNT(*)
         FROM member_follow f
         JOIN member m ON m.member_id = f.follower_id
-        WHERE f.following_id = #{memberId} AND m.status = 'ACTIVE'
+        WHERE f.following_id = #{memberId} AND m.status &lt;&gt; 'INACTIVE'
     </select>
 </mapper>

@@ -7,7 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** board 테이블 1행 (저장 · 권한 확인용) */
+/** board 테이블 1행 (저장 · 권한 확인용). hidden 은 조회 전용(is_hidden, 관리자가 숨김)이고 insert · update 에는 쓰지 않는다. */
 @Getter
 @Setter
 @Builder
@@ -23,4 +23,5 @@ public class Board {
     private Integer viewCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private boolean hidden;
 }

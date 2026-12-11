@@ -41,7 +41,7 @@ class MapperXmlLoadTest {
                 .getMappedStatement("com.ssafy.resolve.domain.board.mapper.BoardMapper.findDetailById")
                 .getBoundSql(1L).getSql().replaceAll("\\s+", " ");
 
-        String writerNickname = "CASE WHEN m.status = 'ACTIVE' THEN m.nickname ELSE '탈퇴한 회원' END AS writer_nickname";
+        String writerNickname = "CASE WHEN m.status = 'INACTIVE' THEN '탈퇴한 회원' ELSE m.nickname END AS writer_nickname";
         assertThat(commentSql).contains(writerNickname);
         assertThat(boardSql).contains(writerNickname);
     }

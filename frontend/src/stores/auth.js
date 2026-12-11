@@ -19,6 +19,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isLoggedIn = computed(() => !!accessToken.value)
   const memberId = computed(() => member.value?.memberId ?? null)
+  // 관리자 버튼 · 메뉴를 보여 줄지 판단할 때만 쓴다. 실제 권한은 서버(토큰의 역할)가 확인한다.
+  const isAdmin = computed(() => member.value?.role === 'ROLE_ADMIN')
 
   function setAuth(token, memberInfo) {
     accessToken.value = token
@@ -131,6 +133,7 @@ export const useAuthStore = defineStore('auth', () => {
     pendingGoogle,
     isLoggedIn,
     memberId,
+    isAdmin,
     setAuth,
     clearAuth,
     expireSession,

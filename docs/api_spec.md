@@ -1,4 +1,4 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.3`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.4`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
 > **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.3`)
@@ -35,11 +35,15 @@
 
   // 실패 — 같은 상태 코드의 다른 오류와 코드로 구분해야 하는 경우 (일부 오류만)
   { "success": false, "data": { "code": "WITHDRAWN_PASSWORD_ACCOUNT" }, "message": "이 이메일로 가입했다가 탈퇴한 계정이 있습니다. ..." }
+
+  // 실패 — 코드에 사유를 덧붙이는 경우 (정지된 계정의 로그인 · 복구, 본인 확인이 끝난 뒤에만)
+  { "success": false, "data": { "code": "SUSPENDED_ACCOUNT", "reason": "욕설 게시글 반복" }, "message": "이용이 정지된 계정입니다." }
   ```
 
   - `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
-  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`뿐입니다.
-  - `field`와 `code`가 모두 없으면 `data`는 `null`입니다.
+  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`입니다.
+  - `data.reason`은 오류에 덧붙이는 사유입니다. 현재는 `SUSPENDED_ACCOUNT`의 정지 사유뿐이며, 로그인 · 계정 복구에서 비밀번호가 맞았거나 Google이 본인을 확인한 뒤에만 들어갑니다. JWT 필터가 내는 `SUSPENDED_ACCOUNT`에는 없습니다.
+  - `field`, `code`, `reason`이 모두 없으면 `data`는 `null`입니다.
   - 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
 
 - **페이징 응답 포맷 (`PageResponse`)**:
@@ -52,6 +56,7 @@
 
 ## 👤 2. 회원 관리 & 팔로우 (`F1306 ~ F1311`) — 담당: 김영효
 
+<<<<<<< HEAD
 | 기능 ID | Method   | Endpoint                             | 인증 | 설명                                                                                                                                                                                                                                                                                                                     |
 | :------ | :------- | :----------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | F1306   | `GET`    | `/api/auth/check-email`              |  X   | 이메일 중복 확인 (`?email=`) → `{ available }`. 형식이 틀리면 `400`. ※ 가입 여부가 드러나는 API입니다 (가입 `409`도 동일). 호출 횟수 제한은 두지 않았습니다                                                                                                                                                              |
@@ -78,6 +83,31 @@
 | F1311   | `GET`    | `/api/members/me/follows`            |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower&page=0&size=20`, `size` 최대 100) → `{ type, followingCount, followerCount, members: PageResponse<{ memberId, nickname, schoolLevel, grade, followedByMe, followedAt }> }`. 최근 팔로우 순, 탈퇴 회원 제외 |
 | F1311   | `GET`    | `/api/members/{memberId}/follows`    |  X   | 다른 회원의 팔로워 / 팔로잉 목록 조회 (쿼리 · 응답은 위와 같음). 비로그인도 조회 가능하며 각 회원의 `followedByMe`는 **로그인한 나** 기준(비로그인이면 `false`). 대상 회원이 없거나 탈퇴했으면 `404` |
 | F1311   | `DELETE` | `/api/members/me/followers/{followerId}` |  O   | 팔로워 삭제 — 나를 팔로우한 회원을 내 팔로워에서 뺌. 팔로우 관계가 없으면 `404` (`FOLLOW_NOT_FOUND`) |
+=======
+| 기능 ID | Method | Endpoint | 인증 | 설명 |
+| :--- | :--- | :--- | :---: | :--- |
+| F1306 | `GET` | `/api/auth/check-email` | X | 이메일 중복 확인 (`?email=`) → `{ available }`. 형식이 틀리면 `400`. ※ 가입 여부가 드러나는 API입니다 (가입 `409`도 동일). 호출 횟수 제한은 두지 않았습니다 |
+| F1306 | `GET` | `/api/auth/check-login-id` | X | 아이디 중복 확인 (`?loginId=`) → `{ available }`. 아이디 규칙에 맞지 않으면 `400` (`data.field = "loginId"`) |
+| F1306 | `GET` | `/api/auth/check-nickname` | X | 닉네임 중복 확인 (`?nickname=`) → `{ available }`. 예약어는 `false`, 2~20자가 아니면 `400`. 로그인 상태면 본인의 현재 닉네임은 `true` |
+| F1306 | `POST` | `/api/auth/email/send-code` | X | 회원가입 인증번호 받기 (`email`) → `{ email, expiresIn: 300, resendIn: 60 }`. 입력한 이메일로 6자리 인증번호를 보냄. 이미 가입한 이메일 `409`(`data.field = "email"`), 1분 안에 다시 요청 `429`, 메일 설정 전 `503`, 발송 실패 `502` |
+| F1306 | `POST` | `/api/auth/email/verify-code` | X | 회원가입 인증번호 확인 (`email`, `code`) → 성공 시 `data: null`. 틀림 · 만료 · 5회 초과 · 받은 적 없음은 `400`(`data.field = "code"`) |
+| F1306 | `POST` | `/api/auth/signup` | X | 회원가입 (`email`, `loginId`, `password`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `termsAgreed`). 30분 안에 이메일 인증을 마친 이메일만 가입 가능, 아니면 `400`("이메일 인증을 완료해 주세요.", `data.field = "code"`) |
+| F1310 | `POST` | `/api/auth/login` | X | 로그인 (`identifier`, `password`) → JWT `accessToken` + 회원 요약 반환. `identifier`는 이메일 또는 아이디 (`@`가 있으면 이메일로 봄). 예전 형식인 `email` 필드도 받음. 비밀번호는 맞지만 탈퇴한 계정이면 `403` (로그인되지 않음) |
+| F1310 | `POST` | `/api/auth/restore/send-code` | X | 탈퇴한 이메일 · 비밀번호 계정 복구 인증번호 받기 (`identifier`, `password` — 로그인과 같은 본문) → `{ email, expiresIn, resendIn }`. 가입한 이메일로 보내며 `email`은 가린 주소(예: `us***@gmail.com`). 아이디(이메일) · 비밀번호가 틀리면 `401`, 탈퇴하지 않은 계정 `409`, 1분 안에 다시 요청 `429`, 메일 설정 전 `503` |
+| F1310 | `POST` | `/api/auth/restore` | X | 탈퇴한 이메일 · 비밀번호 계정 복구 (`identifier`, `password`, `code`) → 인증번호를 확인한 뒤 계정을 다시 활성화하고 로그인과 같은 응답. 아이디(이메일) · 비밀번호가 틀리면 `401`, 인증번호 오류 `400`(`data.field = "code"`), 이미 활성인 계정이면 인증번호 확인 없이 그대로 로그인 |
+| F1310 | `POST` | `/api/auth/google` | X | Google 로그인 (`idToken` = Google 버튼이 돌려준 credential). 가입한 계정 → `{ registered: true, login: { accessToken, tokenType, expiresIn, member } }`, 처음 온 계정 → `{ registered: false, profile: { email, name } }`, 탈퇴한 계정 → `{ registered: false, withdrawn: true, profile }` (로그인되지 않음) |
+| F1306 | `POST` | `/api/auth/google/signup` | X | Google 계정으로 회원가입 (`idToken`, `name`, `nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `termsAgreed`) → `201`, 로그인과 같은 응답. 이메일은 `idToken`에서 가져오고 비밀번호는 없음 |
+| F1310 | `POST` | `/api/auth/google/restore/send-code` | X | 탈퇴한 Google 계정 복구 인증번호 받기 (`idToken`) → `{ email, expiresIn, resendIn }`. 가입한 이메일로 보내며 `email`은 가린 주소. 가입한 적 없는 Google 계정 `404`, 탈퇴하지 않은 계정 `409`, 1분 안에 다시 요청 `429`, 메일 설정 전 `503` |
+| F1310 | `POST` | `/api/auth/google/restore` | X | 탈퇴한 Google 계정 복구 (`idToken`, `code`) → 인증번호를 확인한 뒤 계정을 다시 활성화하고 로그인과 같은 응답. 인증번호 오류 `400`(`data.field = "code"`), 가입한 적 없는 Google 계정 `404`, 이미 활성인 계정이면 인증번호 확인 없이 그대로 로그인 |
+| F1310 | `POST` | `/api/auth/logout` | O | 로그아웃 (클라이언트 토큰 폐기 / 서버 블랙리스트 선택) |
+| F1307 | `GET` | `/api/members/me` | O | 내 프로필 및 학습 목표 조회 |
+| F1308 | `PUT` | `/api/members/me` | O | 내 정보 수정 (`nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, 비밀번호 변경). 보낸 필드만 바꾸고 `null`(또는 보내지 않음)은 유지합니다. 선택 항목인 `grade` · `targetLevel`은 `""` 또는 공백만 보내면 값을 지우며(`NULL` 저장, 가입 때 비워 둔 것과 같음), 그 밖의 값은 앞뒤 공백을 빼고 저장합니다. 비밀번호만 바꾸는 요청(`currentPassword` · `newPassword`만 보냄)은 프로필을 바꾸지 않습니다. |
+| F1308 | `PUT` | `/api/members/me/login-id` | O | 아이디 설정 (`loginId`) → 수정된 회원 정보. 아이디 없이 가입한 회원이 한 번만 정할 수 있음. 이미 아이디가 있으면 `409`, 다른 회원이 쓰는 아이디면 `409`, 규칙에 안 맞으면 `400` (모두 `data.field = "loginId"`), Google 가입 회원은 `400` |
+| F1309 | `DELETE` | `/api/members/me` | O | 회원 탈퇴 (Soft Delete: `member.status = 'INACTIVE'`). 탈퇴한 계정으로 다시 로그인하면 복구 흐름(F1310 `restore`)으로 이어지며, 가입한 이메일로 받은 인증번호를 확인하면 계정과 글 · 댓글이 다시 연결됩니다. |
+| F1311 | `POST` | `/api/members/{targetId}/follow` | O | 특정 회원 팔로우 추가 |
+| F1311 | `DELETE` | `/api/members/{targetId}/follow` | O | 팔로우 취소 |
+| F1311 | `GET` | `/api/members/me/follows` | O | 내 팔로워 / 팔로잉 목록 조회 (`?type=following|follower`) |
+>>>>>>> origin/main
 
 > **아이디(`loginId`)**: 이메일 대신 로그인에 쓸 수 있는 값입니다. 규칙은 영문 소문자로 시작, 영문 소문자 · 숫자 · 밑줄(`_`), 4~20자 (`^[a-z][a-z0-9_]{3,19}$`)이며 이메일 · 비밀번호 가입에서는 필수입니다. 중복이면 가입이 `409`(`data.field = "loginId"`)로 실패합니다. 로그인할 때는 대문자로 입력해도 소문자로 바꿔 찾습니다. Google로 가입한 회원과 아이디 도입 전에 가입한 회원은 아이디가 없습니다(`member.loginId = null`). 아이디 도입 전에 가입한 회원은 이메일로 로그인한 뒤 `PUT /api/members/me/login-id`로 한 번만 아이디를 정할 수 있고, Google 가입 회원은 비밀번호가 없어 아이디를 정할 수 없습니다. 한 번 정한 아이디는 바꿀 수 없습니다. 로그인 실패는 이메일 · 아이디 어느 쪽이든 같은 `401` 메시지("아이디(이메일) 또는 비밀번호가 일치하지 않습니다.")로 답합니다.
 >
@@ -185,7 +215,9 @@
 | F1315   | `PUT`    | `/api/comments/{commentId}`      |  O   | 댓글 수정 (작성자 본인)                                                                           |
 | F1315   | `DELETE` | `/api/comments/{commentId}`      |  O   | 댓글 삭제 (작성자 본인)                                                                           |
 
-> **작성자 필드**: 게시글 · 댓글의 `writer`는 `{ memberId, nickname, withdrawn }`입니다. 탈퇴한 회원이면 `withdrawn: true`, `nickname`은 표시용 `"탈퇴한 회원"` — 탈퇴 여부는 닉네임이 아니라 `withdrawn`으로 판단합니다.
+> **관리자 숨김 · 공지 (8-2)**: 게시글 목록은 관리자가 숨긴 글을 빼고 공지(`is_notice = 1`)를 먼저, 그다음 최신순으로 보여 주며 `commentCount`는 숨긴 댓글을 세지 않습니다. 숨긴 글의 상세 · 댓글 목록 · 댓글 작성 · 수정은 `404`이고, 작성자의 삭제만 됩니다(8-2 표 참고). 댓글에는 `hidden` 필드가 있고, 숨긴 댓글은 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려갑니다.
+>
+> **작성자 필드**: 게시글 · 댓글의 `writer`는 `{ memberId, nickname, withdrawn }`입니다. 탈퇴한 회원(`status = 'INACTIVE'`)이면 `withdrawn: true`, `nickname`은 표시용 `"탈퇴한 회원"`(관리자가 정지한 회원은 탈퇴가 아니므로 닉네임 그대로) — 탈퇴 여부는 닉네임이 아니라 `withdrawn`으로 판단합니다.
 
 ---
 
@@ -217,3 +249,96 @@
 >
 > - **GMS 텍스트 (`gpt-5-mini`)**: OpenAI Chat Completions 경로(추론 모델 파라미터 호환 처리)로 동작하며, 독립 검산 우선 · 정답 억지 끼워맞춤 금지 · 결손 문항 정직 안내 · 대학수학 무관 개념 배제 가드레일을 적용합니다.
 > - **GMS Vision (`gemini-3.5-flash`)**: `httpx` 기반 GMS Gemini `generateContent` REST 경로 + `temperature=0.0`으로 고정하여, 모범 해설 복사 금지 · 첨자/숫자 정밀 OCR · 줄 단위 독립 검산 · JSON/LaTeX 이스케이프 자동 복구를 수행합니다.
+
+---
+
+## 🛡️ 8. 관리자 기능 (`F1318 ~ F1321`) — 담당: 김영효
+
+> **접근 권한**: 이 장의 API는 모두 `/api/admin/**` 경로이며 `member.role = 'ROLE_ADMIN'`인 회원만 호출할 수 있습니다(`SecurityConfig`의 `hasRole("ADMIN")`). 토큰이 없으면 `401`, 일반 회원이면 `403`입니다. 관리자도 일반 회원 기능은 그대로 사용합니다.
+>
+> **관리자 지정**: 관리자 가입 · 승격 API는 따로 두지 않습니다. 첫 관리자는 SQL(`UPDATE member SET role = 'ROLE_ADMIN' WHERE member_id = ?`) 또는 마이그레이션으로만 지정합니다.
+>
+> **우선순위**: `MVP`는 먼저 구현하고, `선택`은 일정이 남으면 구현합니다.
+
+### 8-1. 회원 관리 (`F1318`)
+
+| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
+| :--- | :---: | :--- | :--- | :---: | :--- |
+| F1318 | MVP | `GET` | `/api/admin/members` | 관리자 | 회원 목록 조회 (`?keyword=&status=ACTIVE\|INACTIVE\|SUSPENDED&provider=LOCAL\|GOOGLE&role=ROLE_USER\|ROLE_ADMIN&page=0&size=20`) → `PageResponse<{ memberId, email, loginId, nickname, name, provider, role, status, createdAt }>`. `keyword`는 이메일 · 아이디 · 닉네임 부분 일치. 최신 가입순. `status` · `provider` · `role`에 정해진 값이 아닌 값을 보내면 `400`, `size`는 최대 100 |
+| F1318 | MVP | `GET` | `/api/admin/members/{memberId}` | 관리자 | 회원 상세 조회 → 목록 필드 + `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `updatedAt`, `boardCount`, `commentCount`(둘 다 숨긴 것 포함), `solvedCount`(문제 풀이 기록 `study_log_detail` 수), 정지 정보(`suspendedReason`, `suspendedAt`, `suspendedBy` — 정지 중일 때만 값, 아니면 `null`). 없는 회원 `404` |
+| F1318 | MVP | `PATCH` | `/api/admin/members/{memberId}/status` | 관리자 | 회원 정지 / 해제 (`{ "status": "SUSPENDED", "reason": "욕설 게시글 반복" }` 또는 `{ "status": "ACTIVE" }`) → 수정된 회원 상세. 정지 시 `reason` 필수(앞뒤 공백 제외 1~200자, 없거나 200자 초과면 `400`, `data.field = "reason"`). 해제 시 `reason`은 무시. `INACTIVE`(탈퇴) 등 다른 상태로는 바꿀 수 없음 `400`(`data.field = "status"`). 탈퇴한 회원은 정지 · 해제 모두 `409`. 이미 같은 상태면 바꾸지 않고(정지 사유도 처음 것 유지) 그대로 `200`. 정지하면 `suspended_reason` · `suspended_at` · `suspended_by`(처리한 관리자 ID)를 기록하고, 해제하면 비웁니다. 조회와 변경 사이에 대상이 탈퇴하거나 관리자가 되면 `409` |
+| F1318 | 선택 | `PATCH` | `/api/admin/members/{memberId}/role` | 관리자 | 권한 변경 (`{ "role": "ROLE_ADMIN" \| "ROLE_USER" }`) → 수정된 회원 상세. JWT 필터가 요청마다 DB의 `role`로 권한을 만들므로 바뀐 권한은 **기존 토큰에도 바로** 적용됨 |
+| F1318 | 선택 | `PATCH` | `/api/admin/members/{memberId}/nickname` | 관리자 | 부적절한 닉네임 강제 초기화 → `member_{memberId}` 형식의 임의 닉네임으로 교체(중복 시 뒤에 숫자 추가) 후 수정된 회원 상세 반환 |
+
+> **정지(`SUSPENDED`) 규칙**:
+> - `member.status`에 `SUSPENDED`를 추가합니다. 탈퇴(`INACTIVE`)와는 별개 상태이며, 정지된 회원은 **계정 복구 API(`/api/auth/restore`, `/api/auth/google/restore`)로 스스로 풀 수 없습니다** (`403`).
+> - 로그인(`/api/auth/login`, `/api/auth/google`)은 `403` + `data.code = "SUSPENDED_ACCOUNT"`("이용이 정지된 계정입니다.")로 거절하고, `data.reason`에 정지 사유를 담습니다(`{ "code": "SUSPENDED_ACCOUNT", "reason": "욕설 게시글 반복" }`). 비밀번호가 틀리면 사유 없이 일반 로그인 실패와 같은 `401`입니다. 탈퇴 계정의 `403`은 `data.code = "WITHDRAWN_MEMBER"`이므로, 프론트는 이 코드일 때만 복구할지 묻습니다.
+> - 계정 복구 인증번호 받기(`/api/auth/restore/send-code`, `/api/auth/google/restore/send-code`)와 복구도 같은 `403`(사유 포함)으로 거절합니다(메일을 보내지 않음). Google 로그인 · 가입에서 같은 이메일의 정지된 이메일 계정이 있으면 탈퇴 안내가 아니라 "이미 가입된 계정"(`409`)으로 안내합니다.
+> - 이미 발급된 토큰도 바로 막기 위해, JWT 필터가 인증된 요청마다 회원 상태를 확인해 `SUSPENDED`면 `403` + `data.code = "SUSPENDED_ACCOUNT"`로 답합니다. 토큰을 붙여 보낸 요청이면 로그인 없이 볼 수 있는 API(게시글 목록 등)도 같은 `403`이므로, 프론트(`http.js`)는 이 코드를 받으면 저장된 토큰을 지우고 로그인 화면(`?reason=suspended`)으로 보냅니다. 이 응답에는 `reason`이 없습니다.
+> - 같은 조회로 역할도 확인합니다: 권한은 토큰의 `role` 클레임이 아니라 **DB의 `role`**로 만들므로, 관리자 권한을 회수하면 기존 토큰으로도 `/api/admin/**`가 바로 `403`입니다. 회원이 없거나 탈퇴(`INACTIVE`)한 토큰은 인증하지 않은 요청으로 처리해, 로그인이 필요한 API는 `401`("유효하지 않거나 만료된 토큰입니다.")이고 공개 GET은 비로그인으로 응답합니다.
+> - 정지된 회원의 글 · 댓글은 닉네임 그대로 보이며(필요하면 8-2에서 개별로 숨김), 공개 프로필 조회 · 팔로우 목록 · 팔로우 대상에서도 빠지지 않습니다.
+> - 탈퇴 · 복구용 상태 변경 쿼리는 정지된 회원을 바꾸지 않으므로, 정지 해제는 이 API로만 할 수 있습니다.
+>
+> **관리자 보호 규칙** (위반 시 `403`):
+> - 자기 자신의 상태 · 권한은 바꿀 수 없습니다 (마지막 관리자 소실 방지).
+> - 다른 관리자(`ROLE_ADMIN`)의 상태는 바꿀 수 없습니다. 관리자 간 조치는 DB에서 직접 처리합니다.
+> - 서비스 검증과 별개로, 상태 변경 쿼리에도 `role = 'ROLE_USER' AND status <> 'INACTIVE'` 조건을 둡니다.
+> - 회원 영구 삭제(hard delete) API는 두지 않습니다. 학습 기록 FK 연쇄 삭제를 막기 위해 정지로만 처리합니다.
+> - 비밀번호 · 비밀번호 해시는 어떤 관리자 응답에도 포함하지 않으며, 관리자가 비밀번호를 바꾸는 API도 없습니다.
+
+### 8-2. 커뮤니티 관리 (`F1319`)
+
+| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
+| :--- | :---: | :--- | :--- | :---: | :--- |
+| F1319 | MVP | `GET` | `/api/admin/boards` | 관리자 | 게시글 목록 조회 — **숨김 글 포함** (`?boardType=QUESTION\|SOLUTION\|FREE&hidden=true\|false&memberId=&keyword=&page=0&size=20`) → `PageResponse<{ boardId, boardType, title, writer, viewCount, commentCount, hidden, notice, createdAt }>`. 최신순(공지를 위로 올리지 않음), `commentCount`는 숨긴 댓글 포함. `hidden` 생략 시 전체, `size`는 최대 100 |
+| F1319 | MVP | `PATCH` | `/api/admin/boards/{boardId}/hidden` | 관리자 | 게시글 숨김 / 숨김 해제 (`{ "hidden": true }`) → `{ boardId, hidden }`. 숨긴 글은 일반 목록 · 상세(`/api/boards`, `/api/boards/{boardId}`)에서 보이지 않음(상세 `404`). 작성자와 관계없이 처리. `hidden`이 없으면 `400`(`data.field = "hidden"`), 없는 글 `404`. 숨김은 글 수정이 아니므로 `updatedAt`은 바뀌지 않음 |
+| F1319 | MVP | `DELETE` | `/api/admin/boards/{boardId}` | 관리자 | 게시글 강제 삭제 (댓글 함께 삭제, 복구 불가). 없는 글 `404` |
+| F1319 | MVP | `PATCH` | `/api/admin/comments/{commentId}/hidden` | 관리자 | 댓글 숨김 / 숨김 해제 (`{ "hidden": true }`) → `{ commentId, hidden }`. 숨긴 댓글은 일반 댓글 목록에 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려가며 게시글 목록의 `commentCount`에서 빠짐. 없는 댓글 `404` |
+| F1319 | MVP | `DELETE` | `/api/admin/comments/{commentId}` | 관리자 | 댓글 강제 삭제 (복구 불가). 없는 댓글 `404` |
+| F1319 | 선택 | `POST` | `/api/admin/boards/notice` | 관리자 | 공지글 작성 (`boardType`, `title`, `content`) → `201`, 작성된 게시글. `notice = true`로 저장되어 게시글 목록 첫 페이지 상단에 고정 |
+| F1319 | 선택 | `PATCH` | `/api/admin/boards/{boardId}/notice` | 관리자 | 기존 게시글 공지 고정 / 해제 (`{ "notice": true }`) → `{ boardId, notice }` |
+
+> **구현 상태**: 8-1 · 8-2의 `MVP` 항목은 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). `선택` 항목은 미구현입니다.
+>
+> **숨긴 글 · 댓글과 일반 API** (관리자 API는 아래와 관계없이 모두 가능):
+>
+> | 대상 | 숨긴 글 | 숨긴 댓글 |
+> |---|---|---|
+> | 상세 · 댓글 목록 · 댓글 작성 | `404` `BOARD_NOT_FOUND` | 목록에 안내 문구로 표시 |
+> | 작성자 수정 | `404` `BOARD_NOT_FOUND` (숨긴 글에 달린 댓글 수정도 `404`) | `403` "관리자가 숨긴 댓글은 수정할 수 없습니다." |
+> | 작성자 삭제 | 허용 (숨긴 글에 달린 댓글 삭제도 허용) | 허용 |
+>
+> 관리자는 다른 회원 명의로 글 · 댓글을 **작성 · 수정할 수 없습니다**. 관리자 조치는 숨김 · 삭제 · 공지 지정뿐입니다. 숨김 처리를 우선 쓰고, 삭제는 복구가 필요 없을 때만 씁니다.
+
+### 8-3. 문제 · 챌린지 관리 (`F1320`)
+
+| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
+| :--- | :---: | :--- | :--- | :---: | :--- |
+| F1320 | 선택 | `GET` | `/api/admin/problems` | 관리자 | 문제 목록 조회 — **비활성 문제 포함** (`?school=&grade=&category=&difficulty=&conceptId=&active=true\|false&keyword=&page=0&size=20`) → `PageResponse<{ problemId, problemCode, school, grade, category, difficulty, conceptId, active }>` |
+| F1320 | 선택 | `GET` | `/api/admin/problems/{problemId}` | 관리자 | 문제 상세 조회 (`questionText`, `choices`, `answer`, `solution` 포함) |
+| F1320 | 선택 | `PATCH` | `/api/admin/problems/{problemId}/active` | 관리자 | 문제 활성 / 비활성 (`{ "active": false }`) → `{ problemId, active }`. 비활성 문제는 문제 은행 · 진단 · 트레일 · AI 추천 출제에서 제외되며, 기존 풀이 기록은 유지 |
+| F1320 | 선택 | `PUT` | `/api/admin/problems/{problemId}` | 관리자 | 문제 내용 수정 (`questionText`, `choices`, `answer`, `solution`) → 수정된 문제 상세. 보낸 필드만 변경. `problemCode` · `conceptId`는 변경 불가 |
+| F1320 | 선택 | `POST` | `/api/admin/challenges` | 관리자 | 공식 챌린지 개설 (본문은 `POST /api/challenges`와 동일) → `201`. `official = true`로 저장되어 목록 상단에 표시 |
+| F1320 | 선택 | `PUT` | `/api/admin/challenges/{challengeId}` | 관리자 | 챌린지 수정 (개설자와 관계없이) |
+| F1320 | 선택 | `DELETE` | `/api/admin/challenges/{challengeId}` | 관리자 | 챌린지 강제 삭제 (참여 기록 함께 삭제) |
+
+### 8-4. 통계 · 모니터링 (`F1321`, 읽기 전용)
+
+| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
+| :--- | :---: | :--- | :--- | :---: | :--- |
+| F1321 | 선택 | `GET` | `/api/admin/stats/summary` | 관리자 | 서비스 요약 통계 (`?days=7`, 1~90) → `{ totalMembers, activeMembers, suspendedMembers, newMembers, daily: [{ date, newMembers, activeMembers, solvedCount, boardCount }] }` |
+| F1321 | 선택 | `GET` | `/api/admin/stats/ai` | 관리자 | AI 사용 현황 (`?days=7`, 1~90) → `{ totalCalls, byType: { RAG_TUTOR, VISION_GRADING, WEEKLY_REPORT }, daily: [{ date, calls }] }` |
+
+> 통계 API는 **집계 값만** 반환합니다. 관리자도 다른 회원의 개별 풀이 기록 · AI 코칭 원문 · 주간 리포트 본문은 조회할 수 없습니다(개인정보 보호).
+
+### 8-5. 필요한 DB 변경 (구현 시 `docs/migrations/004_admin.sql`로 추가)
+
+| 테이블 | 변경 | 용도 |
+| :--- | :--- | :--- |
+| `member` | `status`에 `SUSPENDED` 추가, `suspended_reason VARCHAR(200) NULL`, `suspended_at DATETIME NULL`, `suspended_by BIGINT NULL` | 회원 정지 · 처리 이력 |
+| `board` | `is_hidden TINYINT(1) NOT NULL DEFAULT 0`, `is_notice TINYINT(1) NOT NULL DEFAULT 0` | 게시글 숨김 · 공지 |
+| `comment` | `is_hidden TINYINT(1) NOT NULL DEFAULT 0` | 댓글 숨김 |
+| `math_problems` | `is_active TINYINT(1) NOT NULL DEFAULT 1` | 문제 비활성화 (선택) |
+| `challenge` | `is_official TINYINT(1) NOT NULL DEFAULT 0` | 공식 챌린지 (선택) |
+
+> 기존 일반 API 영향: 게시글 목록 · 상세는 `is_hidden = 0`만 조회하고 공지(`is_notice = 1`)를 먼저 정렬합니다. 문제 조회 · 출제 API는 `is_active = 1`만 대상으로 합니다. 로그인 · 복구 · JWT 필터는 `SUSPENDED`를 거절합니다.

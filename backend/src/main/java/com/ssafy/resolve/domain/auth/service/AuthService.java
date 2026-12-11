@@ -138,11 +138,12 @@ public class AuthService {
 
     /**
      * F1310 로그인 — 이메일 또는 아이디로 로그인.
-     * 탈퇴(INACTIVE) 계정은 로그인시키지 않고 WITHDRAWN_MEMBER(403) 로 알려 준다. (복구는 restore)
-     * 비밀번호가 맞은 뒤에만 알려 주므로, 남의 계정이 탈퇴했는지는 알아낼 수 없다.
+     * 관리자가 정지한 계정은 SUSPENDED_ACCOUNT(403), 탈퇴(INACTIVE) 계정은 WITHDRAWN_MEMBER(403) 로 알려 준다. (복구는 restore)
+     * 비밀번호가 맞은 뒤에만 알려 주므로, 남의 계정이 정지 · 탈퇴했는지는 알아낼 수 없다.
      */
     public LoginResponse login(LoginRequest request) {
         Member member = authenticate(request);
+        rejectIfSuspended(member);
         if (!member.isActive()) {
             throw new BusinessException(ErrorCode.WITHDRAWN_MEMBER);
         }
@@ -156,6 +157,7 @@ public class AuthService {
     @Transactional
     public EmailCodeResponse sendRestoreCode(LoginRequest request) {
         Member member = authenticate(request);
+        rejectIfSuspended(member);
         if (member.isActive()) {
             throw new BusinessException(ErrorCode.ACCOUNT_ALREADY_ACTIVE);
         }
@@ -168,18 +170,32 @@ public class AuthService {
      * 본인 확인은 아이디(이메일) · 비밀번호와, 가입한 이메일로 받은 인증번호로 한다.
      * 탈퇴는 상태만 바꾸므로(Soft Delete) ACTIVE 로 되돌리면 닉네임 · 학습 기록 · 글 · 팔로우가 그대로 돌아온다.
      * 이미 활성 상태인 계정이면 그대로 로그인시킨다. (복구 요청이 두 번 온 경우)
+     * 관리자가 정지한 계정은 복구로 풀 수 없다. (SUSPENDED_ACCOUNT, 비밀번호가 맞은 뒤에만 알려 줌)
      * 인증번호 틀린 횟수는 오류여도 저장해야 하므로 BusinessException 으로는 롤백하지 않는다. (상태 변경은 인증 뒤에만 일어남)
      */
     @Transactional(noRollbackFor = BusinessException.class)
     public LoginResponse restore(RestoreRequest request) {
         Member member = authenticate(request.toLoginRequest());
+        rejectIfSuspended(member);
         if (!member.isActive()) {
             emailVerificationService.verify(member.getEmail(), VerificationPurpose.RESTORE, request.code());
             memberMapper.updateStatus(member.getMemberId(), Member.STATUS_ACTIVE);
             emailVerificationService.consume(member.getEmail(), VerificationPurpose.RESTORE);
             member = memberMapper.findById(member.getMemberId());
+            // 확인하는 사이 관리자가 정지했으면 updateStatus 가 바꾸지 않으므로(정지 회원 제외) 다시 확인한다.
+            rejectIfSuspended(member);
         }
         return toLoginResponse(member);
+    }
+
+    /**
+     * 관리자가 정지한 계정이면 거절한다. 본인 확인(비밀번호 · Google 토큰)이 끝난 뒤에만 부른다.
+     * 본인임이 확인됐으므로 정지 사유를 응답 data.reason 으로 알려 준다.
+     */
+    static void rejectIfSuspended(Member member) {
+        if (member.isSuspended()) {
+            throw BusinessException.withReason(ErrorCode.SUSPENDED_ACCOUNT, member.getSuspendedReason());
+        }
     }
 
     /** user@gmail.com → us***@gmail.com (앞 두 글자만 보여 준다. 한 글자면 한 글자) */

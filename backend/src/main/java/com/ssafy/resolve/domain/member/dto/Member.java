@@ -20,8 +20,11 @@ import lombok.Setter;
 public class Member {
 
     public static final String ROLE_USER = "ROLE_USER";
+    public static final String ROLE_ADMIN = "ROLE_ADMIN";
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_INACTIVE = "INACTIVE";
+    /** 관리자 정지. 탈퇴(INACTIVE)와 다른 상태이며, 본인이 계정 복구로 풀 수 없다. */
+    public static final String STATUS_SUSPENDED = "SUSPENDED";
 
     /** 가입 방식. LOCAL = 이메일 · 비밀번호, GOOGLE = Google 계정 (비밀번호 없음) */
     public static final String PROVIDER_LOCAL = "LOCAL";
@@ -72,11 +75,25 @@ public class Member {
     private Integer dailyGoalCount;
     private String role;
     private String status;
+    /** 정지 사유 · 시각 · 처리한 관리자 ID (정지 중일 때만 값이 있다) */
+    private String suspendedReason;
+    private LocalDateTime suspendedAt;
+    private Long suspendedBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
     public boolean isActive() {
         return STATUS_ACTIVE.equals(status);
+    }
+
+    /** 본인이 탈퇴한 계정 (복구 가능) */
+    public boolean isWithdrawn() {
+        return STATUS_INACTIVE.equals(status);
+    }
+
+    /** 관리자가 정지한 계정 (로그인 · 복구 · 기존 토큰 모두 거절) */
+    public boolean isSuspended() {
+        return STATUS_SUSPENDED.equals(status);
     }
 
     /** Google 로 가입한 회원은 비밀번호가 없다. (비밀번호 로그인 · 변경 불가) */
