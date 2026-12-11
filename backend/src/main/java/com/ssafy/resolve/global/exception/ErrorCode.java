@@ -111,7 +111,20 @@ public enum ErrorCode {
     // AI 서버 연동
     AI_SERVER_ERROR(HttpStatus.BAD_GATEWAY, "AI 서버 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."),
     AI_REPORT_NO_STUDY_DATA(HttpStatus.BAD_REQUEST, "최근 학습 기록이 없어 주간 리포트를 생성할 수 없습니다."),
-    INVALID_IMAGE_FILE(HttpStatus.BAD_REQUEST, "JPG, PNG, WEBP 형식의 이미지 파일만 업로드할 수 있습니다.");
+    INVALID_IMAGE_FILE(HttpStatus.BAD_REQUEST, "JPG, PNG, WEBP 형식의 이미지 파일만 업로드할 수 있습니다."),
+    
+ // 결제 · 멤버십 · AI 쿼터
+    AI_QUOTA_EXCEEDED(HttpStatus.PAYMENT_REQUIRED,
+            "오늘의 무료 AI 사용 횟수(5회)와 보유 크레딧을 모두 사용했습니다. 멤버십 업그레이드 후 계속 이용해 보세요.",
+            null, true),
+    INVALID_PAYMENT_PLAN(HttpStatus.BAD_REQUEST, "존재하지 않는 결제 상품입니다.", "planCode"),
+    PAYMENT_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "토스페이먼츠 결제가 아직 설정되지 않았습니다."),
+    PAYMENT_ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "결제 주문 정보를 찾을 수 없습니다."),
+    PAYMENT_AMOUNT_MISMATCH(HttpStatus.BAD_REQUEST, "결제 금액이 주문 정보와 일치하지 않습니다."),
+    PAYMENT_ALREADY_PROCESSED(HttpStatus.CONFLICT, "이미 처리되었거나 취소된 결제 주문입니다."),
+    PAYMENT_CONFIRM_FAILED(HttpStatus.BAD_GATEWAY, "토스페이먼츠 결제 승인에 실패했습니다. 잠시 후 다시 시도해 주세요."),
+    PAYMENT_CANCEL_FAILED(HttpStatus.BAD_GATEWAY, "토스페이먼츠 결제 취소에 실패했습니다. 잠시 후 다시 시도해 주세요."),
+    PAYMENT_CANCEL_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "이미 사용한 크레딧이 포함되어 있어 결제 취소가 불가능합니다.");
 	
     private final HttpStatus status;
     private final String message;

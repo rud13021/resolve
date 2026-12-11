@@ -53,3 +53,5 @@ app:
   mail:
     # 인증 메일의 보내는 사람 주소. 비워 두면 spring.mail.username 을 쓴다.
     from: ${MAIL_FROM:}
+  toss:
+    secret-key: ${TOSS_SECRET_KEY:}

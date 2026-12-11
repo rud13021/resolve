@@ -41,6 +41,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.multipart.MultipartFile;
+import com.ssafy.resolve.domain.payment.service.PaymentService;
 
 @Slf4j
 @Service
@@ -57,12 +58,14 @@ public class AiService {
     private final ProblemMapper problemMapper;
     private final WrongNoteMapper wrongNoteMapper;
     private final ObjectMapper objectMapper;
+    private final PaymentService paymentService;
 
     /**
      * 1. 선수 개념 역추적 RAG 튜터 진단 호출 및 로그 저장
      */
     public AiTutorResponse diagnoseWithTutor(Long memberId, AiTutorRequest request) {
         ensureProblemExists(request.problemId());
+        paymentService.ensureAiQuotaAvailable(memberId);
         Long validDetailId = validateOptionalDetailId(memberId, request.detailId());
 
         Map<String, Object> payload = new HashMap<>();
@@ -82,6 +85,7 @@ public class AiService {
                 .aiFeedback(aiRes.aiFeedback())
                 .build();
         aiMapper.insertCoachingLog(logEntity);
+        paymentService.consumeAiQuota(memberId);
 
         return new AiTutorResponse(
                 logEntity.getCoachingId(),
@@ -101,6 +105,7 @@ public class AiService {
     public AiVisionGradeResponse gradeHandwriting(
             Long memberId, Long problemId, Long detailId, String submittedAnswer, MultipartFile image) {
         ensureProblemExists(problemId);
+        paymentService.ensureAiQuotaAvailable(memberId);
         Long validDetailId = validateOptionalDetailId(memberId, detailId);
 
         if (image == null || image.isEmpty()) {
@@ -157,6 +162,7 @@ public class AiService {
                 .partialScore(aiRes.partialScore())
                 .build();
         aiMapper.insertCoachingLog(logEntity);
+        paymentService.consumeAiQuota(memberId);
 
         return new AiVisionGradeResponse(
                 logEntity.getCoachingId(),
@@ -177,7 +183,8 @@ public class AiService {
      * 3. AI 주간 메타인지 리포트 생성 및 저장 (동일 주간은 최신본으로 갱신)
      */
     public AiWeeklyReportResponse generateWeeklyReport(Long memberId, int days) {
-        Map<String, Object> payload = Map.of(
+    	paymentService.ensureAiQuotaAvailable(memberId);
+    	Map<String, Object> payload = Map.of(
                 "member_id", memberId,
                 "days", days
         );
@@ -196,7 +203,8 @@ public class AiService {
                 .aiReportContent(aiRes.aiReportContent())
                 .build();
         aiMapper.upsertWeeklyReport(entity);
-
+        paymentService.consumeAiQuota(memberId);
+        
         AiWeeklyReportRow saved = aiMapper.findWeeklyReportByMemberAndStartDate(memberId, weekStart);
         return toWeeklyReportResponse(saved, aiRes.usedModel());
     }

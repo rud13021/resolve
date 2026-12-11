@@ -321,6 +321,10 @@ WHERE question_text REGEXP '<[a-zA-Z]'
   - Pointer Events(마우스·터치·스타일러스) 벡터 히스토리 기반 HTML5 Canvas(펜 3색·굵기 3단계·지우개·`Ctrl+Z/Y` Undo/Redo·세로 공간 확장·모눈/줄노트/무지 전환·수학 기호 키패드 & 줄 단위 텍스트 스탬프) 구현
   - Vision 채점 요청 시 화면 가이드 격자·줄선을 제거하고 **순백(`#FFFFFF`) 배경 위 필기만 고해상도 PNG(1.5x)**로 합성해 기존 `POST /api/ai/vision-grade`로 직결 전송(기존 사진 업로드 모드와 `v-show` 전환으로 필기 보존)
   - 오답 클리닉 처방전(`WrongNoteDetailView.vue`)에 원문제 객관식 보기 파싱 및 내 오답·정답 배지 하이라이트, AI 튜터·손글씨 탭 직행 링크(`?tab=tutor|vision`), 쌍둥이 문제 접이식 웹 연습장 및 실제 경과 시간 측정(`solvedSeconds`) 연동
+- **토스페이먼츠 결제 · PRO 멤버십 · AI 일일 무료 쿼터 (`domain/payment`, `PricingView.vue`, `UpgradeModal.vue`, `stores/membership.js`)**:
+  - 기존 `member` 테이블을 건드리지 않고 독립 테이블(`member_membership`, `payment_order`, `005_payment.sql`)로 분리 구현
+  - 학생 맞춤 5종 상품(PRO 7일/30일/90일 패스 · 영구 크레딧 15/55회팩), 서버 금액 위변조 검증 + `SELECT ... FOR UPDATE` 락 + `Idempotency-Key` 승인, 동적 `window.location.origin` 콜백으로 로컬·터널·배포 호환
+  - 매일 한국시간(KST) 00시 무료 AI 5회 자동 리셋, 초과 시 `402 AI_QUOTA_EXCEEDED` 업그레이드 모달 팝업, 헤더/대시보드 `PRO` 배지 및 `Re:Solve PRO` 스페셜 성취 뱃지(총 38종) 연동
 
 ---
 
@@ -354,3 +358,5 @@ SSAFY 관통 프로젝트 기준 기획서의 요구사항(F1301~F1317)을 수�
    - **맞춤 오답 시험지 인쇄/PDF**: 선택한 오답 문항을 1·2단 A4 시험지와 뒷장 빠른 정답표·모범 해설지로 조판해 PDF로 저장할 수 있습니다.
 6. **📊 입체 학습 대시보드 & AI 주간 메타인지 학습 리포트**
    - 최근 16주 학습 잔디, 37종 성취·영역 마스터 뱃지, 영역별 정답률 vs Vision 부분점수 밸런스를 한눈에 제공하고, 최근 N일(기본 7일) 풀이 통계와 반복 오답·뿌리 선수 개념을 분석해 주간 메타인지 리포트와 다음 주 3-Step 실천 루틴을 처방·아카이빙합니다.
+7. **💳 토스페이먼츠 학생 맞춤 멤버십(PRO) & AI 크레딧 쿼터 시스템**
+   - 핵심 학습 루프(문제은행·진단·트레일·지식 그래프·오답 시험지 PDF)는 평생 무료 개방하고, API 원가가 발생하는 AI 3종에 매일 KST 무료 5회 + 영구 크레딧 + 기간제 PRO 무제한 패스를 연동해 실서비스 수준의 BM과 결제·영수증·환불 흐름을 구현했습니다.
