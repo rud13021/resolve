@@ -73,14 +73,16 @@
 | F1310 | `POST` | `/api/auth/google/restore` | X | 탈퇴한 Google 계정 복구 (`idToken`, `code`) → 인증번호를 확인한 뒤 계정을 다시 활성화하고 로그인과 같은 응답. 인증번호 오류 `400`(`data.field = "code"`), 가입한 적 없는 Google 계정 `404`, 이미 활성인 계정이면 인증번호 확인 없이 그대로 로그인 |
 | F1310 | `POST` | `/api/auth/logout` | O | 로그아웃 (클라이언트 토큰 폐기 / 서버 블랙리스트 선택) |
 | F1307 | `GET` | `/api/members/me` | O | 내 프로필 및 학습 목표 조회 |
+| F1307 | `GET` | `/api/members/{memberId}` | 선택 | 회원 공개 프로필 조회 → `{ memberId, nickname, schoolLevel, grade, targetLevel, followingCount, followerCount, followedByMe, followsMe, me }`. `followedByMe`: 내가 이 회원을 팔로우 중인지, `followsMe`: 이 회원이 나를 팔로우 중인지(둘 다 `true`면 맞팔로우). 비로그인 · 내 프로필이면 둘 다 `false`. 탈퇴했거나 없는 회원이면 `404` |
+| F1307 | `GET` | `/api/members/search` | 선택 | 회원 검색 (`?keyword=&page=0&size=20`, `size` 최대 100) → `PageResponse<{ memberId, nickname, schoolLevel, grade, followerCount, followedByMe, followsMe }>`. 닉네임 부분 일치, 검색어는 앞뒤 공백을 뺀 2자 이상(아니면 `400`, `data.field = "keyword"`). `%` · `_`도 글자 그대로 찾음. 탈퇴 · 정지 회원은 나오지 않음. 정렬: 같은 닉네임 → 검색어로 시작 → 팔로워 많은 순 |
 | F1308 | `PUT` | `/api/members/me` | O | 내 정보 수정 (`nickname`, `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, 비밀번호 변경). 보낸 필드만 바꾸고 `null`(또는 보내지 않음)은 유지합니다. 선택 항목인 `grade` · `targetLevel`은 `""` 또는 공백만 보내면 값을 지우며(`NULL` 저장, 가입 때 비워 둔 것과 같음), 그 밖의 값은 앞뒤 공백을 빼고 저장합니다. 비밀번호만 바꾸는 요청(`currentPassword` · `newPassword`만 보냄)은 프로필을 바꾸지 않습니다. |
 | F1308 | `PUT` | `/api/members/me/login-id` | O | 아이디 설정 (`loginId`) → 수정된 회원 정보. 아이디 없이 가입한 회원이 한 번만 정할 수 있음. 이미 아이디가 있으면 `409`, 다른 회원이 쓰는 아이디면 `409`, 규칙에 안 맞으면 `400` (모두 `data.field = "loginId"`), Google 가입 회원은 `400` |
 | F1309 | `DELETE` | `/api/members/me` | O | 회원 탈퇴 (Soft Delete: `member.status = 'INACTIVE'`). 탈퇴한 계정으로 다시 로그인하면 복구 흐름(F1310 `restore`)으로 이어지며, 가입한 이메일로 받은 인증번호를 확인하면 계정과 글 · 댓글이 다시 연결됩니다. |
 | F1311 | `POST` | `/api/members/{targetId}/follow` | O | 특정 회원 팔로우 추가 |
 | F1311 | `DELETE` | `/api/members/{targetId}/follow` | O | 팔로우 취소 |
-| F1311   | `GET`    | `/api/members/me/follows`            |  O   | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower&page=0&size=20`, `size` 최대 100) → `{ type, followingCount, followerCount, members: PageResponse<{ memberId, nickname, schoolLevel, grade, followedByMe, followedAt }> }`. 최근 팔로우 순, 탈퇴 회원 제외 |
-| F1311   | `GET`    | `/api/members/{memberId}/follows`    |  X   | 다른 회원의 팔로워 / 팔로잉 목록 조회 (쿼리 · 응답은 위와 같음). 비로그인도 조회 가능하며 각 회원의 `followedByMe`는 **로그인한 나** 기준(비로그인이면 `false`). 대상 회원이 없거나 탈퇴했으면 `404` |
-| F1311   | `DELETE` | `/api/members/me/followers/{followerId}` |  O   | 팔로워 삭제 — 나를 팔로우한 회원을 내 팔로워에서 뺌. 팔로우 관계가 없으면 `404` (`FOLLOW_NOT_FOUND`) |
+| F1311 | `GET` | `/api/members/me/follows` | O | 내 팔로워 / 팔로잉 목록 조회 (`?type=following\|follower&keyword=&page=0&size=20`, `size` 최대 100) → `{ type, followingCount, followerCount, members: PageResponse<{ memberId, nickname, schoolLevel, grade, followedByMe, followsMe, followedAt }> }`. 최근 팔로우 순, 탈퇴 회원 제외. `keyword`: 닉네임 부분 일치 검색 — `followingCount` · `followerCount`는 검색과 상관없는 전체 수, `members.totalElements`는 검색 결과 수. `followsMe`: 그 회원이 나를 팔로우 중인지 (`followedByMe`와 함께 `true`면 맞팔로우) |
+| F1311 | `GET` | `/api/members/{memberId}/follows` | X | 다른 회원의 팔로워 / 팔로잉 목록 조회 (쿼리 · 응답은 위와 같음, `keyword` 포함). 비로그인도 조회 가능하며 각 회원의 `followedByMe` · `followsMe`는 **로그인한 나** 기준(비로그인이면 `false`). 대상 회원이 없거나 탈퇴했으면 `404` |
+| F1311 | `DELETE` | `/api/members/me/followers/{followerId}` | O | 팔로워 삭제 — 나를 팔로우한 회원을 내 팔로워에서 뺌. 팔로우 관계가 없으면 `404` (`FOLLOW_NOT_FOUND`) |
 
 
 > **아이디(`loginId`)**: 이메일 대신 로그인에 쓸 수 있는 값입니다. 규칙은 영문 소문자로 시작, 영문 소문자 · 숫자 · 밑줄(`_`), 4~20자 (`^[a-z][a-z0-9_]{3,19}$`)이며 이메일 · 비밀번호 가입에서는 필수입니다. 중복이면 가입이 `409`(`data.field = "loginId"`)로 실패합니다. 로그인할 때는 대문자로 입력해도 소문자로 바꿔 찾습니다. Google로 가입한 회원과 아이디 도입 전에 가입한 회원은 아이디가 없습니다(`member.loginId = null`). 아이디 도입 전에 가입한 회원은 이메일로 로그인한 뒤 `PUT /api/members/me/login-id`로 한 번만 아이디를 정할 수 있고, Google 가입 회원은 비밀번호가 없어 아이디를 정할 수 없습니다. 한 번 정한 아이디는 바꿀 수 없습니다. 로그인 실패는 이메일 · 아이디 어느 쪽이든 같은 `401` 메시지("아이디(이메일) 또는 비밀번호가 일치하지 않습니다.")로 답합니다.
@@ -184,7 +186,7 @@
 | F1314   | `POST`   | `/api/boards`                    |  O   | 게시글 작성 (`boardType`, `problemId`(선택), `title`, `content`)                                  |
 | F1314   | `PUT`    | `/api/boards/{boardId}`          |  O   | 게시글 수정 (작성자 본인)                                                                         |
 | F1314   | `DELETE` | `/api/boards/{boardId}`          |  O   | 게시글 삭제 (작성자 본인)                                                                         |
-| F1315   | `GET`    | `/api/boards/{boardId}/comments` |  X   | 특정 게시글의 댓글 목록 조회                                                                      |
+| F1315   | `GET`    | `/api/boards/{boardId}/comments` |  X   | 특정 게시글의 댓글 목록 조회 (작성 순) → `[{ commentId, boardId, content, writer, writerFollowedByMe, createdAt, updatedAt, hidden }]`. `writerFollowedByMe`: 로그인한 내가 댓글 작성자를 팔로우 중인지 (비로그인 · 내 댓글 · 탈퇴한 작성자면 `false`). 게시글 상세의 `comments`도 같은 형태 |
 | F1315   | `POST`   | `/api/boards/{boardId}/comments` |  O   | 댓글 작성 (`content`)                                                                             |
 | F1315   | `PUT`    | `/api/comments/{commentId}`      |  O   | 댓글 수정 (작성자 본인)                                                                           |
 | F1315   | `DELETE` | `/api/comments/{commentId}`      |  O   | 댓글 삭제 (작성자 본인)                                                                           |
