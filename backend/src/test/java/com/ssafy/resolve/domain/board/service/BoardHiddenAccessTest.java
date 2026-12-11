@@ -85,9 +85,9 @@ class BoardHiddenAccessTest {
     void 숨긴_글은_댓글_조회와_작성이_404_다() {
         board(true);
 
-        assertBoardNotFound(() -> commentService.getComments(BOARD_ID));
+        assertBoardNotFound(() -> commentService.getComments(BOARD_ID, null));
         assertBoardNotFound(() -> commentService.createComment(2L, BOARD_ID, new CommentRequest("댓글")));
-        verify(commentMapper, never()).findByBoardId(any());
+        verify(commentMapper, never()).findByBoardId(any(), any());
         verify(commentMapper, never()).insert(any());
     }
 
@@ -149,9 +149,9 @@ class BoardHiddenAccessTest {
     @Test
     void 공개된_글은_댓글_조회_작성과_글_수정이_된다() {
         board(false);
-        when(commentMapper.findByBoardId(BOARD_ID)).thenReturn(List.of());
+        when(commentMapper.findByBoardId(BOARD_ID, null)).thenReturn(List.of());
 
-        assertThat(commentService.getComments(BOARD_ID)).isEmpty();
+        assertThat(commentService.getComments(BOARD_ID, null)).isEmpty();
         commentService.createComment(2L, BOARD_ID, new CommentRequest("댓글"));
         boardService.updateBoard(WRITER_ID, BOARD_ID, boardRequest());
 
@@ -164,7 +164,7 @@ class BoardHiddenAccessTest {
         board(false);
         comment(false);
         CommentResponse updated = mock(CommentResponse.class);
-        when(commentMapper.findResponseById(COMMENT_ID)).thenReturn(updated);
+        when(commentMapper.findResponseById(COMMENT_ID, WRITER_ID)).thenReturn(updated);
 
         assertThat(commentService.updateComment(WRITER_ID, COMMENT_ID, new CommentRequest("수정"))).isSameAs(updated);
         verify(commentMapper).update(any());

@@ -82,7 +82,7 @@ public class BoardService {
                 board.boardId(), board.boardType(), board.title(), board.content(), board.writer(),
                 isWriterFollowedBy(board, loginMemberId),
                 board.viewCount(), board.createdAt(), board.updatedAt(),
-                problem, commentMapper.findByBoardId(boardId));
+                problem, commentMapper.findByBoardId(boardId, loginMemberId));
     }
 
     /** 작성자 옆 팔로우 버튼용. 비로그인 · 내 글 · 탈퇴한 작성자는 팔로우 대상이 아니므로 false */
