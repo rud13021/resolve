@@ -3,9 +3,10 @@
 <mapper namespace="com.ssafy.resolve.domain.board.mapper.BoardMapper">
 
     <!-- 탈퇴한 회원의 글은 남겨 두되 닉네임은 "탈퇴한 회원" 으로 표시한다. (CommentMapper.xml 도 이 sql 을 include 한다)
+         관리자가 정지한 회원(SUSPENDED)은 탈퇴가 아니므로 닉네임을 그대로 보여 준다.
          변경 시 함께 수정할 위치: Member.WITHDRAWN_NICKNAME, frontend/src/constants/member.js 의 RESERVED_NICKNAMES -->
     <sql id="writerNickname">
-        CASE WHEN m.status = 'ACTIVE' THEN m.nickname ELSE '탈퇴한 회원' END
+        CASE WHEN m.status = 'INACTIVE' THEN '탈퇴한 회원' ELSE m.nickname END
     </sql>
 
     <resultMap id="writerMap" type="WriterResponse">
@@ -43,12 +44,24 @@
         </constructor>
     </resultMap>
 
+    <!-- 일반 목록은 관리자가 숨긴 글(is_hidden = 1)을 빼고 보여 준다. -->
     <sql id="searchWhere">
         <where>
+            b.is_hidden = 0
             <if test="boardType != null">AND b.board_type = #{boardType}</if>
             <if test="problemId != null">AND b.problem_id = #{problemId}</if>
             <if test="keyword != null and keyword != ''">
                 AND (b.title LIKE CONCAT('%', #{keyword}, '%') OR b.content LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <!-- 팔로잉 피드: 내가 팔로우하는 회원의 글만. 탈퇴한 회원은 팔로잉 목록과 같이 제외한다. -->
+            <if test="followerId != null">
+                AND b.member_id IN (
+                    SELECT f.following_id
+                    FROM member_follow f
+                    JOIN member fm ON fm.member_id = f.following_id
+                    WHERE f.follower_id = #{followerId}
+                      AND fm.status = 'ACTIVE'
+                )
             </if>
         </where>
     </sql>
@@ -57,12 +70,12 @@
         SELECT b.board_id, b.board_type, b.title, b.problem_id, b.view_count, b.created_at,
                m.member_id AS writer_id,
                <include refid="writerNickname"/> AS writer_nickname,
-               (m.status &lt;&gt; 'ACTIVE') AS writer_withdrawn,
-               (SELECT COUNT(*) FROM comment c WHERE c.board_id = b.board_id) AS comment_count
+               (m.status = 'INACTIVE') AS writer_withdrawn,
+               (SELECT COUNT(*) FROM comment c WHERE c.board_id = b.board_id AND c.is_hidden = 0) AS comment_count
         FROM board b
         JOIN member m ON m.member_id = b.member_id
         <include refid="searchWhere"/>
-        ORDER BY b.created_at DESC, b.board_id DESC
+        ORDER BY b.is_notice DESC, b.created_at DESC, b.board_id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
 
@@ -73,7 +86,8 @@
     </select>
 
     <select id="findById" resultType="Board">
-        SELECT board_id, member_id, problem_id, board_type, title, content, view_count, created_at, updated_at
+        SELECT board_id, member_id, problem_id, board_type, title, content, view_count, created_at, updated_at,
+               is_hidden AS hidden
         FROM board
         WHERE board_id = #{boardId}
     </select>
@@ -83,10 +97,11 @@
                b.created_at, b.updated_at,
                m.member_id AS writer_id,
                <include refid="writerNickname"/> AS writer_nickname,
-               (m.status &lt;&gt; 'ACTIVE') AS writer_withdrawn
+               (m.status = 'INACTIVE') AS writer_withdrawn
         FROM board b
         JOIN member m ON m.member_id = b.member_id
         WHERE b.board_id = #{boardId}
+          AND b.is_hidden = 0
     </select>
 
     <select id="findProblemSummary" resultType="ProblemSummaryResponse">

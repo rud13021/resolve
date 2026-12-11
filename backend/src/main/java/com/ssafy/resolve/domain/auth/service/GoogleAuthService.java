@@ -43,12 +43,14 @@ public class GoogleAuthService {
     /**
      * 이미 가입한 Google 계정이면 로그인시키고, 처음이면 가입에 쓸 프로필(이메일 · 이름)을 돌려준다.
      * 탈퇴한 Google 계정이면 로그인시키지 않고 withdrawn = true 로 알려 준다. (복구는 sendRestoreCode → restore)
+     * 관리자가 정지한 계정이면 SUSPENDED_ACCOUNT(403) 로 거절한다. (Google 이 본인임을 확인해 준 뒤라 알려 준다)
      */
     public GoogleLoginResponse login(String idToken) {
         GoogleProfile profile = verify(idToken);
 
         Member member = memberMapper.findByProvider(Member.PROVIDER_GOOGLE, profile.subject());
         if (member != null) {
+            AuthService.rejectIfSuspended(member);
             if (!member.isActive()) {
                 return GoogleLoginResponse.withdrawn(member.getEmail(), member.getName());
             }
@@ -66,6 +68,7 @@ public class GoogleAuthService {
     @Transactional
     public EmailCodeResponse sendRestoreCode(String idToken) {
         Member member = findGoogleMember(idToken);
+        AuthService.rejectIfSuspended(member);
         if (member.isActive()) {
             throw new BusinessException(ErrorCode.ACCOUNT_ALREADY_ACTIVE);
         }
@@ -82,11 +85,13 @@ public class GoogleAuthService {
     @Transactional(noRollbackFor = BusinessException.class)
     public LoginResponse restore(GoogleRestoreRequest request) {
         Member member = findGoogleMember(request.idToken());
+        AuthService.rejectIfSuspended(member);
         if (!member.isActive()) {
             emailVerificationService.verify(member.getEmail(), VerificationPurpose.RESTORE, request.code());
             memberMapper.updateStatus(member.getMemberId(), Member.STATUS_ACTIVE);
             emailVerificationService.consume(member.getEmail(), VerificationPurpose.RESTORE);
             member = memberMapper.findById(member.getMemberId());
+            AuthService.rejectIfSuspended(member);
         }
         return toLoginResponse(member);
     }
@@ -156,7 +161,8 @@ public class GoogleAuthService {
         if (existing == null) {
             return;
         }
-        if (existing.isActive()) {
+        // 정지된 계정도 "탈퇴" 가 아니므로 이미 가입된 계정으로 안내한다. (그 계정으로 로그인하면 정지 안내를 받는다)
+        if (!existing.isWithdrawn()) {
             throw new BusinessException(ErrorCode.EMAIL_REGISTERED_WITH_PASSWORD);
         }
         throw new BusinessException(existing.hasPassword()

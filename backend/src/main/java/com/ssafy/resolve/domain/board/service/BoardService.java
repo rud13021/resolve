@@ -10,6 +10,7 @@ import com.ssafy.resolve.domain.board.dto.BoardWithWriter;
 import com.ssafy.resolve.domain.board.dto.ProblemSummaryResponse;
 import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
+import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
 import com.ssafy.resolve.global.common.PageResponse;
 import com.ssafy.resolve.global.exception.BusinessException;
@@ -30,16 +31,25 @@ public class BoardService {
     private final BoardMapper boardMapper;
     private final CommentMapper commentMapper;
     private final MemberService memberService;
+    private final FollowMapper followMapper;
 
-    /** F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징, 최신순) */
+    /**
+     * F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징, 최신순). following 이면 로그인한 회원이 팔로우하는 회원의 글만 보여 준다. (팔로잉 피드)
+     * @param loginMemberId 로그인하지 않았으면 null. following 인데 null 이면 401
+     */
     public PageResponse<BoardSummaryResponse> getBoards(BoardType boardType, Long problemId, String keyword,
+                                                        boolean following, Long loginMemberId,
                                                         int page, int size) {
+        if (following && loginMemberId == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         BoardSearchCondition condition = new BoardSearchCondition(
                 boardType != null ? boardType.name() : null,
                 problemId,
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
+                following ? loginMemberId : null,
                 safeSize,
                 (long) safePage * safeSize);
 
@@ -55,19 +65,33 @@ public class BoardService {
      */
     @Transactional
     public BoardDetailResponse getBoard(Long boardId, Long loginMemberId) {
-        Board origin = getBoardOrThrow(boardId);
+        Board origin = getVisibleBoardOrThrow(boardId);
         if (!origin.getMemberId().equals(loginMemberId)) {
             boardMapper.increaseViewCount(boardId);
         }
+        // 관리자가 숨긴 글은 상세에서 빠지므로 없는 글로 처리한다. (예외로 롤백되어 조회수도 오르지 않는다)
         BoardWithWriter board = boardMapper.findDetailById(boardId);
+        if (board == null) {
+            throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
+        }
         ProblemSummaryResponse problem = board.problemId() != null
                 ? boardMapper.findProblemSummary(board.problemId())
                 : null;
 
         return new BoardDetailResponse(
                 board.boardId(), board.boardType(), board.title(), board.content(), board.writer(),
+                isWriterFollowedBy(board, loginMemberId),
                 board.viewCount(), board.createdAt(), board.updatedAt(),
                 problem, commentMapper.findByBoardId(boardId));
+    }
+
+    /** 작성자 옆 팔로우 버튼용. 비로그인 · 내 글 · 탈퇴한 작성자는 팔로우 대상이 아니므로 false */
+    private boolean isWriterFollowedBy(BoardWithWriter board, Long loginMemberId) {
+        Long writerId = board.writer().memberId();
+        if (loginMemberId == null || board.writer().withdrawn() || writerId.equals(loginMemberId)) {
+            return false;
+        }
+        return followMapper.exists(loginMemberId, writerId);
     }
 
     /** F1314 게시글 작성 → 생성된 게시글 ID 반환 */
@@ -87,11 +111,11 @@ public class BoardService {
         return board.getBoardId();
     }
 
-    /** F1314 게시글 수정 (작성자 본인) */
+    /** F1314 게시글 수정 (작성자 본인). 관리자가 숨긴 글은 없는 글로 처리한다(404). */
     @Transactional
     public void updateBoard(Long memberId, Long boardId, BoardRequest request) {
         memberService.getActiveMember(memberId);
-        Board board = getWritableBoard(memberId, boardId);
+        Board board = getWritableBoard(memberId, getVisibleBoardOrThrow(boardId));
         validateProblem(request.problemId());
 
         board.setProblemId(request.problemId());
@@ -101,15 +125,15 @@ public class BoardService {
         boardMapper.update(board);
     }
 
-    /** F1314 게시글 삭제 (작성자 본인, 댓글은 FK CASCADE 로 함께 삭제) */
+    /** F1314 게시글 삭제 (작성자 본인, 댓글은 FK CASCADE 로 함께 삭제). 관리자가 숨긴 글도 작성자는 지울 수 있다. */
     @Transactional
     public void deleteBoard(Long memberId, Long boardId) {
         memberService.getActiveMember(memberId);
-        getWritableBoard(memberId, boardId);
+        getWritableBoard(memberId, getBoardOrThrow(boardId));
         boardMapper.delete(boardId);
     }
 
-    /** 존재하는 게시글인지 확인 (댓글 서비스에서도 사용) */
+    /** 존재하는 게시글인지 확인. 관리자가 숨긴 글도 돌려준다. (작성자 삭제처럼 숨긴 글도 허용하는 곳에서만 쓴다) */
     public Board getBoardOrThrow(Long boardId) {
         Board board = boardMapper.findById(boardId);
         if (board == null) {
@@ -118,8 +142,19 @@ public class BoardService {
         return board;
     }
 
-    private Board getWritableBoard(Long memberId, Long boardId) {
+    /**
+     * 공개된 게시글만 돌려준다. 관리자가 숨긴 글은 상세와 같이 없는 글(404 BOARD_NOT_FOUND)로 처리한다.
+     * 일반 API 의 조회 · 수정 · 댓글 조회 · 댓글 작성 · 댓글 수정에서 쓴다. (관리자 API 는 별도 매퍼를 쓴다)
+     */
+    public Board getVisibleBoardOrThrow(Long boardId) {
         Board board = getBoardOrThrow(boardId);
+        if (board.isHidden()) {
+            throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
+        }
+        return board;
+    }
+
+    private Board getWritableBoard(Long memberId, Board board) {
         if (!board.getMemberId().equals(memberId)) {
             throw new BusinessException(ErrorCode.NOT_BOARD_WRITER);
         }

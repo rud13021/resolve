@@ -21,17 +21,17 @@ public class CommentService {
     private final BoardService boardService;
     private final MemberService memberService;
 
-    /** F1315 댓글 목록 (작성 순) */
+    /** F1315 댓글 목록 (작성 순). 관리자가 숨긴 글이면 404 */
     public List<CommentResponse> getComments(Long boardId) {
-        boardService.getBoardOrThrow(boardId);
+        boardService.getVisibleBoardOrThrow(boardId);
         return commentMapper.findByBoardId(boardId);
     }
 
-    /** F1315 댓글 작성 → 작성된 댓글 반환 */
+    /** F1315 댓글 작성 → 작성된 댓글 반환. 관리자가 숨긴 글이면 404 */
     @Transactional
     public CommentResponse createComment(Long memberId, Long boardId, CommentRequest request) {
         memberService.getActiveMember(memberId);
-        boardService.getBoardOrThrow(boardId);
+        boardService.getVisibleBoardOrThrow(boardId);
 
         Comment comment = Comment.builder()
                 .boardId(boardId)
@@ -42,32 +42,43 @@ public class CommentService {
         return commentMapper.findResponseById(comment.getCommentId());
     }
 
-    /** F1315 댓글 수정 (작성자 본인) */
+    /**
+     * F1315 댓글 수정 (작성자 본인).
+     * 글이 숨겨져 있으면 404(BOARD_NOT_FOUND), 댓글이 숨겨져 있으면 403(HIDDEN_COMMENT_LOCKED) 으로 거절한다.
+     */
     @Transactional
     public CommentResponse updateComment(Long memberId, Long commentId, CommentRequest request) {
         memberService.getActiveMember(memberId);
-        Comment comment = getWritableComment(memberId, commentId);
+        Comment comment = findCommentOrThrow(commentId);
+        boardService.getVisibleBoardOrThrow(comment.getBoardId());
+        validateWriter(memberId, comment);
+        if (comment.isHidden()) {
+            throw new BusinessException(ErrorCode.HIDDEN_COMMENT_LOCKED);
+        }
         comment.setContent(request.content());
         commentMapper.update(comment);
         return commentMapper.findResponseById(commentId);
     }
 
-    /** F1315 댓글 삭제 (작성자 본인) */
+    /** F1315 댓글 삭제 (작성자 본인). 숨긴 댓글이거나 숨긴 글의 댓글이어도 작성자는 지울 수 있다. */
     @Transactional
     public void deleteComment(Long memberId, Long commentId) {
         memberService.getActiveMember(memberId);
-        getWritableComment(memberId, commentId);
+        validateWriter(memberId, findCommentOrThrow(commentId));
         commentMapper.delete(commentId);
     }
 
-    private Comment getWritableComment(Long memberId, Long commentId) {
+    private Comment findCommentOrThrow(Long commentId) {
         Comment comment = commentMapper.findById(commentId);
         if (comment == null) {
             throw new BusinessException(ErrorCode.COMMENT_NOT_FOUND);
         }
+        return comment;
+    }
+
+    private void validateWriter(Long memberId, Comment comment) {
         if (!comment.getMemberId().equals(memberId)) {
             throw new BusinessException(ErrorCode.NOT_COMMENT_WRITER);
         }
-        return comment;
     }
 }

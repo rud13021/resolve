@@ -22,10 +22,19 @@ const filters = computed(() => ({
     : undefined,
   keyword: typeof route.query.keyword === 'string' ? route.query.keyword : undefined,
   problemId: /^\d+$/.test(route.query.problemId ?? '') ? Number(route.query.problemId) : undefined,
+  // 팔로잉 피드는 로그인했을 때만 (비로그인으로 주소에 남아 있으면 무시해 401 을 피한다)
+  following: route.query.following === 'true' && auth.isLoggedIn ? true : undefined,
   page: /^\d+$/.test(route.query.page ?? '') ? Number(route.query.page) : 0,
 }))
 
 const keywordInput = ref('')
+
+// 상세 화면에서 관리자가 글을 숨기거나 삭제하고 넘어오면 history state 로 안내 문구를 받는다.
+// 새로고침했을 때 다시 뜨지 않도록 읽은 뒤 state 에서 지운다.
+const notice = ref(window.history.state?.notice ?? '')
+if (notice.value) {
+  window.history.replaceState({ ...window.history.state, notice: undefined }, '')
+}
 const result = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
@@ -70,6 +79,10 @@ function search() {
   updateQuery({ keyword: keywordInput.value.trim() || undefined, page: undefined })
 }
 
+function toggleFollowing() {
+  updateQuery({ following: filters.value.following ? undefined : 'true', page: undefined })
+}
+
 function clearFilters() {
   router.push({ query: {} })
 }
@@ -92,7 +105,13 @@ function goWrite() {
 }
 
 const hasFilter = computed(
-  () => !!(filters.value.boardType || filters.value.keyword || filters.value.problemId),
+  () =>
+    !!(
+      filters.value.boardType ||
+      filters.value.keyword ||
+      filters.value.problemId ||
+      filters.value.following
+    ),
 )
 </script>
 
@@ -130,6 +149,17 @@ const hasFilter = computed(
         >
           {{ type.label }}
         </button>
+        <!-- 팔로잉 피드: 게시판 유형 · 검색과 함께 쓸 수 있도록 따로 켜고 끈다. -->
+        <button
+          v-if="auth.isLoggedIn"
+          type="button"
+          class="tab tab-following"
+          :class="{ active: filters.following }"
+          :aria-pressed="!!filters.following"
+          @click="toggleFollowing"
+        >
+          팔로잉
+        </button>
       </div>
 
       <form class="search" role="search" @submit.prevent="search">
@@ -155,6 +185,8 @@ const hasFilter = computed(
       </button>
     </p>
 
+    <p v-if="notice" class="alert alert-success notice" role="status">{{ notice }}</p>
+
     <div class="card list-card">
       <div v-if="loading" class="state-box">게시글을 불러오는 중…</div>
 
@@ -164,7 +196,11 @@ const hasFilter = computed(
       </div>
 
       <div v-else-if="result.content.length === 0" class="state-box">
-        <template v-if="hasFilter">
+        <template v-if="filters.following && !filters.keyword && !filters.boardType">
+          <p>팔로우한 회원의 글이 없어요.</p>
+          <RouterLink :to="{ name: 'my-follows' }" class="text-link">내 팔로우 보기</RouterLink>
+        </template>
+        <template v-else-if="hasFilter">
           <p>조건에 맞는 게시글이 없어요.</p>
           <button type="button" class="btn btn-secondary" @click="clearFilters">조건 초기화</button>
         </template>
@@ -208,6 +244,10 @@ const hasFilter = computed(
 </template>
 
 <style scoped>
+.notice {
+  margin-bottom: 12px;
+}
+
 .board-page {
   max-width: 880px;
   margin: 0 auto;
@@ -244,6 +284,10 @@ const hasFilter = computed(
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.tab-following {
+  margin-left: 8px;
 }
 
 .tab.active {

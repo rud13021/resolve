@@ -50,3 +50,22 @@ INSERT INTO comment (comment_id, board_id, member_id, content)
 VALUES
   (1, 1, 2, '네! 양 끝값의 중앙값인 (60+80)/2 = 70으로 계산하고 도수를 곱해주면 됩니다!')
 ON DUPLICATE KEY UPDATE content = VALUES(content);
+-- 5. 팔로우 샘플 (F1311 테스트용) — 맞팔로우와 한쪽 팔로우를 섞는다.
+--    회원 3 · 4 는 팔로우 관계를 만들기 위한 더미 회원이다. (비밀번호는 더미 해시라 로그인할 수 없음)
+--    이미 같은 ID · 이메일의 회원이 있으면 건드리지 않도록 INSERT IGNORE 를 쓴다.
+INSERT IGNORE INTO member (member_id, email, password, name, nickname, school_level, grade, target_level, daily_goal_count)
+VALUES
+  (3, 'test3@resolve.com', '$2a$10$dummyhashforresolveuser03', '이수학', '수학좋아', '고등학교', '2학년', '수열 마스터', 5),
+  (4, 'test4@resolve.com', '$2a$10$dummyhashforresolveuser04', '박풀이', '풀이요정', '중학교', '3학년', '함수 그래프 정복', 5);
+
+--   1 ↔ 2 맞팔로우, 1 ↔ 4 맞팔로우
+--   3 → 1, 3 → 2 한쪽 팔로우 (1 · 2 는 3 을 팔로우하지 않음)
+--   2 → 4 한쪽 팔로우 (4 는 2 를 팔로우하지 않음)
+--   결과: 회원 1 = 팔로잉 2 (2, 4) · 팔로워 3 (2, 3, 4) / 회원 2 = 팔로잉 2 (1, 4) · 팔로워 2 (1, 3)
+--         회원 3 = 팔로잉 2 · 팔로워 0 / 회원 4 = 팔로잉 1 · 팔로워 2
+INSERT IGNORE INTO member_follow (follower_id, following_id)
+VALUES
+  (1, 2), (2, 1),
+  (1, 4), (4, 1),
+  (3, 1), (3, 2),
+  (2, 4);

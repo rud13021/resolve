@@ -2,7 +2,12 @@
 import { nextTick, ref, watch } from 'vue'
 import { sendGoogleRestoreCode, sendRestoreCode } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
-import { getErrorField, getErrorMessage } from '@/utils/error'
+import {
+  getErrorField,
+  getErrorMessage,
+  getSuspendedMessage,
+  isSuspendedAccountError,
+} from '@/utils/error'
 import { useCountdown } from '@/composables/useCountdown'
 import { focusField } from '@/composables/useFormValidation'
 import { EMAIL_CODE_LENGTH, validateEmailCode } from '@/constants/member'
@@ -21,7 +26,8 @@ const props = defineProps({
   password: { type: String, default: '' },
   idToken: { type: String, default: '' },
 })
-const emit = defineEmits(['restored'])
+// suspended: 정지된 계정이라 복구할 수 없을 때 (모달을 닫고, 연 화면이 안내 문구를 보여 준다)
+const emit = defineEmits(['restored', 'suspended'])
 const open = defineModel('open', { type: Boolean, default: false })
 
 const auth = useAuthStore()
@@ -48,6 +54,14 @@ watch(code, () => {
   codeError.value = ''
 })
 
+/** 관리자가 정지한 계정은 복구할 수 없으므로 모달을 닫고 정지 안내를 넘긴다. */
+function closeIfSuspended(error) {
+  if (!isSuspendedAccountError(error)) return false
+  open.value = false
+  emit('suspended', getSuspendedMessage(error))
+  return true
+}
+
 async function sendCode() {
   errorMessage.value = ''
   codeError.value = ''
@@ -63,6 +77,7 @@ async function sendCode() {
     await nextTick()
     focusField('restoreCode')
   } catch (error) {
+    if (closeIfSuspended(error)) return
     errorMessage.value = getErrorMessage(error, '인증번호를 보내지 못했어요.')
   } finally {
     sending.value = false
@@ -83,6 +98,7 @@ async function restore() {
     open.value = false
     emit('restored')
   } catch (error) {
+    if (closeIfSuspended(error)) return
     const message = getErrorMessage(error, '계정을 복구하지 못했어요.')
     if (getErrorField(error) === 'code') {
       codeError.value = message

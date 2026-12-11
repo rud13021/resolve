@@ -1,12 +1,14 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { createComment, deleteComment, updateComment } from '@/api/board'
+import { deleteCommentByAdmin, setCommentHidden } from '@/api/admin'
+import { createComment, deleteComment, getComments, updateComment } from '@/api/board'
+import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import WriterLink from '@/components/board/WriterLink.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
-import { getErrorMessage } from '@/utils/error'
+import { getAdminErrorMessage, getErrorMessage } from '@/utils/error'
 
 const MAX_LENGTH = 1000
 
@@ -30,6 +32,53 @@ const editContent = ref('')
 const savingId = ref(null)
 
 const isMine = (comment) => auth.memberId !== null && comment.writer.memberId === auth.memberId
+// 관리자이고 남의 댓글이면 숨기기 / 숨김 해제 · 삭제를 보여 준다. (본인 댓글은 일반 수정 · 삭제)
+const canModerate = (comment) => auth.isAdmin && !isMine(comment)
+
+// 관리자 삭제 확인 모달에 띄울 댓글
+const deleteTarget = ref(null)
+const deleteOpen = computed({
+  get: () => deleteTarget.value !== null,
+  set: (value) => {
+    if (!value && savingId.value === null) deleteTarget.value = null
+  },
+})
+
+/** 숨김 · 해제는 되돌릴 수 있어 확인 없이 처리한다. 숨김 문구 · 원래 내용은 서버가 주므로 목록을 다시 받는다. */
+async function toggleHidden(comment) {
+  errorMessage.value = ''
+  savingId.value = comment.commentId
+  try {
+    await setCommentHidden(comment.commentId, !comment.hidden)
+    const { data } = await getComments(props.boardId)
+    comments.value = data
+    emit('count', comments.value.length)
+  } catch (error) {
+    errorMessage.value = getAdminErrorMessage(
+      error,
+      comment.hidden ? '댓글 숨김을 해제하지 못했어요.' : '댓글을 숨기지 못했어요.',
+    )
+  } finally {
+    savingId.value = null
+  }
+}
+
+async function removeByAdmin() {
+  const comment = deleteTarget.value
+  if (!comment) return
+  errorMessage.value = ''
+  savingId.value = comment.commentId
+  try {
+    await deleteCommentByAdmin(comment.commentId)
+    comments.value = comments.value.filter((c) => c.commentId !== comment.commentId)
+    emit('count', comments.value.length)
+  } catch (error) {
+    errorMessage.value = getAdminErrorMessage(error, '댓글을 삭제하지 못했어요.')
+  } finally {
+    savingId.value = null
+    deleteTarget.value = null
+  }
+}
 
 async function submit() {
   errorMessage.value = ''
@@ -104,7 +153,12 @@ async function remove(comment) {
     <p v-if="comments.length === 0" class="empty">첫 댓글을 남겨 보세요.</p>
 
     <ul v-else class="comment-list">
-      <li v-for="comment in comments" :key="comment.commentId" class="comment">
+      <li
+        v-for="comment in comments"
+        :key="comment.commentId"
+        class="comment"
+        :class="{ 'is-hidden': comment.hidden }"
+      >
         <div class="comment-head">
           <WriterLink :writer="comment.writer" />
           <span class="date">
@@ -112,12 +166,38 @@ async function remove(comment) {
             <template v-if="comment.updatedAt !== comment.createdAt"> (수정됨)</template>
           </span>
           <span v-if="isMine(comment) && editingId !== comment.commentId" class="comment-actions">
-            <button type="button" class="link-btn" @click="startEdit(comment)">수정</button>
+            <!-- 숨긴 댓글은 내용이 안내 문구로 내려와서, 수정하면 원래 내용 대신 그 문구로 덮어쓰게 된다. -->
+            <button
+              v-if="!comment.hidden"
+              type="button"
+              class="link-btn"
+              @click="startEdit(comment)"
+            >
+              수정
+            </button>
             <button
               type="button"
               class="link-btn danger"
               :disabled="savingId === comment.commentId"
               @click="remove(comment)"
+            >
+              삭제
+            </button>
+          </span>
+          <span v-else-if="canModerate(comment)" class="comment-actions">
+            <button
+              type="button"
+              class="link-btn"
+              :disabled="savingId === comment.commentId"
+              @click="toggleHidden(comment)"
+            >
+              {{ comment.hidden ? '숨김 해제' : '숨기기' }}
+            </button>
+            <button
+              type="button"
+              class="link-btn danger"
+              :disabled="savingId === comment.commentId"
+              @click="deleteTarget = comment"
             >
               삭제
             </button>
@@ -175,10 +255,37 @@ async function remove(comment) {
       </RouterLink>
       하고 댓글을 남겨 보세요.
     </p>
+
+    <AppModal v-model:open="deleteOpen" title="댓글 삭제 (관리자)">
+      <p class="confirm-message">이 댓글을 삭제할까요? 되돌릴 수 없어요.</p>
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="savingId !== null"
+          @click="deleteOpen = false"
+        >
+          취소
+        </button>
+        <button
+          type="button"
+          class="btn btn-danger"
+          :disabled="savingId !== null"
+          @click="removeByAdmin"
+        >
+          {{ savingId !== null ? '삭제 중…' : '삭제' }}
+        </button>
+      </template>
+    </AppModal>
   </section>
 </template>
 
 <style scoped>
+.confirm-message {
+  margin: 0;
+  line-height: 1.6;
+}
+
 .comments-title {
   font-size: 17px;
   margin-bottom: 12px;
@@ -197,6 +304,11 @@ async function remove(comment) {
 
 .comment {
   padding: 14px 0;
+}
+
+.comment.is-hidden .comment-body {
+  color: var(--color-text-muted);
+  font-style: italic;
 }
 
 .comment + .comment {

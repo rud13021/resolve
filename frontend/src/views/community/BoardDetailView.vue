@@ -1,14 +1,17 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { deleteBoardByAdmin, setBoardHidden } from '@/api/admin'
 import { deleteBoard, getBoard } from '@/api/board'
 import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import CommentSection from '@/components/board/CommentSection.vue'
 import WriterLink from '@/components/board/WriterLink.vue'
+import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
+import FollowButton from '@/components/member/FollowButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
-import { getErrorMessage } from '@/utils/error'
+import { getAdminErrorMessage, getErrorMessage } from '@/utils/error'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -18,12 +21,36 @@ const board = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
 const notFound = ref(false)
-const deleting = ref(false)
+// 삭제 · 숨김 요청 중 (버튼을 모두 막는다)
+const processing = ref(false)
 const actionError = ref('')
 
 const isMine = computed(
   () => board.value && auth.memberId !== null && board.value.writer.memberId === auth.memberId,
 )
+// 관리자이고 남의 글이면 숨기기 · 관리자 삭제만 보여 준다. (관리자도 남의 글은 수정하지 않는다)
+const showAdminActions = computed(() => !!board.value && auth.isAdmin && !isMine.value)
+
+/**
+ * 확인 모달에 띄울 작업. null 이면 닫힌 상태.
+ * { title, message, confirmLabel, danger, run }
+ */
+const pending = ref(null)
+const confirmOpen = computed({
+  get: () => pending.value !== null,
+  set: (value) => {
+    if (!value && !processing.value) pending.value = null
+  },
+})
+
+// 작성자 옆 팔로우 버튼: 로그인했고, 내 글이 아니고, 탈퇴한 작성자가 아닐 때만 보여 준다.
+const canFollowWriter = computed(
+  () => !!board.value && auth.isLoggedIn && !isMine.value && !board.value.writer.withdrawn,
+)
+
+function onWriterFollowChange(following) {
+  board.value.writerFollowedByMe = following
+}
 
 async function load() {
   loading.value = true
@@ -43,16 +70,59 @@ async function load() {
 
 watch(() => route.params.boardId, load, { immediate: true })
 
-async function remove() {
-  if (!window.confirm('게시글을 삭제할까요? 댓글도 함께 삭제돼요.')) return
+async function runPending() {
+  const task = pending.value
+  if (!task || processing.value) return
   actionError.value = ''
-  deleting.value = true
+  processing.value = true
   try {
-    await deleteBoard(board.value.boardId)
-    router.replace({ name: 'boards' })
+    await task.run()
   } catch (error) {
-    actionError.value = getErrorMessage(error, '게시글을 삭제하지 못했어요.')
-    deleting.value = false
+    actionError.value = task.errorMessage(error)
+  } finally {
+    processing.value = false
+    pending.value = null
+  }
+}
+
+function askRemove() {
+  pending.value = {
+    title: '게시글 삭제',
+    message: '게시글을 삭제할까요? 댓글도 함께 삭제되고 되돌릴 수 없어요.',
+    confirmLabel: '삭제',
+    run: async () => {
+      await deleteBoard(board.value.boardId)
+      router.replace({ name: 'boards' })
+    },
+    errorMessage: (error) => getErrorMessage(error, '게시글을 삭제하지 못했어요.'),
+  }
+}
+
+function askHide() {
+  pending.value = {
+    title: '게시글 숨기기',
+    message:
+      '이 글을 숨길까요? 숨긴 글은 목록과 상세에서 보이지 않고, 관리자 화면에서 다시 보이게 할 수 있어요.',
+    confirmLabel: '숨기기',
+    run: async () => {
+      await setBoardHidden(board.value.boardId, true)
+      // 숨긴 글은 상세 API 가 404 이므로 목록으로 보낸다. 목록이 history state 의 notice 를 띄운다.
+      router.replace({ name: 'boards', state: { notice: '글을 숨겼어요.' } })
+    },
+    errorMessage: (error) => getAdminErrorMessage(error, '게시글을 숨기지 못했어요.'),
+  }
+}
+
+function askAdminRemove() {
+  pending.value = {
+    title: '게시글 삭제 (관리자)',
+    message: '이 글을 삭제할까요? 댓글도 함께 삭제되고 되돌릴 수 없어요.',
+    confirmLabel: '삭제',
+    run: async () => {
+      await deleteBoardByAdmin(board.value.boardId)
+      router.replace({ name: 'boards', state: { notice: '글을 삭제했어요.' } })
+    },
+    errorMessage: (error) => getAdminErrorMessage(error, '게시글을 삭제하지 못했어요.'),
   }
 }
 
@@ -85,7 +155,17 @@ function goBack() {
             <h1 class="post-title">{{ board.title }}</h1>
           </div>
           <div class="meta">
-            <WriterLink :writer="board.writer" />
+            <span class="writer-row">
+              <WriterLink :writer="board.writer" />
+              <FollowButton
+                v-if="canFollowWriter"
+                :member-id="board.writer.memberId"
+                :following="board.writerFollowedByMe"
+                size="sm"
+                @change="onWriterFollowChange"
+                @error="actionError = $event"
+              />
+            </span>
             <span>{{ formatDateTime(board.createdAt) }}</span>
             <span v-if="board.updatedAt !== board.createdAt">(수정됨)</span>
             <span>조회 {{ board.viewCount }}</span>
@@ -126,8 +206,22 @@ function goBack() {
           >
             수정
           </RouterLink>
-          <button type="button" class="btn btn-danger" :disabled="deleting" @click="remove">
-            {{ deleting ? '삭제 중…' : '삭제' }}
+          <button type="button" class="btn btn-danger" :disabled="processing" @click="askRemove">
+            삭제
+          </button>
+        </footer>
+        <footer v-else-if="showAdminActions" class="post-actions">
+          <span class="admin-label">관리자</span>
+          <button type="button" class="btn btn-secondary" :disabled="processing" @click="askHide">
+            숨기기
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            :disabled="processing"
+            @click="askAdminRemove"
+          >
+            삭제(관리자)
           </button>
         </footer>
       </article>
@@ -136,6 +230,23 @@ function goBack() {
         <CommentSection :board-id="board.boardId" :initial-comments="board.comments" />
       </div>
     </template>
+
+    <AppModal v-model:open="confirmOpen" :title="pending?.title ?? ''">
+      <p class="confirm-message">{{ pending?.message }}</p>
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="processing"
+          @click="confirmOpen = false"
+        >
+          취소
+        </button>
+        <button type="button" class="btn btn-danger" :disabled="processing" @click="runPending">
+          {{ processing ? '처리 중…' : pending?.confirmLabel }}
+        </button>
+      </template>
+    </AppModal>
   </section>
 </template>
 
@@ -174,6 +285,19 @@ function goBack() {
   margin: 0;
   font-size: 22px;
   overflow-wrap: anywhere;
+}
+
+.writer-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.writer-row :deep(.follow-btn) {
+  min-height: 30px;
+  height: 30px;
+  min-width: 72px;
+  font-size: 13px;
 }
 
 .meta {
@@ -248,5 +372,18 @@ function goBack() {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--color-border);
+}
+
+.admin-label {
+  align-self: center;
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.confirm-message {
+  margin: 0;
+  line-height: 1.6;
 }
 </style>
