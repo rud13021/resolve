@@ -7,6 +7,7 @@ import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.dto.Member;
 import com.ssafy.resolve.domain.member.mapper.MemberMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.global.common.PageResponse;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
 import java.util.List;
@@ -19,6 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FollowService {
+
+    /** 목록 한 페이지의 최대 크기 (게시글 목록과 같다) */
+    static final int MAX_PAGE_SIZE = 100;
 
     private final FollowMapper followMapper;
     private final MemberMapper memberMapper;
@@ -52,17 +56,48 @@ public class FollowService {
         }
     }
 
-    /** F1311 내 팔로잉 / 팔로워 목록 (탈퇴 회원 제외) */
-    public FollowListResponse getMyFollows(Long memberId, FollowType type) {
+    /** F1311 팔로워 삭제 — 나를 팔로우한 회원(followerId)과의 관계를 끊는다. 관계가 없으면 404 */
+    @Transactional
+    public void removeFollower(Long memberId, Long followerId) {
         memberService.getActiveMember(memberId);
-        List<FollowMemberResponse> members = type == FollowType.FOLLOWER
-                ? followMapper.findFollowers(memberId)
-                : followMapper.findFollowings(memberId);
+        if (followMapper.delete(followerId, memberId) == 0) {
+            throw new BusinessException(ErrorCode.FOLLOW_NOT_FOUND);
+        }
+    }
+
+    /** F1311 내 팔로잉 / 팔로워 목록 (탈퇴 회원 제외, 페이징) */
+    public FollowListResponse getMyFollows(Long memberId, FollowType type, int page, int size) {
+        memberService.getActiveMember(memberId);
+        return buildFollowList(memberId, memberId, type, page, size);
+    }
+
+    /**
+     * F1311 다른 회원의 팔로잉 / 팔로워 목록 (비로그인도 조회 가능, 탈퇴 회원 제외, 페이징).
+     * 대상 회원이 없거나 탈퇴했으면 404. 각 회원의 followedByMe 는 로그인한 회원 기준이다.
+     * @param loginMemberId 로그인하지 않았으면 null
+     */
+    public FollowListResponse getFollows(Long targetId, Long loginMemberId, FollowType type, int page, int size) {
+        validateTargetActive(targetId);
+        return buildFollowList(targetId, loginMemberId, type, page, size);
+    }
+
+    private FollowListResponse buildFollowList(Long targetId, Long viewerId, FollowType type, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        long offset = (long) safePage * safeSize;
+
+        long followingCount = followMapper.countFollowings(targetId);
+        long followerCount = followMapper.countFollowers(targetId);
+        boolean follower = type == FollowType.FOLLOWER;
+        List<FollowMemberResponse> members = follower
+                ? followMapper.findFollowers(targetId, viewerId, safeSize, offset)
+                : followMapper.findFollowings(targetId, viewerId, safeSize, offset);
+
         return new FollowListResponse(
                 type.name().toLowerCase(),
-                followMapper.countFollowings(memberId),
-                followMapper.countFollowers(memberId),
-                members);
+                followingCount,
+                followerCount,
+                PageResponse.of(members, safePage, safeSize, follower ? followerCount : followingCount));
     }
 
     private void validateTargetActive(Long targetId) {

@@ -10,6 +10,7 @@ import com.ssafy.resolve.domain.board.dto.BoardWithWriter;
 import com.ssafy.resolve.domain.board.dto.ProblemSummaryResponse;
 import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
+import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
 import com.ssafy.resolve.global.common.PageResponse;
 import com.ssafy.resolve.global.exception.BusinessException;
@@ -30,16 +31,25 @@ public class BoardService {
     private final BoardMapper boardMapper;
     private final CommentMapper commentMapper;
     private final MemberService memberService;
+    private final FollowMapper followMapper;
 
-    /** F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징, 최신순) */
+    /**
+     * F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징, 최신순). following 이면 로그인한 회원이 팔로우하는 회원의 글만 보여 준다. (팔로잉 피드)
+     * @param loginMemberId 로그인하지 않았으면 null. following 인데 null 이면 401
+     */
     public PageResponse<BoardSummaryResponse> getBoards(BoardType boardType, Long problemId, String keyword,
+                                                        boolean following, Long loginMemberId,
                                                         int page, int size) {
+        if (following && loginMemberId == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         BoardSearchCondition condition = new BoardSearchCondition(
                 boardType != null ? boardType.name() : null,
                 problemId,
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
+                following ? loginMemberId : null,
                 safeSize,
                 (long) safePage * safeSize);
 
@@ -70,8 +80,18 @@ public class BoardService {
 
         return new BoardDetailResponse(
                 board.boardId(), board.boardType(), board.title(), board.content(), board.writer(),
+                isWriterFollowedBy(board, loginMemberId),
                 board.viewCount(), board.createdAt(), board.updatedAt(),
                 problem, commentMapper.findByBoardId(boardId));
+    }
+
+    /** 작성자 옆 팔로우 버튼용. 비로그인 · 내 글 · 탈퇴한 작성자는 팔로우 대상이 아니므로 false */
+    private boolean isWriterFollowedBy(BoardWithWriter board, Long loginMemberId) {
+        Long writerId = board.writer().memberId();
+        if (loginMemberId == null || board.writer().withdrawn() || writerId.equals(loginMemberId)) {
+            return false;
+        }
+        return followMapper.exists(loginMemberId, writerId);
     }
 
     /** F1314 게시글 작성 → 생성된 게시글 ID 반환 */

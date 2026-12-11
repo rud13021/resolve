@@ -4,6 +4,19 @@
 
     <!-- 목록 · 개수 모두 탈퇴(INACTIVE) 회원은 제외한다. -->
 
+    <!-- 로그인한 회원(viewerId)이 목록의 회원(m)을 팔로우 중인지. 비로그인(null)이거나 본인 행이면 FALSE -->
+    <sql id="followedByViewer">
+        <choose>
+            <when test="viewerId != null">
+                (m.member_id &lt;&gt; #{viewerId}
+                 AND EXISTS (SELECT 1 FROM member_follow mine
+                             WHERE mine.follower_id = #{viewerId}
+                               AND mine.following_id = m.member_id))
+            </when>
+            <otherwise>FALSE</otherwise>
+        </choose>
+    </sql>
+
     <resultMap id="followMemberMap" type="FollowMemberResponse">
         <constructor>
             <arg column="member_id" javaType="java.lang.Long"/>
@@ -34,26 +47,26 @@
 
     <select id="findFollowings" resultMap="followMemberMap">
         SELECT m.member_id, m.nickname, m.school_level, m.grade,
-               TRUE AS followed_by_me,
+               <include refid="followedByViewer"/> AS followed_by_me,
                f.created_at AS followed_at
         FROM member_follow f
         JOIN member m ON m.member_id = f.following_id
         WHERE f.follower_id = #{memberId}
           AND m.status &lt;&gt; 'INACTIVE'
         ORDER BY f.created_at DESC, f.follow_id DESC
+        LIMIT #{size} OFFSET #{offset}
     </select>
 
     <select id="findFollowers" resultMap="followMemberMap">
         SELECT m.member_id, m.nickname, m.school_level, m.grade,
-               EXISTS (SELECT 1 FROM member_follow back
-                       WHERE back.follower_id = #{memberId}
-                         AND back.following_id = m.member_id) AS followed_by_me,
+               <include refid="followedByViewer"/> AS followed_by_me,
                f.created_at AS followed_at
         FROM member_follow f
         JOIN member m ON m.member_id = f.follower_id
         WHERE f.following_id = #{memberId}
           AND m.status &lt;&gt; 'INACTIVE'
         ORDER BY f.created_at DESC, f.follow_id DESC
+        LIMIT #{size} OFFSET #{offset}
     </select>
 
     <select id="countFollowings" resultType="long">

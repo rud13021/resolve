@@ -53,6 +53,16 @@
             <if test="keyword != null and keyword != ''">
                 AND (b.title LIKE CONCAT('%', #{keyword}, '%') OR b.content LIKE CONCAT('%', #{keyword}, '%'))
             </if>
+            <!-- 팔로잉 피드: 내가 팔로우하는 회원의 글만. 탈퇴한 회원은 팔로잉 목록과 같이 제외한다. -->
+            <if test="followerId != null">
+                AND b.member_id IN (
+                    SELECT f.following_id
+                    FROM member_follow f
+                    JOIN member fm ON fm.member_id = f.following_id
+                    WHERE f.follower_id = #{followerId}
+                      AND fm.status = 'ACTIVE'
+                )
+            </if>
         </where>
     </sql>
 

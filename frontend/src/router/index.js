@@ -43,6 +43,12 @@ const router = createRouter({
       name: 'member-profile',
       component: () => import('@/views/member/MemberProfileView.vue'),
     },
+    {
+      // 다른 회원의 팔로잉 · 팔로워 목록 (내 목록 /mypage/follows 와 같은 화면을 쓴다)
+      path: '/members/:memberId(\\d+)/follows',
+      name: 'member-follows',
+      component: () => import('@/views/member/FollowListView.vue'),
+    },
 
     // 커뮤니티 (김영효)
     {
