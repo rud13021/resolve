@@ -66,6 +66,9 @@ watch(() => route.fullPath, closeDrawer)
         <RouterLink v-for="menu in menus" :key="menu.name" :to="{ name: menu.name }" class="nav-link">
           {{ menu.label }}
         </RouterLink>
+        <RouterLink v-if="auth.isAdmin" :to="{ name: 'admin-boards' }" class="nav-link admin-link">
+          관리자
+        </RouterLink>
       </nav>
 
       <!-- 데스크톱 우측 액션 -->
@@ -113,6 +116,14 @@ watch(() => route.fullPath, closeDrawer)
             <RouterLink v-for="item in drawerExtraMenus" :key="item.name" :to="{ name: item.name }" class="drawer-item">
               <strong>{{ item.label }}</strong>
               <span>{{ item.desc }}</span>
+            </RouterLink>
+          </div>
+
+          <div v-if="auth.isAdmin" class="drawer-section">
+            <p class="drawer-label">관리자</p>
+            <RouterLink :to="{ name: 'admin-boards' }" class="drawer-item">
+              <strong>게시글 관리</strong>
+              <span>숨긴 글 확인 · 숨김 해제 · 삭제</span>
             </RouterLink>
           </div>
 
@@ -262,6 +273,10 @@ watch(() => route.fullPath, closeDrawer)
 .nav-link.router-link-active {
   color: var(--color-primary);
   background: var(--color-primary-soft);
+}
+
+.admin-link {
+  margin-left: auto;
 }
 
 .actions {

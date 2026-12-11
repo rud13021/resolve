@@ -30,7 +30,7 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = e.getErrorCode();
         String code = errorCode.isCodeExposed() ? errorCode.name() : null;
         return ResponseEntity.status(errorCode.getStatus())
-                .body(ApiResponse.fail(e.getMessage(), e.getField(), code));
+                .body(ApiResponse.fail(e.getMessage(), e.getField(), code, e.getReason()));
     }
 
     /** @Valid 검증 실패 → 첫 번째 필드 오류의 메시지와 필드 이름을 반환 */

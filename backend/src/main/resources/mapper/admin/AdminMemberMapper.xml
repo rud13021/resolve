@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 회원 관리 (F1318). password 컬럼은 조회하지 않는다. -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminMemberMapper">
+
+    <resultMap id="memberSummaryMap" type="AdminMemberSummaryResponse">
+        <constructor>
+            <arg column="member_id" javaType="java.lang.Long"/>
+            <arg column="email" javaType="java.lang.String"/>
+            <arg column="login_id" javaType="java.lang.String"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="provider" javaType="java.lang.String"/>
+            <arg column="role" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="memberDetailMap" type="AdminMemberDetailResponse">
+        <constructor>
+            <arg column="member_id" javaType="java.lang.Long"/>
+            <arg column="email" javaType="java.lang.String"/>
+            <arg column="login_id" javaType="java.lang.String"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="provider" javaType="java.lang.String"/>
+            <arg column="role" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="school_level" javaType="java.lang.String"/>
+            <arg column="grade" javaType="java.lang.String"/>
+            <arg column="target_level" javaType="java.lang.String"/>
+            <arg column="daily_goal_count" javaType="java.lang.Integer"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+            <arg column="board_count" javaType="_long"/>
+            <arg column="comment_count" javaType="_long"/>
+            <arg column="solved_count" javaType="_long"/>
+            <arg column="suspended_reason" javaType="java.lang.String"/>
+            <arg column="suspended_at" javaType="java.time.LocalDateTime"/>
+            <arg column="suspended_by" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="searchWhere">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (m.email LIKE CONCAT('%', #{keyword}, '%')
+                     OR m.login_id LIKE CONCAT('%', #{keyword}, '%')
+                     OR m.nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="status != null">AND m.status = #{status}</if>
+            <if test="provider != null">AND m.provider = #{provider}</if>
+            <if test="role != null">AND m.role = #{role}</if>
+        </where>
+    </sql>
+
+    <!-- 최신 가입순 -->
+    <select id="findAll" resultMap="memberSummaryMap">
+        SELECT m.member_id, m.email, m.login_id, m.nickname, m.name, m.provider, m.role, m.status, m.created_at
+        FROM member m
+        <include refid="searchWhere"/>
+        ORDER BY m.created_at DESC, m.member_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        FROM member m
+        <include refid="searchWhere"/>
+    </select>
+
+    <!-- 글 · 댓글 수는 숨긴 것도 센다. 풀이 수는 문제 풀이 기록(study_log_detail) 수 -->
+    <select id="findDetailById" resultMap="memberDetailMap">
+        SELECT m.member_id, m.email, m.login_id, m.nickname, m.name, m.provider, m.role, m.status, m.created_at,
+               m.school_level, m.grade, m.target_level, m.daily_goal_count, m.updated_at,
+               (SELECT COUNT(*) FROM board b WHERE b.member_id = m.member_id) AS board_count,
+               (SELECT COUNT(*) FROM comment c WHERE c.member_id = m.member_id) AS comment_count,
+               (SELECT COUNT(*) FROM study_log_detail d WHERE d.member_id = m.member_id) AS solved_count,
+               m.suspended_reason, m.suspended_at, m.suspended_by
+        FROM member m
+        WHERE m.member_id = #{memberId}
+    </select>
+
+    <!-- 서비스 검증과 별개로, 관리자 · 탈퇴 회원은 쿼리에서도 바뀌지 않게 막는다. -->
+    <update id="suspend">
+        UPDATE member
+        SET status           = 'SUSPENDED',
+            suspended_reason = #{reason},
+            suspended_at     = #{suspendedAt},
+            suspended_by     = #{adminId}
+        WHERE member_id = #{memberId}
+          AND role = 'ROLE_USER'
+          AND status &lt;&gt; 'INACTIVE'
+    </update>
+
+    <update id="activate">
+        UPDATE member
+        SET status           = 'ACTIVE',
+            suspended_reason = NULL,
+            suspended_at     = NULL,
+            suspended_by     = NULL
+        WHERE member_id = #{memberId}
+          AND role = 'ROLE_USER'
+          AND status &lt;&gt; 'INACTIVE'
+    </update>
+</mapper>

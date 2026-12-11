@@ -67,7 +67,8 @@ public class FollowService {
 
     private void validateTargetActive(Long targetId) {
         Member target = memberMapper.findById(targetId);
-        if (target == null || !target.isActive()) {
+        // 정지된 회원도 팔로우 대상이 될 수 있다. (탈퇴한 회원만 없는 회원으로 본다)
+        if (target == null || target.isWithdrawn()) {
             throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
         }
     }

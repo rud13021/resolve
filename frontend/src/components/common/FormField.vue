@@ -12,6 +12,8 @@ const props = defineProps({
   id: { type: String, required: true },
   label: { type: String, default: '' },
   required: { type: Boolean, default: false },
+  /** 비워 둘 수 있는 항목이면 라벨 옆에 "(선택)" 을 붙인다. */
+  optional: { type: Boolean, default: false },
   /** 오류 메시지 (있으면 입력란 바로 아래에 표시) */
   error: { type: String, default: '' },
   /** 항상 보여 주는 안내 문구 */
@@ -48,7 +50,8 @@ const aria = computed(() => {
 <template>
   <div class="field">
     <label v-if="label" :for="id">
-      {{ label }}<span v-if="required" class="required" aria-hidden="true">*</span>
+      {{ label }}<span v-if="required" class="required" aria-hidden="true">*</span
+      ><span v-if="optional" class="optional">(선택)</span>
     </label>
     <slot :aria="aria" :invalid="!!error" />
     <slot name="below" />

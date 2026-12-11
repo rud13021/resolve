@@ -1,5 +1,6 @@
 package com.ssafy.resolve.global.security;
 
+import com.ssafy.resolve.domain.member.mapper.MemberMapper;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,6 +43,7 @@ public class SecurityConfig {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final SecurityErrorResponder securityErrorResponder;
+    private final MemberMapper memberMapper;
 
     @Value("${app.cors.allowed-origins}")
     private List<String> allowedOrigins;
@@ -68,7 +70,7 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(securityErrorResponder)
                         .accessDeniedHandler(securityErrorResponder))
-                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider),
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, memberMapper, securityErrorResponder),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

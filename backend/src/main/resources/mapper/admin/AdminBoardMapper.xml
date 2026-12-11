@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 커뮤니티 관리 (F1319). 작성자 조건 없이 처리하므로 일반 BoardMapper / CommentMapper 와 분리한다. -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminBoardMapper">
+
+    <resultMap id="adminBoardSummaryMap" type="AdminBoardSummaryResponse">
+        <constructor>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_type" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="view_count" javaType="_int"/>
+            <arg column="comment_count" javaType="_int"/>
+            <arg column="hidden" javaType="_boolean"/>
+            <arg column="notice" javaType="_boolean"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 숨긴 글도 포함한다. hidden 을 보내면 그 값으로만 거른다. -->
+    <sql id="searchWhere">
+        <where>
+            <if test="boardType != null">AND b.board_type = #{boardType}</if>
+            <if test="hidden != null">AND b.is_hidden = #{hidden}</if>
+            <if test="memberId != null">AND b.member_id = #{memberId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (b.title LIKE CONCAT('%', #{keyword}, '%') OR b.content LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <!-- 관리자 목록은 공지를 위로 올리지 않고 최신순으로 보여 준다. 댓글 수는 숨긴 댓글도 센다. -->
+    <select id="findAll" resultMap="adminBoardSummaryMap">
+        SELECT b.board_id, b.board_type, b.title, b.view_count, b.created_at,
+               b.is_hidden AS hidden, b.is_notice AS notice,
+               m.member_id AS writer_id,
+               <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
+               (m.status = 'INACTIVE') AS writer_withdrawn,
+               (SELECT COUNT(*) FROM comment c WHERE c.board_id = b.board_id) AS comment_count
+        FROM board b
+        JOIN member m ON m.member_id = b.member_id
+        <include refid="searchWhere"/>
+        ORDER BY b.created_at DESC, b.board_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        FROM board b
+        <include refid="searchWhere"/>
+    </select>
+
+    <!-- 숨김은 글 내용 수정이 아니므로 updated_at 을 그대로 둔다. (ON UPDATE CURRENT_TIMESTAMP 방지) -->
+    <update id="updateBoardHidden">
+        UPDATE board
+        SET is_hidden  = #{hidden},
+            updated_at = updated_at
+        WHERE board_id = #{boardId}
+    </update>
+
+    <delete id="deleteBoard">
+        DELETE FROM board WHERE board_id = #{boardId}
+    </delete>
+
+    <update id="updateCommentHidden">
+        UPDATE comment
+        SET is_hidden  = #{hidden},
+            updated_at = updated_at
+        WHERE comment_id = #{commentId}
+    </update>
+
+    <delete id="deleteComment">
+        DELETE FROM comment WHERE comment_id = #{commentId}
+    </delete>
+</mapper>
