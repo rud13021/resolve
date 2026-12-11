@@ -3,6 +3,8 @@ package com.ssafy.resolve.domain.member.mapper;
 import com.ssafy.resolve.domain.member.dto.Member;
 import com.ssafy.resolve.domain.member.dto.MemberAuthStatus;
 import com.ssafy.resolve.domain.member.dto.MemberProfileUpdate;
+import com.ssafy.resolve.domain.member.dto.MemberSearchResponse;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -37,6 +39,20 @@ public interface MemberMapper {
 
     /** 탈퇴 · 복구용 상태 변경. 정지(SUSPENDED)된 회원은 바뀌지 않는다(0 반환). */
     int updateStatus(@Param("memberId") Long memberId, @Param("status") String status);
+
+    /**
+     * 닉네임 부분 일치로 회원 검색 (활성 회원만 — 탈퇴 · 정지 회원 제외).
+     * 정확히 같은 닉네임 → 검색어로 시작하는 닉네임 → 팔로워 많은 순으로 정렬한다.
+     * @param keyword    정렬용 원래 검색어
+     * @param likeKeyword LIKE 용으로 %, _, \ 를 이스케이프한 검색어
+     * @param viewerId   followedByMe · followsMe 기준 회원. 비로그인이면 null
+     */
+    List<MemberSearchResponse> searchByNickname(@Param("keyword") String keyword,
+                                                @Param("likeKeyword") String likeKeyword,
+                                                @Param("viewerId") Long viewerId,
+                                                @Param("size") int size, @Param("offset") long offset);
+
+    long countByNickname(@Param("likeKeyword") String likeKeyword);
 
     /** 회원 상태 · 역할만 조회 (JWT 필터용, 요청마다 한 번). 없는 회원이면 null */
     MemberAuthStatus findAuthStatusById(Long memberId);

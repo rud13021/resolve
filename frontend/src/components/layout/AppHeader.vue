@@ -33,6 +33,7 @@ const drawerExtraMenus = [
   { name: 'problems', label: '문제은행', desc: '중·고·대학 1,951문항 필터 검색' },
   { name: 'boards', label: '수학 질문방', desc: '문제 태그 질문 · 풀이 공유' },
   { name: 'challenges', label: '학습 챌린지', desc: '매일 꾸준히 목표 달성하기' },
+  { name: 'member-search', label: '회원 찾기', desc: '닉네임으로 친구를 찾아 팔로우하기' },
 ]
 
 function closeDrawer() {
@@ -73,6 +74,19 @@ watch(() => route.fullPath, closeDrawer)
 
       <!-- 데스크톱 우측 액션 -->
       <div class="actions">
+        <RouterLink
+          :to="{ name: 'member-search' }"
+          class="icon-link"
+          aria-label="회원 찾기"
+          title="회원 찾기"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="10" cy="8" r="4" />
+            <path d="M3 20c.8-3.6 3.6-6 7-6 1.3 0 2.5.3 3.5.9" stroke-linecap="round" />
+            <circle cx="17.5" cy="16.5" r="3" />
+            <path d="M19.7 18.7 22 21" stroke-linecap="round" />
+          </svg>
+        </RouterLink>
         <template v-if="auth.isLoggedIn">
           <RouterLink :to="{ name: 'mypage' }" class="user-chip">
             <span class="user-avatar" aria-hidden="true">
@@ -277,6 +291,33 @@ watch(() => route.fullPath, closeDrawer)
 
 .admin-link {
   margin-left: auto;
+}
+
+.icon-link {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: var(--color-text-sub);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.icon-link svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-link:hover {
+  color: var(--color-text);
+  background: var(--color-surface-subtle);
+}
+
+.icon-link.router-link-active {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
 }
 
 .actions {

@@ -5,11 +5,14 @@ import com.ssafy.resolve.domain.member.dto.Member;
 import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
 import com.ssafy.resolve.domain.member.dto.MemberProfileUpdate;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
+import com.ssafy.resolve.domain.member.dto.MemberSearchResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
 import com.ssafy.resolve.domain.member.mapper.MemberMapper;
+import com.ssafy.resolve.global.common.PageResponse;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
 import com.ssafy.resolve.global.validation.PasswordPolicy;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,6 +23,11 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MemberService {
+
+    /** 회원 검색 한 페이지의 최대 크기 */
+    static final int MAX_PAGE_SIZE = 100;
+    /** 회원 검색어 최소 길이 */
+    static final int MIN_SEARCH_KEYWORD_LENGTH = 2;
 
     private final MemberMapper memberMapper;
     private final FollowMapper followMapper;
@@ -34,6 +42,30 @@ public class MemberService {
      * 회원 공개 프로필 조회 (팔로우 버튼 · 팔로워 수 표시용). 탈퇴한 회원이면 404. (정지된 회원은 조회된다)
      * @param loginMemberId 로그인하지 않았으면 null
      */
+    /**
+     * 회원 검색 (닉네임 부분 일치, 비로그인 가능). 탈퇴 · 정지 회원은 나오지 않는다.
+     * 검색어는 앞뒤 공백을 떼고 2자 이상이어야 한다. (아니면 400, data.field = "keyword")
+     * @param loginMemberId followedByMe · followsMe 기준. 로그인하지 않았으면 null
+     */
+    public PageResponse<MemberSearchResponse> searchMembers(String keyword, Long loginMemberId, int page, int size) {
+        String trimmed = keyword == null ? "" : keyword.strip();
+        if (trimmed.length() < MIN_SEARCH_KEYWORD_LENGTH) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "검색어를 2자 이상 입력해 주세요.", "keyword");
+        }
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        String likeKeyword = escapeLike(trimmed);
+
+        List<MemberSearchResponse> members = memberMapper.searchByNickname(
+                trimmed, likeKeyword, loginMemberId, safeSize, (long) safePage * safeSize);
+        return PageResponse.of(members, safePage, safeSize, memberMapper.countByNickname(likeKeyword));
+    }
+
+    /** LIKE 의 특수 문자(%, _)와 이스케이프 문자(\)를 글자 그대로 찾도록 바꾼다. */
+    static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
     public MemberProfileResponse getProfile(Long targetId, Long loginMemberId) {
         Member target = memberMapper.findById(targetId);
         if (target == null || target.isWithdrawn()) {
