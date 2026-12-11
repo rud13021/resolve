@@ -16,6 +16,7 @@ import com.ssafy.resolve.domain.board.dto.CommentRequest;
 import com.ssafy.resolve.domain.board.dto.CommentResponse;
 import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
+import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
@@ -45,7 +46,7 @@ class BoardHiddenAccessTest {
         boardMapper = mock(BoardMapper.class);
         commentMapper = mock(CommentMapper.class);
         MemberService memberService = mock(MemberService.class);
-        boardService = new BoardService(boardMapper, commentMapper, memberService);
+        boardService = new BoardService(boardMapper, commentMapper, memberService, mock(FollowMapper.class));
         commentService = new CommentService(commentMapper, boardService, memberService);
     }
 
