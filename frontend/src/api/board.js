@@ -26,7 +26,12 @@ export const updateBoard = (boardId, payload) => http.put(`/api/boards/${boardId
 /** F1314 게시글 삭제 */
 export const deleteBoard = (boardId) => http.delete(`/api/boards/${boardId}`)
 
-/** F1315 댓글 목록 */
+/**
+ * F1315 댓글 목록 (작성 순)
+ * @returns [{ commentId, boardId, content, writer: { memberId, nickname, withdrawn },
+ *   writerFollowedByMe, createdAt, updatedAt, hidden }]
+ *   writerFollowedByMe: 내가 댓글 작성자를 팔로우 중인지 (비로그인 · 내 댓글 · 탈퇴한 작성자면 false)
+ */
 export const getComments = (boardId) => http.get(`/api/boards/${boardId}/comments`)
 
 /** F1315 댓글 작성 → 작성된 댓글 */

@@ -3,10 +3,12 @@ package com.ssafy.resolve.domain.member.controller;
 import com.ssafy.resolve.domain.member.dto.LoginIdRequest;
 import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
+import com.ssafy.resolve.domain.member.dto.MemberSearchResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
 import com.ssafy.resolve.domain.member.service.MemberService;
 import com.ssafy.resolve.global.auth.LoginMember;
 import com.ssafy.resolve.global.common.ApiResponse;
+import com.ssafy.resolve.global.common.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "회원", description = "내 프로필 · 학습 목표 관리 (F1307 ~ F1309), 회원 공개 프로필")
@@ -31,6 +34,18 @@ public class MemberController {
     @GetMapping("/me")
     public ApiResponse<MemberResponse> getMe(@LoginMember Long memberId) {
         return ApiResponse.ok(memberService.getMe(memberId));
+    }
+
+    @Operation(summary = "회원 검색",
+            description = "닉네임 부분 일치 · 로그인하지 않아도 검색할 수 있습니다. 검색어는 2자 이상(아니면 400, data.field = keyword). "
+                    + "탈퇴 · 정지 회원은 나오지 않습니다. 같은 닉네임 → 검색어로 시작 → 팔로워 많은 순")
+    @GetMapping("/search")
+    public ApiResponse<PageResponse<MemberSearchResponse>> searchMembers(
+            @RequestParam(required = false) String keyword,
+            @LoginMember(required = false) Long loginMemberId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(memberService.searchMembers(keyword, loginMemberId, page, size));
     }
 
     @Operation(summary = "회원 공개 프로필 조회",

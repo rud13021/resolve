@@ -39,6 +39,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      // 회원 검색 (닉네임, 로그인 없이도 쓸 수 있다)
+      path: '/members/search',
+      name: 'member-search',
+      component: () => import('@/views/member/MemberSearchView.vue'),
+    },
+    {
       path: '/members/:memberId(\\d+)',
       name: 'member-profile',
       component: () => import('@/views/member/MemberProfileView.vue'),

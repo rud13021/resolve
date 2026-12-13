@@ -52,9 +52,10 @@ public class FollowController {
             @LoginMember Long memberId,
             @Parameter(description = "following(내가 팔로우하는 회원) | follower(나를 팔로우하는 회원)")
             @RequestParam(defaultValue = "following") String type,
+            @Parameter(description = "닉네임 검색어 (부분 일치, 생략하면 전체)") @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(followService.getMyFollows(memberId, FollowType.from(type), page, size));
+        return ApiResponse.ok(followService.getMyFollows(memberId, FollowType.from(type), keyword, page, size));
     }
 
     @Operation(summary = "다른 회원의 팔로잉 / 팔로워 목록",
@@ -66,8 +67,10 @@ public class FollowController {
             @LoginMember(required = false) Long loginMemberId,
             @Parameter(description = "following(이 회원이 팔로우하는 회원) | follower(이 회원을 팔로우하는 회원)")
             @RequestParam(defaultValue = "following") String type,
+            @Parameter(description = "닉네임 검색어 (부분 일치, 생략하면 전체)") @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(followService.getFollows(memberId, loginMemberId, FollowType.from(type), page, size));
+        return ApiResponse.ok(followService.getFollows(
+                memberId, loginMemberId, FollowType.from(type), keyword, page, size));
     }
 }
