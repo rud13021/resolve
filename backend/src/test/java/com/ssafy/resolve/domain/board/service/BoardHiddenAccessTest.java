@@ -18,6 +18,7 @@ import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
 import java.util.List;

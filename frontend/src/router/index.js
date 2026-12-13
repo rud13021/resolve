@@ -147,6 +147,24 @@ const router = createRouter({
       name: 'diagnostic',
       component: () => import('@/views/diagnostic/DiagnosticView.vue'),
     },
+    // 결제 (최경환)
+    {
+      path: '/pricing',
+      name: 'pricing',
+      component: () => import('@/views/payment/PricingView.vue'),
+    },
+    {
+      path: '/payments/success',
+      name: 'payment-success',
+      component: () => import('@/views/payment/PaymentSuccessView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/payments/fail',
+      name: 'payment-fail',
+      component: () => import('@/views/payment/PaymentFailView.vue'),
+    },
+
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',

@@ -1,4 +1,4 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.4`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.5`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
 > **관련 문서**: `docs/db_design_guide.md`, `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.3`)
@@ -9,8 +9,8 @@
 
 | 서버          | 기술 스택                                                                       | 로컬 Base URL           | 담당                 |
 | :------------ | :------------------------------------------------------------------------------ | :---------------------- | :------------------- |
-| **Frontend**  | Vue 3 + Pinia + Vue Router + KaTeX (Mobile-First)                               | `http://localhost:5173` | 김영효 / 최경환 분담 |
-| **Backend**   | Spring Boot + MyBatis + JWT                                                     | `http://localhost:8080` | 김영효 / 최경환 분담 |
+| **Frontend**  | Vue 3 + Pinia + Vue Router + KaTeX + Toss Payments SDK v2 (Mobile-First)        | `http://localhost:5173` | 김영효 / 최경환 분담 |
+| **Backend**   | Spring Boot + MyBatis + JWT + Toss Payments REST API                            | `http://localhost:8080` | 김영효 / 최경환 분담 |
 | **AI Server** | Python FastAPI (`v0.2.2` · GMS `gpt-5-mini` / `gemini-3.5-flash` + Gemini 폴백) | `http://localhost:8000` | 최경환               |
 
 ### 공통 규칙
@@ -27,7 +27,7 @@
   // 성공
   { "success": true, "data": { ... }, "message": "요청이 처리되었습니다." }
 
-  // 실패 (400 / 401 / 403 / 404 / 409 / 413 / 500 / 502)
+  // 실패 (400 / 401 / 402 / 403 / 404 / 409 / 413 / 500 / 502)
   { "success": false, "data": null, "message": "오류 사유 메시지" }
 
   // 실패 — 특정 입력 필드의 오류 (검증 실패 400 · 중복 409 등)
@@ -41,7 +41,7 @@
   ```
 
   - `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
-  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`입니다.
+  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`, `AI_QUOTA_EXCEEDED`입니다.
   - `data.reason`은 오류에 덧붙이는 사유입니다. 현재는 `SUSPENDED_ACCOUNT`의 정지 사유뿐이며, 로그인 · 계정 복구에서 비밀번호가 맞았거나 Google이 본인을 확인한 뒤에만 들어갑니다. JWT 필터가 내는 `SUSPENDED_ACCOUNT`에는 없습니다.
   - `field`, `code`, `reason`이 모두 없으면 `data`는 `null`입니다.
   - 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
@@ -127,7 +127,7 @@
 
 | 기능 ID | Method   | Endpoint                            | 인증 | 설명                                                                                                                                                                                                                                                                                                                                                                                                             |
 | :------ | :------- | :---------------------------------- | :--: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1302   | `GET`    | `/api/study-logs`                   |  O   | 내 학습 세션 목록 조회 (`?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`)                                                                                                                                                                                                                                                                                                                                                |
+| F1302   | `GET`    | `/api/study-logs`                   |  O   | 내 학습 세션 목록 조회 (`?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`) — 대시보드 16주 학습 잔디 집계에도 공용 활용                                                                                                                                                                                                                                                                                                   |
 | F1302   | `GET`    | `/api/study-logs/{logId}`           |  O   | 특정 학습 세션 상세 + 소속 문제 풀이 목록 조회                                                                                                                                                                                                                                                                                                                                                                   |
 | F1301   | `POST`   | `/api/study-logs`                   |  O   | 일일 학습 세션 생성 (`studyDate`, `title`, `memo`) → `{ logId }`                                                                                                                                                                                                                                                                                                                                                 |
 | F1303   | `PUT`    | `/api/study-logs/{logId}`           |  O   | 학습 세션 수정 (`studyDate`, `title`, `memo` 모두 수정 허용)                                                                                                                                                                                                                                                                                                                                                     |
@@ -154,12 +154,14 @@
 
 ### 4-3. 입체 대시보드 (`F1305`)
 
-| 기능 ID | Method | Endpoint                       | 인증 | 설명                                                                                                                                           |
-| :------ | :----- | :----------------------------- | :--: | :--------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1305   | `GET`  | `/api/dashboard/overview`      |  O   | **대시보드 통합 조회**: 요약 · 영역 밸런스(정답률 vs Vision 점수 & 진단 태그) · 취약 개념 TOP 5(뿌리 선수 개념 포함) · 최근 7일 추이 일괄 반환 |
-| F1305   | `GET`  | `/api/dashboard/summary`       |  O   | 누적 풀이/정답률, 오늘 목표 달성률, 연속 학습일(Streak), 미극복/극복 오답 수, Vision 평균 부분점수                                             |
-| F1305   | `GET`  | `/api/dashboard/categories`    |  O   | 수학 영역별 밸런스 및 진단 태그 (`개념 이해 양호 · 계산 실수 교정 우선` 등)                                                                    |
-| F1305   | `GET`  | `/api/dashboard/weak-concepts` |  O   | 반복 오답 개념 TOP 5 및 각 개념의 뿌리 선수 개념 요약                                                                                          |
+| 기능 ID | Method | Endpoint                          | 인증 | 설명                                                                                                                                           |
+| :------ | :----- | :-------------------------------- | :--: | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1305   | `GET`  | `/api/dashboard/overview`         |  O   | **대시보드 통합 조회**: 요약 · 영역 밸런스(정답률 vs Vision 점수 & 진단 태그) · 취약 개념 TOP 5(뿌리 선수 개념 포함) · 최근 7일 추이 일괄 반환 |
+| F1305   | `GET`  | `/api/dashboard/summary`          |  O   | 누적 풀이/정답률, 오늘 목표 달성률, 연속 학습일(Streak), 미극복/극복 오답 수, Vision 평균 부분점수                                             |
+| F1305   | `GET`  | `/api/dashboard/category-balance` |  O   | 수학 영역별 밸런스 및 진단 태그 (`개념 이해 양호 · 계산 실수 교정 우선` 등)                                                                    |
+| F1305   | `GET`  | `/api/dashboard/weak-concepts`    |  O   | 반복 오답 개념 TOP 5 및 각 개념의 뿌리 선수 개념 요약                                                                                          |
+
+> **대시보드 학습 잔디 & 38종 성취 뱃지 집계**: 프론트엔드 대시보드(`DashboardView.vue`)는 `GET /api/dashboard/overview`, `GET /api/study-logs?fromDate=&toDate=`, `GET /api/trails`, `GET /api/ai/coaching-logs?coachingType=RAG_TUTOR`, `GET /api/ai/reports/weekly`, `GET /api/payments/membership` 실데이터를 조합해 최근 16주 학습 잔디와 38종 성취·영역 마스터 뱃지(`Re:Solve PRO` 스페셜 뱃지 포함) 및 학습자 칭호를 실시간 산출합니다.
 
 ---
 
@@ -179,8 +181,8 @@
 
 ## 💬 6. 수학 질문방 & 풀이 공유 커뮤니티 (`F1314 ~ F1315`) — 담당: 김영효
 
-| 기능 ID | Method   | Endpoint                         | 인증 | 설명                                                                                              |
-| :------ | :------- | :------------------------------- | :--: | :------------------------------------------------------------------------------------------------ |
+| 기능 ID | Method   | Endpoint                         | 인증 | 설명                                                                                                                                                                                                                                |
+| :------ | :------- | :------------------------------- | :--: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | F1314   | `GET`    | `/api/boards`                    |  X   | 게시글 목록 조회 (`?boardType=QUESTION\|SOLUTION\|FREE&problemId=...&keyword=...&following=true&page=0&size=20`). `following=true`면 내가 팔로우한 (활성) 회원의 글만 — 로그인 필요(비로그인이면 `401`), 다른 조건과 함께 사용 가능 |
 | F1314   | `GET`    | `/api/boards/{boardId}`          |  X   | 게시글 상세 조회 (조회수 +1, 태그된 `problemId` 요약 정보 및 댓글 목록 포함). `writerFollowedByMe`: 내가 작성자를 팔로우 중인지 (비로그인 · 내 글 · 탈퇴한 작성자면 `false`) |
 | F1314   | `POST`   | `/api/boards`                    |  O   | 게시글 작성 (`boardType`, `problemId`(선택), `title`, `content`)                                  |
@@ -201,15 +203,15 @@
 
 ### 7-1. Spring Boot 외부 API (프론트엔드가 호출 → FastAPI 연동 + DB 저장)
 
-| Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                                                                                          |
-| :----- | :----------------------------------- | :--: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 반환                                                                                                                                           |
-| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(서버 ≤10MB · 프론트에서 모바일 25MB 촬영본을 2000px 이하로 자동 리사이즈/회전/압축 후 전송), `detailId`(선택), `submittedAnswer`(선택)<br>→ FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 반환 |
-| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                                                                                                 |
-| `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                                                                                       |
-| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → `ai_weekly_report` 저장(`UPSERT`) 및 반환                                                                                                                                                                                                                                        |
-| `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                                                                                                    |
-| `GET`  | `/api/ai/reports/weekly/{reportId}`  |  O   | 주간 메타인지 리포트 단건 상세 조회                                                                                                                                                                                                                                                                                                           |
+| Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                                                                                                                                                                     |
+| :----- | :----------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ AI 쿼터 확인(`402 AI_QUOTA_EXCEEDED`) → FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 쿼터 1회 차감                                                                                                                                                                     |
+| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(서버 ≤10MB · **웹 손글씨·수식 연습장**의 격자 제거 순백 PNG 직결 전송 또는 모바일 25MB 촬영본을 2000px 이하로 자동 리사이즈/회전/압축 후 전송), `detailId`(선택), `submittedAnswer`(선택)<br>→ AI 쿼터 확인 → FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 쿼터 1회 차감 |
+| `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                                                                                                                                                                            |
+| `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                                                  |
+| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → AI 쿼터 확인 → `ai_weekly_report` 저장(`UPSERT`) 및 쿼터 1회 차감                                                                                                                                                                                                                                                                                           |
+| `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                                                                                                                                                                               |
+| `GET`  | `/api/ai/reports/weekly/{reportId}`  |  O   | 주간 메타인지 리포트 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ### 7-2. Python FastAPI 내부 API (`http://localhost:8000`, `v0.2.2`)
 
@@ -238,15 +240,16 @@
 
 ### 8-1. 회원 관리 (`F1318`)
 
-| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
-| :--- | :---: | :--- | :--- | :---: | :--- |
-| F1318 | MVP | `GET` | `/api/admin/members` | 관리자 | 회원 목록 조회 (`?keyword=&status=ACTIVE\|INACTIVE\|SUSPENDED&provider=LOCAL\|GOOGLE&role=ROLE_USER\|ROLE_ADMIN&page=0&size=20`) → `PageResponse<{ memberId, email, loginId, nickname, name, provider, role, status, createdAt }>`. `keyword`는 이메일 · 아이디 · 닉네임 부분 일치. 최신 가입순. `status` · `provider` · `role`에 정해진 값이 아닌 값을 보내면 `400`, `size`는 최대 100 |
-| F1318 | MVP | `GET` | `/api/admin/members/{memberId}` | 관리자 | 회원 상세 조회 → 목록 필드 + `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `updatedAt`, `boardCount`, `commentCount`(둘 다 숨긴 것 포함), `solvedCount`(문제 풀이 기록 `study_log_detail` 수), 정지 정보(`suspendedReason`, `suspendedAt`, `suspendedBy` — 정지 중일 때만 값, 아니면 `null`). 없는 회원 `404` |
-| F1318 | MVP | `PATCH` | `/api/admin/members/{memberId}/status` | 관리자 | 회원 정지 / 해제 (`{ "status": "SUSPENDED", "reason": "욕설 게시글 반복" }` 또는 `{ "status": "ACTIVE" }`) → 수정된 회원 상세. 정지 시 `reason` 필수(앞뒤 공백 제외 1~200자, 없거나 200자 초과면 `400`, `data.field = "reason"`). 해제 시 `reason`은 무시. `INACTIVE`(탈퇴) 등 다른 상태로는 바꿀 수 없음 `400`(`data.field = "status"`). 탈퇴한 회원은 정지 · 해제 모두 `409`. 이미 같은 상태면 바꾸지 않고(정지 사유도 처음 것 유지) 그대로 `200`. 정지하면 `suspended_reason` · `suspended_at` · `suspended_by`(처리한 관리자 ID)를 기록하고, 해제하면 비웁니다. 조회와 변경 사이에 대상이 탈퇴하거나 관리자가 되면 `409` |
-| F1318 | 선택 | `PATCH` | `/api/admin/members/{memberId}/role` | 관리자 | 권한 변경 (`{ "role": "ROLE_ADMIN" \| "ROLE_USER" }`) → 수정된 회원 상세. JWT 필터가 요청마다 DB의 `role`로 권한을 만들므로 바뀐 권한은 **기존 토큰에도 바로** 적용됨 |
-| F1318 | 선택 | `PATCH` | `/api/admin/members/{memberId}/nickname` | 관리자 | 부적절한 닉네임 강제 초기화 → `member_{memberId}` 형식의 임의 닉네임으로 교체(중복 시 뒤에 숫자 추가) 후 수정된 회원 상세 반환 |
+| 기능 ID | 우선순위 | Method  | Endpoint                                 |  인증  | 설명                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| :------ | :------: | :------ | :--------------------------------------- | :----: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1318   |   MVP    | `GET`   | `/api/admin/members`                     | 관리자 | 회원 목록 조회 (`?keyword=&status=ACTIVE\|INACTIVE\|SUSPENDED&provider=LOCAL\|GOOGLE&role=ROLE_USER\|ROLE_ADMIN&page=0&size=20`) → `PageResponse<{ memberId, email, loginId, nickname, name, provider, role, status, createdAt }>`. `keyword`는 이메일 · 아이디 · 닉네임 부분 일치. 최신 가입순. `status` · `provider` · `role`에 정해진 값이 아닌 값을 보내면 `400`, `size`는 최대 100                                                                                                                                                                                                                                      |
+| F1318   |   MVP    | `GET`   | `/api/admin/members/{memberId}`          | 관리자 | 회원 상세 조회 → 목록 필드 + `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `updatedAt`, `boardCount`, `commentCount`(둘 다 숨긴 것 포함), `solvedCount`(문제 풀이 기록 `study_log_detail` 수), 정지 정보(`suspendedReason`, `suspendedAt`, `suspendedBy` — 정지 중일 때만 값, 아니면 `null`). 없는 회원 `404`                                                                                                                                                                                                                                                                                                     |
+| F1318   |   MVP    | `PATCH` | `/api/admin/members/{memberId}/status`   | 관리자 | 회원 정지 / 해제 (`{ "status": "SUSPENDED", "reason": "욕설 게시글 반복" }` 또는 `{ "status": "ACTIVE" }`) → 수정된 회원 상세. 정지 시 `reason` 필수(앞뒤 공백 제외 1~200자, 없거나 200자 초과면 `400`, `data.field = "reason"`). 해제 시 `reason`은 무시. `INACTIVE`(탈퇴) 등 다른 상태로는 바꿀 수 없음 `400`(`data.field = "status"`). 탈퇴한 회원은 정지 · 해제 모두 `409`. 이미 같은 상태면 바꾸지 않고(정지 사유도 처음 것 유지) 그대로 `200`. 정지하면 `suspended_reason` · `suspended_at` · `suspended_by`(처리한 관리자 ID)를 기록하고, 해제하면 비웁니다. 조회와 변경 사이에 대상이 탈퇴하거나 관리자가 되면 `409` |
+| F1318   |   선택   | `PATCH` | `/api/admin/members/{memberId}/role`     | 관리자 | 권한 변경 (`{ "role": "ROLE_ADMIN" \| "ROLE_USER" }`) → 수정된 회원 상세. JWT 필터가 요청마다 DB의 `role`로 권한을 만들므로 바뀐 권한은 **기존 토큰에도 바로** 적용됨                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| F1318   |   선택   | `PATCH` | `/api/admin/members/{memberId}/nickname` | 관리자 | 부적절한 닉네임 강제 초기화 → `member_{memberId}` 형식의 임의 닉네임으로 교체(중복 시 뒤에 숫자 추가) 후 수정된 회원 상세 반환                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 > **정지(`SUSPENDED`) 규칙**:
+>
 > - `member.status`에 `SUSPENDED`를 추가합니다. 탈퇴(`INACTIVE`)와는 별개 상태이며, 정지된 회원은 **계정 복구 API(`/api/auth/restore`, `/api/auth/google/restore`)로 스스로 풀 수 없습니다** (`403`).
 > - 로그인(`/api/auth/login`, `/api/auth/google`)은 `403` + `data.code = "SUSPENDED_ACCOUNT"`("이용이 정지된 계정입니다.")로 거절하고, `data.reason`에 정지 사유를 담습니다(`{ "code": "SUSPENDED_ACCOUNT", "reason": "욕설 게시글 반복" }`). 비밀번호가 틀리면 사유 없이 일반 로그인 실패와 같은 `401`입니다. 탈퇴 계정의 `403`은 `data.code = "WITHDRAWN_MEMBER"`이므로, 프론트는 이 코드일 때만 복구할지 묻습니다.
 > - 계정 복구 인증번호 받기(`/api/auth/restore/send-code`, `/api/auth/google/restore/send-code`)와 복구도 같은 `403`(사유 포함)으로 거절합니다(메일을 보내지 않음). Google 로그인 · 가입에서 같은 이메일의 정지된 이메일 계정이 있으면 탈퇴 안내가 아니라 "이미 가입된 계정"(`409`)으로 안내합니다.
@@ -256,6 +259,7 @@
 > - 탈퇴 · 복구용 상태 변경 쿼리는 정지된 회원을 바꾸지 않으므로, 정지 해제는 이 API로만 할 수 있습니다.
 >
 > **관리자 보호 규칙** (위반 시 `403`):
+>
 > - 자기 자신의 상태 · 권한은 바꿀 수 없습니다 (마지막 관리자 소실 방지).
 > - 다른 관리자(`ROLE_ADMIN`)의 상태는 바꿀 수 없습니다. 관리자 간 조치는 DB에서 직접 처리합니다.
 > - 서비스 검증과 별개로, 상태 변경 쿼리에도 `role = 'ROLE_USER' AND status <> 'INACTIVE'` 조건을 둡니다.
@@ -264,57 +268,79 @@
 
 ### 8-2. 커뮤니티 관리 (`F1319`)
 
-| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
-| :--- | :---: | :--- | :--- | :---: | :--- |
-| F1319 | MVP | `GET` | `/api/admin/boards` | 관리자 | 게시글 목록 조회 — **숨김 글 포함** (`?boardType=QUESTION\|SOLUTION\|FREE&hidden=true\|false&memberId=&keyword=&page=0&size=20`) → `PageResponse<{ boardId, boardType, title, writer, viewCount, commentCount, hidden, notice, createdAt }>`. 최신순(공지를 위로 올리지 않음), `commentCount`는 숨긴 댓글 포함. `hidden` 생략 시 전체, `size`는 최대 100 |
-| F1319 | MVP | `PATCH` | `/api/admin/boards/{boardId}/hidden` | 관리자 | 게시글 숨김 / 숨김 해제 (`{ "hidden": true }`) → `{ boardId, hidden }`. 숨긴 글은 일반 목록 · 상세(`/api/boards`, `/api/boards/{boardId}`)에서 보이지 않음(상세 `404`). 작성자와 관계없이 처리. `hidden`이 없으면 `400`(`data.field = "hidden"`), 없는 글 `404`. 숨김은 글 수정이 아니므로 `updatedAt`은 바뀌지 않음 |
-| F1319 | MVP | `DELETE` | `/api/admin/boards/{boardId}` | 관리자 | 게시글 강제 삭제 (댓글 함께 삭제, 복구 불가). 없는 글 `404` |
-| F1319 | MVP | `PATCH` | `/api/admin/comments/{commentId}/hidden` | 관리자 | 댓글 숨김 / 숨김 해제 (`{ "hidden": true }`) → `{ commentId, hidden }`. 숨긴 댓글은 일반 댓글 목록에 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려가며 게시글 목록의 `commentCount`에서 빠짐. 없는 댓글 `404` |
-| F1319 | MVP | `DELETE` | `/api/admin/comments/{commentId}` | 관리자 | 댓글 강제 삭제 (복구 불가). 없는 댓글 `404` |
-| F1319 | 선택 | `POST` | `/api/admin/boards/notice` | 관리자 | 공지글 작성 (`boardType`, `title`, `content`) → `201`, 작성된 게시글. `notice = true`로 저장되어 게시글 목록 첫 페이지 상단에 고정 |
-| F1319 | 선택 | `PATCH` | `/api/admin/boards/{boardId}/notice` | 관리자 | 기존 게시글 공지 고정 / 해제 (`{ "notice": true }`) → `{ boardId, notice }` |
+| 기능 ID | 우선순위 | Method   | Endpoint                                 |  인증  | 설명                                                                                                                                                                                                                                                                                                                                                     |
+| :------ | :------: | :------- | :--------------------------------------- | :----: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1319   |   MVP    | `GET`    | `/api/admin/boards`                      | 관리자 | 게시글 목록 조회 — **숨김 글 포함** (`?boardType=QUESTION\|SOLUTION\|FREE&hidden=true\|false&memberId=&keyword=&page=0&size=20`) → `PageResponse<{ boardId, boardType, title, writer, viewCount, commentCount, hidden, notice, createdAt }>`. 최신순(공지를 위로 올리지 않음), `commentCount`는 숨긴 댓글 포함. `hidden` 생략 시 전체, `size`는 최대 100 |
+| F1319   |   MVP    | `PATCH`  | `/api/admin/boards/{boardId}/hidden`     | 관리자 | 게시글 숨김 / 숨김 해제 (`{ "hidden": true }`) → `{ boardId, hidden }`. 숨긴 글은 일반 목록 · 상세(`/api/boards`, `/api/boards/{boardId}`)에서 보이지 않음(상세 `404`). 작성자와 관계없이 처리. `hidden`이 없으면 `400`(`data.field = "hidden"`), 없는 글 `404`. 숨김은 글 수정이 아니므로 `updatedAt`은 바뀌지 않음                                     |
+| F1319   |   MVP    | `DELETE` | `/api/admin/boards/{boardId}`            | 관리자 | 게시글 강제 삭제 (댓글 함께 삭제, 복구 불가). 없는 글 `404`                                                                                                                                                                                                                                                                                              |
+| F1319   |   MVP    | `PATCH`  | `/api/admin/comments/{commentId}/hidden` | 관리자 | 댓글 숨김 / 숨김 해제 (`{ "hidden": true }`) → `{ commentId, hidden }`. 숨긴 댓글은 일반 댓글 목록에 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려가며 게시글 목록의 `commentCount`에서 빠짐. 없는 댓글 `404`                                                                                                                     |
+| F1319   |   MVP    | `DELETE` | `/api/admin/comments/{commentId}`        | 관리자 | 댓글 강제 삭제 (복구 불가). 없는 댓글 `404`                                                                                                                                                                                                                                                                                                              |
+| F1319   |   선택   | `POST`   | `/api/admin/boards/notice`               | 관리자 | 공지글 작성 (`boardType`, `title`, `content`) → `201`, 작성된 게시글. `notice = true`로 저장되어 게시글 목록 첫 페이지 상단에 고정                                                                                                                                                                                                                       |
+| F1319   |   선택   | `PATCH`  | `/api/admin/boards/{boardId}/notice`     | 관리자 | 기존 게시글 공지 고정 / 해제 (`{ "notice": true }`) → `{ boardId, notice }`                                                                                                                                                                                                                                                                              |
 
 > **구현 상태**: 8-1 · 8-2의 `MVP` 항목은 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). `선택` 항목은 미구현입니다.
 >
 > **숨긴 글 · 댓글과 일반 API** (관리자 API는 아래와 관계없이 모두 가능):
 >
-> | 대상 | 숨긴 글 | 숨긴 댓글 |
-> |---|---|---|
-> | 상세 · 댓글 목록 · 댓글 작성 | `404` `BOARD_NOT_FOUND` | 목록에 안내 문구로 표시 |
-> | 작성자 수정 | `404` `BOARD_NOT_FOUND` (숨긴 글에 달린 댓글 수정도 `404`) | `403` "관리자가 숨긴 댓글은 수정할 수 없습니다." |
-> | 작성자 삭제 | 허용 (숨긴 글에 달린 댓글 삭제도 허용) | 허용 |
+> | 대상                         | 숨긴 글                                                    | 숨긴 댓글                                        |
+> | ---------------------------- | ---------------------------------------------------------- | ------------------------------------------------ |
+> | 상세 · 댓글 목록 · 댓글 작성 | `404` `BOARD_NOT_FOUND`                                    | 목록에 안내 문구로 표시                          |
+> | 작성자 수정                  | `404` `BOARD_NOT_FOUND` (숨긴 글에 달린 댓글 수정도 `404`) | `403` "관리자가 숨긴 댓글은 수정할 수 없습니다." |
+> | 작성자 삭제                  | 허용 (숨긴 글에 달린 댓글 삭제도 허용)                     | 허용                                             |
 >
 > 관리자는 다른 회원 명의로 글 · 댓글을 **작성 · 수정할 수 없습니다**. 관리자 조치는 숨김 · 삭제 · 공지 지정뿐입니다. 숨김 처리를 우선 쓰고, 삭제는 복구가 필요 없을 때만 씁니다.
 
 ### 8-3. 문제 · 챌린지 관리 (`F1320`)
 
-| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
-| :--- | :---: | :--- | :--- | :---: | :--- |
-| F1320 | 선택 | `GET` | `/api/admin/problems` | 관리자 | 문제 목록 조회 — **비활성 문제 포함** (`?school=&grade=&category=&difficulty=&conceptId=&active=true\|false&keyword=&page=0&size=20`) → `PageResponse<{ problemId, problemCode, school, grade, category, difficulty, conceptId, active }>` |
-| F1320 | 선택 | `GET` | `/api/admin/problems/{problemId}` | 관리자 | 문제 상세 조회 (`questionText`, `choices`, `answer`, `solution` 포함) |
-| F1320 | 선택 | `PATCH` | `/api/admin/problems/{problemId}/active` | 관리자 | 문제 활성 / 비활성 (`{ "active": false }`) → `{ problemId, active }`. 비활성 문제는 문제 은행 · 진단 · 트레일 · AI 추천 출제에서 제외되며, 기존 풀이 기록은 유지 |
-| F1320 | 선택 | `PUT` | `/api/admin/problems/{problemId}` | 관리자 | 문제 내용 수정 (`questionText`, `choices`, `answer`, `solution`) → 수정된 문제 상세. 보낸 필드만 변경. `problemCode` · `conceptId`는 변경 불가 |
-| F1320 | 선택 | `POST` | `/api/admin/challenges` | 관리자 | 공식 챌린지 개설 (본문은 `POST /api/challenges`와 동일) → `201`. `official = true`로 저장되어 목록 상단에 표시 |
-| F1320 | 선택 | `PUT` | `/api/admin/challenges/{challengeId}` | 관리자 | 챌린지 수정 (개설자와 관계없이) |
-| F1320 | 선택 | `DELETE` | `/api/admin/challenges/{challengeId}` | 관리자 | 챌린지 강제 삭제 (참여 기록 함께 삭제) |
+| 기능 ID | 우선순위 | Method   | Endpoint                                 |  인증  | 설명                                                                                                                                                                                                                                       |
+| :------ | :------: | :------- | :--------------------------------------- | :----: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1320   |   선택   | `GET`    | `/api/admin/problems`                    | 관리자 | 문제 목록 조회 — **비활성 문제 포함** (`?school=&grade=&category=&difficulty=&conceptId=&active=true\|false&keyword=&page=0&size=20`) → `PageResponse<{ problemId, problemCode, school, grade, category, difficulty, conceptId, active }>` |
+| F1320   |   선택   | `GET`    | `/api/admin/problems/{problemId}`        | 관리자 | 문제 상세 조회 (`questionText`, `choices`, `answer`, `solution` 포함)                                                                                                                                                                      |
+| F1320   |   선택   | `PATCH`  | `/api/admin/problems/{problemId}/active` | 관리자 | 문제 활성 / 비활성 (`{ "active": false }`) → `{ problemId, active }`. 비활성 문제는 문제 은행 · 진단 · 트레일 · AI 추천 출제에서 제외되며, 기존 풀이 기록은 유지                                                                           |
+| F1320   |   선택   | `PUT`    | `/api/admin/problems/{problemId}`        | 관리자 | 문제 내용 수정 (`questionText`, `choices`, `answer`, `solution`) → 수정된 문제 상세. 보낸 필드만 변경. `problemCode` · `conceptId`는 변경 불가                                                                                             |
+| F1320   |   선택   | `POST`   | `/api/admin/challenges`                  | 관리자 | 공식 챌린지 개설 (본문은 `POST /api/challenges`와 동일) → `201`. `official = true`로 저장되어 목록 상단에 표시                                                                                                                             |
+| F1320   |   선택   | `PUT`    | `/api/admin/challenges/{challengeId}`    | 관리자 | 챌린지 수정 (개설자와 관계없이)                                                                                                                                                                                                            |
+| F1320   |   선택   | `DELETE` | `/api/admin/challenges/{challengeId}`    | 관리자 | 챌린지 강제 삭제 (참여 기록 함께 삭제)                                                                                                                                                                                                     |
 
 ### 8-4. 통계 · 모니터링 (`F1321`, 읽기 전용)
 
-| 기능 ID | 우선순위 | Method | Endpoint | 인증 | 설명 |
-| :--- | :---: | :--- | :--- | :---: | :--- |
-| F1321 | 선택 | `GET` | `/api/admin/stats/summary` | 관리자 | 서비스 요약 통계 (`?days=7`, 1~90) → `{ totalMembers, activeMembers, suspendedMembers, newMembers, daily: [{ date, newMembers, activeMembers, solvedCount, boardCount }] }` |
-| F1321 | 선택 | `GET` | `/api/admin/stats/ai` | 관리자 | AI 사용 현황 (`?days=7`, 1~90) → `{ totalCalls, byType: { RAG_TUTOR, VISION_GRADING, WEEKLY_REPORT }, daily: [{ date, calls }] }` |
+| 기능 ID | 우선순위 | Method | Endpoint                   |  인증  | 설명                                                                                                                                                                        |
+| :------ | :------: | :----- | :------------------------- | :----: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1321   |   선택   | `GET`  | `/api/admin/stats/summary` | 관리자 | 서비스 요약 통계 (`?days=7`, 1~90) → `{ totalMembers, activeMembers, suspendedMembers, newMembers, daily: [{ date, newMembers, activeMembers, solvedCount, boardCount }] }` |
+| F1321   |   선택   | `GET`  | `/api/admin/stats/ai`      | 관리자 | AI 사용 현황 (`?days=7`, 1~90) → `{ totalCalls, byType: { RAG_TUTOR, VISION_GRADING, WEEKLY_REPORT }, daily: [{ date, calls }] }`                                           |
 
 > 통계 API는 **집계 값만** 반환합니다. 관리자도 다른 회원의 개별 풀이 기록 · AI 코칭 원문 · 주간 리포트 본문은 조회할 수 없습니다(개인정보 보호).
 
 ### 8-5. 필요한 DB 변경 (구현 시 `docs/migrations/004_admin.sql`로 추가)
 
-| 테이블 | 변경 | 용도 |
-| :--- | :--- | :--- |
-| `member` | `status`에 `SUSPENDED` 추가, `suspended_reason VARCHAR(200) NULL`, `suspended_at DATETIME NULL`, `suspended_by BIGINT NULL` | 회원 정지 · 처리 이력 |
-| `board` | `is_hidden TINYINT(1) NOT NULL DEFAULT 0`, `is_notice TINYINT(1) NOT NULL DEFAULT 0` | 게시글 숨김 · 공지 |
-| `comment` | `is_hidden TINYINT(1) NOT NULL DEFAULT 0` | 댓글 숨김 |
-| `math_problems` | `is_active TINYINT(1) NOT NULL DEFAULT 1` | 문제 비활성화 (선택) |
-| `challenge` | `is_official TINYINT(1) NOT NULL DEFAULT 0` | 공식 챌린지 (선택) |
+| 테이블          | 변경                                                                                                                        | 용도                  |
+| :-------------- | :-------------------------------------------------------------------------------------------------------------------------- | :-------------------- |
+| `member`        | `status`에 `SUSPENDED` 추가, `suspended_reason VARCHAR(200) NULL`, `suspended_at DATETIME NULL`, `suspended_by BIGINT NULL` | 회원 정지 · 처리 이력 |
+| `board`         | `is_hidden TINYINT(1) NOT NULL DEFAULT 0`, `is_notice TINYINT(1) NOT NULL DEFAULT 0`                                        | 게시글 숨김 · 공지    |
+| `comment`       | `is_hidden TINYINT(1) NOT NULL DEFAULT 0`                                                                                   | 댓글 숨김             |
+| `math_problems` | `is_active TINYINT(1) NOT NULL DEFAULT 1`                                                                                   | 문제 비활성화 (선택)  |
+| `challenge`     | `is_official TINYINT(1) NOT NULL DEFAULT 0`                                                                                 | 공식 챌린지 (선택)    |
 
 > 기존 일반 API 영향: 게시글 목록 · 상세는 `is_hidden = 0`만 조회하고 공지(`is_notice = 1`)를 먼저 정렬합니다. 문제 조회 · 출제 API는 `is_active = 1`만 대상으로 합니다. 로그인 · 복구 · JWT 필터는 `SUSPENDED`를 거절합니다.
+
+---
+
+## 💳 9. 결제 · PRO 멤버십 · AI 크레딧 (`토스페이먼츠 SDK v2`) — 담당: 최경환
+
+> **적용 마이그레이션**: `docs/migrations/005_payment.sql` (`member_membership`, `payment_order` 독립 테이블 2개 — 기존 `member` 테이블 무변경)  
+> **환경 설정**: 프론트 `VITE_TOSS_CLIENT_KEY` (`test_ck_...` / 배포 시 `live_ck_...`), 백엔드 `app.toss.secret-key` (`TOSS_SECRET_KEY` 환경변수 또는 `application-secret.yml`)
+
+| Method | Endpoint                                | 인증 | 설명                                                                                                                                                                                                                                 |
+| :----- | :-------------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/payments/plans`                   |  X   | 학생 맞춤 결제 상품 5종 목록 조회 (`PASS_7D` 2,900원 · `PRO_30D` 5,900원 · `PRO_90D` 13,900원 · `CREDIT_15` 1,900원 · `CREDIT_50` 4,900원/55크레딧)                                                                                  |
+| `GET`  | `/api/payments/membership`              |  O   | 내 멤버십 현황 조회 → `{ planType, proActive, proExpiresAt, remainingProDays, dailyFreeLimit: 5, dailyFreeUsed, dailyFreeRemaining, aiCredits, canUseAi }`                                                                           |
+| `POST` | `/api/payments/prepare`                 |  O   | **1단계 주문 준비**: Body `{ "planCode": "PRO_30D" }` → 서버 공식 가격으로 `orderId` 발급 및 `payment_order(READY)` 저장 → `{ orderId, orderName, planCode, amount, customerKey, customerEmail, customerName }`                      |
+| `POST` | `/api/payments/confirm`                 |  O   | **2단계 최종 승인**: Body `{ "paymentKey", "orderId", "amount" }` → `FOR UPDATE` 행 락 및 서버 금액 위변조 검증 → 토스 승인 API(`Idempotency-Key`) → `DONE` 갱신 + PRO 일수/크레딧 즉시 지급 (동일 `paymentKey` 재요청 시 멱등 응답) |
+| `GET`  | `/api/payments/orders`                  |  O   | 내 결제·환불 내역 페이징 조회 (`?page=0&size=20`, `READY` 제외) — 매출전표 URL(`receiptUrl`) 및 취소 가능 여부(`cancelable`) 포함                                                                                                    |
+| `POST` | `/api/payments/orders/{orderId}/cancel` |  O   | **3단계 결제 취소(환불)**: Body `{ "cancelReason": "..." }` (선택) → 토스 결제 취소 API 호출 + `CANCELED` 갱신 + 지급된 PRO 기간/크레딧 안전 회수 (크레딧 일부 사용 시 `400 PAYMENT_CANCEL_NOT_ALLOWED`)                             |
+
+> **AI 무료 쿼터 & 차감 규칙**:
+>
+> - 모든 로그인 회원은 매일 **한국시간(KST) 00시 기준 무료 AI 코칭 5회**(AI 튜터 · 손글씨 Vision 채점 · AI 주간 리포트 공용)를 제공받습니다.
+> - 차감 우선순위: **PRO 무제한 통과 → 오늘 무료 5회 차감 → 영구 크레딧 1개 차감 → 모두 소진 시 `402` + `data.code = "AI_QUOTA_EXCEEDED"`** (프론트 업그레이드 모달 자동 팝업).
+> - AI 서버 오류(`502`) 등으로 응답 생성이 실패한 경우에는 쿼터를 차감하지 않습니다.

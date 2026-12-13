@@ -1,13 +1,20 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { generateWeeklyReport, getWeeklyReports } from '@/api/ai'
+import { generateWeeklyReport, getCoachingLogs, getWeeklyReports } from '@/api/ai'
 import { getDashboardOverview } from '@/api/dashboard'
+import { getStudyLogs } from '@/api/study'
+import { getTrails } from '@/api/trail'
 import MathContent from '@/components/common/MathContent.vue'
+import AchievementBadgesCard from '@/components/dashboard/AchievementBadgesCard.vue'
+import BadgePreviewCard from '@/components/dashboard/BadgePreviewCard.vue'
+import StudyHeatmapCard from '@/components/dashboard/StudyHeatmapCard.vue'
 import MarkdownMath from '@/components/study/MarkdownMath.vue'
 import StudyLogPanel from '@/components/study/StudyLogPanel.vue'
+import { computeBadgeSystem } from '@/utils/badges'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
+import { useMembershipStore } from '@/stores/membership'
 
 const REPORT_STAGES = [
   '최근 7일 풀이 통계와 영역별 정답률을 집계하고 있어요…',
@@ -15,14 +22,32 @@ const REPORT_STAGES = [
   '다음 주 3-Step 맞춤형 학습 루틴을 작성하고 있어요…',
 ]
 
+const HEATMAP_WEEKS = 16
+const VALID_TABS = new Set(['overview', 'badges', 'report', 'logs'])
+
 const route = useRoute()
 const router = useRouter()
+const membership = useMembershipStore()
 
-const activeTab = ref(route.query.tab === 'logs' ? 'logs' : 'overview')
+function isQuotaExceededError(error) {
+  const status = error?.response?.status
+  const code = error?.response?.data?.data?.code || error?.response?.data?.code || error?.code
+  return status === 402 || code === 'AI_QUOTA_EXCEEDED'
+}
+
+function resolveTab(raw) {
+  const val = String(raw || 'overview')
+  return VALID_TABS.has(val) ? val : 'overview'
+}
+
+const activeTab = ref(resolveTab(route.query.tab))
 
 const overview = ref(null)
 const reports = ref([])
 const selectedReport = ref(null)
+const studyLogs = ref([])
+const trails = ref([])
+const ragTutorCount = ref(0)
 
 const loading = ref(true)
 const errorMessage = ref('')
@@ -31,23 +56,52 @@ const reportStageIdx = ref(0)
 let reportStageTimer = null
 const reportError = ref('')
 
+const badgeSystem = computed(() =>
+  computeBadgeSystem({
+    overview: overview.value,
+    studyLogs: studyLogs.value,
+    trails: trails.value,
+    reports: reports.value,
+    ragTutorCount: ragTutorCount.value,
+    isPro: membership.isPro,
+  }),
+)
+
 const maxDailyCount = computed(() => {
   const trends = overview.value?.recentTrends ?? []
   return Math.max(1, ...trends.map((t) => t.solvedCount || 0))
 })
 
+function toLocalYmd(date) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function getHeatmapDateRange() {
+  const end = new Date()
+  const start = new Date(end)
+  start.setDate(end.getDate() - HEATMAP_WEEKS * 7)
+  return {
+    fromDate: toLocalYmd(start),
+    toDate: toLocalYmd(end),
+  }
+}
+
 function switchTab(tab) {
-  activeTab.value = tab
+  const next = resolveTab(tab)
+  activeTab.value = next
   router.replace({
     name: 'dashboard',
-    query: tab === 'logs' ? { tab: 'logs' } : {},
+    query: next === 'overview' ? {} : { tab: next },
   })
 }
 
 watch(
   () => route.query.tab,
   (tab) => {
-    activeTab.value = tab === 'logs' ? 'logs' : 'overview'
+    activeTab.value = resolveTab(tab)
   },
 )
 
@@ -61,11 +115,37 @@ function stopReportTimer() {
 async function fetchAll() {
   loading.value = true
   errorMessage.value = ''
+  const range = getHeatmapDateRange()
+
   try {
-    const [ovRes, repRes] = await Promise.all([getDashboardOverview(), getWeeklyReports()])
-    overview.value = ovRes.data
-    reports.value = repRes.data ?? []
+    const [ovRes, repRes, logsRes, trailsRes, tutorRes] = await Promise.allSettled([
+      getDashboardOverview(),
+      getWeeklyReports(),
+      getStudyLogs(range),
+      getTrails(),
+      getCoachingLogs({ coachingType: 'RAG_TUTOR', page: 0, size: 1 }),
+    ])
+
+    if (ovRes.status === 'rejected') {
+      throw ovRes.reason
+    }
+
+    overview.value = ovRes.value.data
+    reports.value = repRes.status === 'fulfilled' ? (repRes.value.data ?? []) : []
     selectedReport.value = reports.value[0] ?? null
+    studyLogs.value =
+      logsRes.status === 'fulfilled'
+        ? (Array.isArray(logsRes.value.data)
+          ? logsRes.value.data
+          : (logsRes.value.data?.content ?? []))
+        : []
+    trails.value = trailsRes.status === 'fulfilled' ? (trailsRes.value.data ?? []) : []
+    if (tutorRes.status === 'fulfilled') {
+      const td = tutorRes.value.data
+      ragTutorCount.value = Array.isArray(td)
+        ? td.length
+        : Number(td?.totalElements ?? td?.content?.length ?? 0)
+    }
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '대시보드 데이터를 불러오지 못했어요.')
   } finally {
@@ -74,15 +154,30 @@ async function fetchAll() {
 }
 
 async function refreshOverviewQuietly() {
+  const range = getHeatmapDateRange()
   try {
-    const { data } = await getDashboardOverview()
-    overview.value = data
+    const [ovRes, logsRes] = await Promise.allSettled([
+      getDashboardOverview(),
+      getStudyLogs(range),
+    ])
+    if (ovRes.status === 'fulfilled') {
+      overview.value = ovRes.value.data
+    }
+    if (logsRes.status === 'fulfilled') {
+      studyLogs.value = Array.isArray(logsRes.value.data)
+        ? logsRes.value.data
+        : (logsRes.value.data?.content ?? [])
+    }
   } catch {
     // 백그라운드 갱신 실패는 무시
   }
 }
 
 async function handleGenerateReport() {
+  if (membership.loaded && !membership.canUseAi) {
+    membership.openUpgradeModal()
+    return
+  }
   generating.value = true
   reportError.value = ''
   reportStageIdx.value = 0
@@ -102,7 +197,13 @@ async function handleGenerateReport() {
       reports.value.unshift(data)
     }
     selectedReport.value = data
+    membership.fetchStatus()
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      membership.fetchStatus()
+      membership.openUpgradeModal(getErrorMessage(error))
+      return
+    }
     reportError.value = getErrorMessage(
       error,
       '주간 리포트 생성에 실패했어요. 최근 7일간 풀이 기록이 있는지 확인해 주세요.',
@@ -125,10 +226,15 @@ onBeforeUnmount(stopReportTimer)
   <section class="dash-page">
     <div class="page-head">
       <div>
-        <span class="page-kicker">ANALYTICS & LOGS</span>
-        <h1 class="page-title">입체 학습 대시보드</h1>
+        <span class="page-kicker">ANALYTICS &amp; GROWTH</span>
+        <div class="title-with-pro">
+          <h1 class="page-title">입체 학습 대시보드</h1>
+          <RouterLink v-if="membership.isPro" :to="{ name: 'pricing' }" class="dash-pro-badge">
+            ✦ PRO D-{{ membership.remainingProDays }}
+          </RouterLink>
+        </div>
         <p class="page-sub">
-          정답률·손글씨 과정 부분점수·뿌리 선수 개념 분석과 일일 학습 일지를 한곳에서 관리하세요.
+          학습 잔디·성취 뱃지·영역 밸런스·AI 주간 리포트와 일일 학습 일지를 한곳에서 관리하세요.
         </p>
       </div>
       <div class="head-actions">
@@ -137,22 +243,39 @@ onBeforeUnmount(stopReportTimer)
       </div>
     </div>
 
-    <!-- 상단 세그먼트 탭 -->
-    <div class="dash-tabs" role="tablist">
-      <button type="button" role="tab" :aria-selected="activeTab === 'overview'" class="dash-tab"
+    <!-- 상단 세부 탭 네비게이션 -->
+    <nav class="dash-subnav" role="tablist" aria-label="대시보드 세부 탭">
+      <button type="button" role="tab" :aria-selected="activeTab === 'overview'" class="subnav-tab"
         :class="{ active: activeTab === 'overview' }" @click="switchTab('overview')">
-        입체 분석 · AI 리포트
+        학습 요약
       </button>
-      <button type="button" role="tab" :aria-selected="activeTab === 'logs'" class="dash-tab"
-        :class="{ active: activeTab === 'logs' }" @click="switchTab('logs')">
-        내 학습 일지 관리
-      </button>
-    </div>
 
-    <!-- 탭 2: 일일 학습 일지 CRUD -->
+      <button type="button" role="tab" :aria-selected="activeTab === 'badges'" class="subnav-tab"
+        :class="{ active: activeTab === 'badges' }" @click="switchTab('badges')">
+        성취 뱃지
+        <span v-if="!loading && overview" class="tab-badge">
+          {{ badgeSystem.unlockedCount }}
+        </span>
+      </button>
+
+      <button type="button" role="tab" :aria-selected="activeTab === 'report'" class="subnav-tab"
+        :class="{ active: activeTab === 'report' }" @click="switchTab('report')">
+        AI 주간 리포트
+        <span v-if="reports.length > 0" class="tab-badge tab-badge-ai">
+          {{ reports.length }}
+        </span>
+      </button>
+
+      <button type="button" role="tab" :aria-selected="activeTab === 'logs'" class="subnav-tab"
+        :class="{ active: activeTab === 'logs' }" @click="switchTab('logs')">
+        내 학습 일지
+      </button>
+    </nav>
+
+    <!-- 탭 4: 일일 학습 일지 CRUD -->
     <StudyLogPanel v-if="activeTab === 'logs'" @changed="refreshOverviewQuietly" />
 
-    <!-- 탭 1: 입체 분석 & 주간 리포트 -->
+    <!-- 공통 로딩 / 에러 상태 (탭 1~3) -->
     <template v-else>
       <div v-if="loading" class="kpi-grid">
         <div v-for="n in 4" :key="n" class="kpi-card">
@@ -164,6 +287,79 @@ onBeforeUnmount(stopReportTimer)
 
       <p v-else-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
+      <!-- 탭 2: 성취 뱃지 전체 도감 -->
+      <AchievementBadgesCard v-else-if="activeTab === 'badges' && overview" :badge-system="badgeSystem" />
+
+      <!-- 탭 3: AI 주간 메타인지 학습 리포트 -->
+      <article v-else-if="activeTab === 'report' && overview" class="card report-card">
+        <div class="report-head">
+          <div>
+            <span class="ai-kicker">AI METACOGNITION REPORT</span>
+            <h2 class="section-title">AI 주간 메타인지 학습 리포트</h2>
+            <p class="section-sub">
+              최근 7일간의 영역별 성적과 반복 오답·뿌리 개념을 종합해 다음 주 실천 루틴을 처방합니다.
+            </p>
+          </div>
+          <div class="report-head-right">
+            <RouterLink v-if="membership.status" :to="{ name: 'pricing' }" class="report-quota-chip">
+              {{ membership.quotaChipText }}
+            </RouterLink>
+            <button type="button" class="btn btn-ai report-gen-btn" :disabled="generating"
+              @click="handleGenerateReport">
+              {{ generating ? 'AI 리포트 생성 중…' : '이번 주 AI 리포트 생성' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="generating" class="ai-loading-card" role="status" aria-live="polite">
+          <div class="ai-loading-head">
+            <span class="spinner" aria-hidden="true"></span>
+            <div>
+              <strong>{{ REPORT_STAGES[reportStageIdx] }}</strong>
+              <span class="loading-step-meta">
+                단계 {{ reportStageIdx + 1 }} / {{ REPORT_STAGES.length }} · 보통 10~20초 소요됩니다
+              </span>
+            </div>
+          </div>
+          <div class="loading-skeletons">
+            <div class="skeleton" style="height: 16px; width: 38%"></div>
+            <div class="skeleton" style="height: 14px; width: 92%"></div>
+            <div class="skeleton" style="height: 14px; width: 78%"></div>
+          </div>
+        </div>
+
+        <p v-if="reportError" class="alert alert-error" role="alert">{{ reportError }}</p>
+
+        <p v-if="!generating && reports.length === 0" class="empty-sm">
+          생성된 주간 리포트가 없습니다. 위 버튼을 눌러 첫 AI 주간 리포트를 받아보세요.
+        </p>
+
+        <template v-else-if="reports.length > 0">
+          <div class="report-tabs">
+            <button v-for="r in reports" :key="r.reportId" type="button" class="report-tab"
+              :class="{ active: selectedReport?.reportId === r.reportId }" @click="selectedReport = r">
+              {{ r.weekStartDate }} ~ {{ r.weekEndDate }}
+            </button>
+          </div>
+
+          <div v-if="selectedReport" class="report-body">
+            <div class="report-meta">
+              <span>최취약 영역: <strong>{{ selectedReport.weakCategory || '-' }}</strong></span>
+              <span v-if="selectedReport.rootConceptId">
+                뿌리 선수 개념:
+                <RouterLink :to="{ name: 'trail-node', params: { conceptId: selectedReport.rootConceptId } }"
+                  class="text-link">
+                  <MathContent :content="selectedReport.rootConceptName" inline />
+                </RouterLink>
+              </span>
+              <span class="meta-date">생성: {{ formatDateTime(selectedReport.createdAt) }}</span>
+            </div>
+            <MarkdownMath :content="selectedReport.aiReportContent" />
+          </div>
+        </template>
+      </article>
+
+      <!-- 탭 1: 학습 요약 (컴팩트 오버뷰) -->
       <template v-else-if="overview">
         <!-- 1. 요약 KPI 4카드 -->
         <div class="kpi-grid">
@@ -183,7 +379,7 @@ onBeforeUnmount(stopReportTimer)
               <div class="mini-fill" :style="{ width: `${Math.min(100, overview.summary.dailyGoalRate || 0)}%` }"></div>
             </div>
             <span class="kpi-sub">
-              연속 {{ overview.summary.streakDays }}일째 ({{ overview.summary.dailyGoalRate }}%)
+              연속 {{ overview.summary.streakDays }}일째 · 최장 {{ badgeSystem.longestStreak }}일
             </span>
           </article>
 
@@ -206,7 +402,14 @@ onBeforeUnmount(stopReportTimer)
           </article>
         </div>
 
-        <!-- 2. 영역별 입체 밸런스 & 최근 7일 추이 -->
+        <!-- 2. 벤토 2단 그리드: 학습 잔디 (좌) + 성취 뱃지 미리보기 (우) -->
+        <div class="bento-row">
+          <StudyHeatmapCard :study-logs="studyLogs" :recent-trends="overview.recentTrends"
+            :streak-days="overview.summary.streakDays" :weeks="HEATMAP_WEEKS" />
+          <BadgePreviewCard :badge-system="badgeSystem" @open-all="switchTab('badges')" />
+        </div>
+
+        <!-- 3. 영역별 입체 밸런스 & 최근 7일 추이 -->
         <div class="two-col">
           <article class="card">
             <h2 class="section-title">영역별 밸런스 (정답률 vs Vision)</h2>
@@ -262,9 +465,9 @@ onBeforeUnmount(stopReportTimer)
           </article>
         </div>
 
-        <!-- 3. 취약 개념 TOP 5 & 뿌리 선수 개념 역추적 -->
+        <!-- 4. 취약 개념 TOP 5 & 뿌리 선수 개념 역추적 -->
         <article class="card">
-          <h2 class="section-title">취약 개념 TOP 5 & 뿌리 선수 개념 처방</h2>
+          <h2 class="section-title">취약 개념 TOP 5 &amp; 뿌리 선수 개념 처방</h2>
           <p v-if="!overview.weakConcepts?.length" class="empty-sm">
             반복 오답이 쌓인 취약 개념이 아직 없습니다.
           </p>
@@ -298,69 +501,33 @@ onBeforeUnmount(stopReportTimer)
           </ul>
         </article>
 
-        <!-- 4. AI 주간 메타인지 학습 리포트 -->
-        <article class="card report-card">
-          <div class="report-head">
-            <div>
-              <span class="ai-kicker">AI METACOGNITION REPORT</span>
-              <h2 class="section-title">AI 주간 메타인지 학습 리포트</h2>
-              <p class="section-sub">
-                최근 7일간의 영역별 성적과 반복 오답·뿌리 개념을 종합해 다음 주 실천 루틴을 처방합니다.
-              </p>
-            </div>
-            <button type="button" class="btn btn-ai report-gen-btn" :disabled="generating"
-              @click="handleGenerateReport">
-              {{ generating ? 'AI 리포트 생성 중…' : '이번 주 AI 리포트 생성' }}
-            </button>
+        <!-- 5. AI 주간 리포트 바로가기 배너 -->
+        <article class="card report-cta-banner">
+          <div>
+            <span class="ai-kicker">AI METACOGNITION REPORT</span>
+            <h3 class="banner-title">
+              <template v-if="reports.length > 0">
+                최신 주간 리포트 ({{ reports[0].weekStartDate }} ~ {{ reports[0].weekEndDate }})
+              </template>
+              <template v-else>
+                이번 주 AI 메타인지 리포트를 받아보세요
+              </template>
+            </h3>
+            <p class="banner-sub">
+              <template v-if="reports.length > 0">
+                최취약 영역: <strong>{{ reports[0].weakCategory || '-' }}</strong>
+                <template v-if="reports[0].rootConceptName">
+                  · 뿌리 개념: <strong>{{ reports[0].rootConceptName }}</strong>
+                </template>
+              </template>
+              <template v-else>
+                최근 7일간 풀이 패턴과 뿌리 선수 개념을 분석해 다음 주 3-Step 학습 루틴을 처방합니다.
+              </template>
+            </p>
           </div>
-
-          <!-- AI 리포트 단계별 로딩 카드 -->
-          <div v-if="generating" class="ai-loading-card" role="status" aria-live="polite">
-            <div class="ai-loading-head">
-              <span class="spinner" aria-hidden="true"></span>
-              <div>
-                <strong>{{ REPORT_STAGES[reportStageIdx] }}</strong>
-                <span class="loading-step-meta">
-                  단계 {{ reportStageIdx + 1 }} / {{ REPORT_STAGES.length }} · 보통 10~20초 소요됩니다
-                </span>
-              </div>
-            </div>
-            <div class="loading-skeletons">
-              <div class="skeleton" style="height: 16px; width: 38%"></div>
-              <div class="skeleton" style="height: 14px; width: 92%"></div>
-              <div class="skeleton" style="height: 14px; width: 78%"></div>
-            </div>
-          </div>
-
-          <p v-if="reportError" class="alert alert-error" role="alert">{{ reportError }}</p>
-
-          <p v-if="!generating && reports.length === 0" class="empty-sm">
-            생성된 주간 리포트가 없습니다. 위 버튼을 눌러 첫 AI 주간 리포트를 받아보세요.
-          </p>
-
-          <template v-else-if="reports.length > 0">
-            <div class="report-tabs">
-              <button v-for="r in reports" :key="r.reportId" type="button" class="report-tab"
-                :class="{ active: selectedReport?.reportId === r.reportId }" @click="selectedReport = r">
-                {{ r.weekStartDate }} ~ {{ r.weekEndDate }}
-              </button>
-            </div>
-
-            <div v-if="selectedReport" class="report-body">
-              <div class="report-meta">
-                <span>최취약 영역: <strong>{{ selectedReport.weakCategory || '-' }}</strong></span>
-                <span v-if="selectedReport.rootConceptId">
-                  뿌리 선수 개념:
-                  <RouterLink :to="{ name: 'trail-node', params: { conceptId: selectedReport.rootConceptId } }"
-                    class="text-link">
-                    <MathContent :content="selectedReport.rootConceptName" inline />
-                  </RouterLink>
-                </span>
-                <span class="meta-date">생성: {{ formatDateTime(selectedReport.createdAt) }}</span>
-              </div>
-              <MarkdownMath :content="selectedReport.aiReportContent" />
-            </div>
-          </template>
+          <button type="button" class="btn btn-ai banner-btn" @click="switchTab('report')">
+            {{ reports.length > 0 ? 'AI 리포트 자세히 보기 →' : 'AI 리포트 생성하러 가기 →' }}
+          </button>
         </article>
       </template>
     </template>
@@ -402,37 +569,69 @@ onBeforeUnmount(stopReportTimer)
   gap: 8px;
 }
 
-.dash-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* ───── 세부 탭 언더라인 네비게이션 ───── */
+.dash-subnav {
+  display: flex;
+  align-items: center;
   gap: 6px;
-  padding: 5px;
-  border-radius: 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-xs);
-  max-width: 440px;
+  border-bottom: 1.5px solid var(--color-border);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.dash-tab {
-  min-height: 40px;
-  padding: 8px 14px;
+.dash-subnav::-webkit-scrollbar {
+  display: none;
+}
+
+.subnav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 16px;
   border: none;
-  border-radius: 10px;
   background: transparent;
   color: var(--color-text-sub);
   font: inherit;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
+  transition: color 0.15s ease;
 }
 
-.dash-tab.active {
+.subnav-tab:hover {
+  color: var(--color-text);
+}
+
+.subnav-tab.active {
+  color: var(--color-primary);
+}
+
+.subnav-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1.5px;
+  height: 2.5px;
+  border-radius: 999px;
   background: var(--color-primary);
-  color: #ffffff;
+}
+
+.tab-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-primary-soft, #eef2ff);
+  color: var(--color-primary);
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-badge-ai {
+  background: var(--color-ai-soft, #f3e8ff);
+  color: var(--color-ai, #6d28d9);
 }
 
 .kpi-grid {
@@ -496,6 +695,14 @@ onBeforeUnmount(stopReportTimer)
 .kpi-sub {
   font-size: 12px;
   color: var(--color-text-sub);
+}
+
+/* ───── 2단 벤토: 학습 잔디 + 대표 뱃지 ───── */
+.bento-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: stretch;
 }
 
 .two-col {
@@ -717,7 +924,49 @@ onBeforeUnmount(stopReportTimer)
   color: var(--color-text-sub);
 }
 
-/* ───── AI 리포트 ───── */
+/* ───── 요약 하단 AI 리포트 CTA 배너 ───── */
+.report-cta-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-color: #ddd6fe;
+  background: linear-gradient(135deg, #ffffff 0%, #f8f5ff 100%);
+}
+
+.banner-title {
+  margin: 0 0 4px;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.banner-sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-text-sub);
+}
+
+.title-with-pro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dash-pro-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2f54eb 0%, #6d28d9 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* ───── AI 리포트 탭 ───── */
 .report-head {
   display: flex;
   justify-content: space-between;
@@ -725,6 +974,24 @@ onBeforeUnmount(stopReportTimer)
   gap: 14px;
   flex-wrap: wrap;
   margin-bottom: 16px;
+}
+
+.report-head-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.report-quota-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: var(--color-ai, #6d28d9);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .ai-kicker {
@@ -853,6 +1120,12 @@ onBeforeUnmount(stopReportTimer)
   font-size: 13px;
 }
 
+@media (max-width: 1080px) {
+  .bento-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -864,10 +1137,6 @@ onBeforeUnmount(stopReportTimer)
 }
 
 @media (max-width: 640px) {
-  .dash-tabs {
-    max-width: 100%;
-  }
-
   .head-actions {
     width: 100%;
   }
@@ -876,8 +1145,14 @@ onBeforeUnmount(stopReportTimer)
     flex: 1;
   }
 
+  .subnav-tab {
+    padding: 10px 12px;
+    font-size: 13.5px;
+  }
+
   .weak-btn,
-  .report-gen-btn {
+  .report-gen-btn,
+  .banner-btn {
     width: 100%;
   }
 
