@@ -29,10 +29,12 @@ public class CommentController {
 
     private final CommentService commentService;
 
-    @Operation(summary = "댓글 목록", description = "F1315 · 작성 순으로 반환합니다.")
+    @Operation(summary = "댓글 목록",
+            description = "F1315 · 작성 순으로 반환합니다. writerFollowedByMe 는 로그인한 회원 기준입니다(비로그인이면 false).")
     @GetMapping("/boards/{boardId}/comments")
-    public ApiResponse<List<CommentResponse>> getComments(@PathVariable Long boardId) {
-        return ApiResponse.ok(commentService.getComments(boardId));
+    public ApiResponse<List<CommentResponse>> getComments(@PathVariable Long boardId,
+                                                          @LoginMember(required = false) Long loginMemberId) {
+        return ApiResponse.ok(commentService.getComments(boardId, loginMemberId));
     }
 
     @Operation(summary = "댓글 작성", description = "F1315")

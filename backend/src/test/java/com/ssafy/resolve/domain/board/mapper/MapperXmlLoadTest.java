@@ -36,7 +36,7 @@ class MapperXmlLoadTest {
 
         String commentSql = configuration
                 .getMappedStatement("com.ssafy.resolve.domain.board.mapper.CommentMapper.findByBoardId")
-                .getBoundSql(1L).getSql().replaceAll("\\s+", " ");
+                .getBoundSql(java.util.Map.of("boardId", 1L)).getSql().replaceAll("\\s+", " ");
         String boardSql = configuration
                 .getMappedStatement("com.ssafy.resolve.domain.board.mapper.BoardMapper.findDetailById")
                 .getBoundSql(1L).getSql().replaceAll("\\s+", " ");

@@ -87,4 +87,57 @@
     <select id="findAuthStatusById" resultType="MemberAuthStatus">
         SELECT status, role FROM member WHERE member_id = #{memberId}
     </select>
+
+    <!-- ───── 회원 검색 (활성 회원만: 탈퇴 · 정지 회원은 검색되지 않는다) ───── -->
+
+    <resultMap id="memberSearchMap" type="MemberSearchResponse">
+        <constructor>
+            <arg column="member_id" javaType="java.lang.Long"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="school_level" javaType="java.lang.String"/>
+            <arg column="grade" javaType="java.lang.String"/>
+            <arg column="follower_count" javaType="_long"/>
+            <arg column="followed_by_me" javaType="_boolean"/>
+            <arg column="follows_me" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="searchWhere">
+        WHERE m.status = 'ACTIVE'
+          AND m.nickname LIKE CONCAT('%', #{likeKeyword}, '%')
+    </sql>
+
+    <select id="searchByNickname" resultMap="memberSearchMap">
+        SELECT m.member_id, m.nickname, m.school_level, m.grade,
+               (SELECT COUNT(*)
+                FROM member_follow f
+                JOIN member fm ON fm.member_id = f.follower_id
+                WHERE f.following_id = m.member_id AND fm.status &lt;&gt; 'INACTIVE') AS follower_count,
+               <choose>
+                   <when test="viewerId != null">
+                       (m.member_id &lt;&gt; #{viewerId}
+                        AND EXISTS (SELECT 1 FROM member_follow mine
+                                    WHERE mine.follower_id = #{viewerId} AND mine.following_id = m.member_id))
+                           AS followed_by_me,
+                       (m.member_id &lt;&gt; #{viewerId}
+                        AND EXISTS (SELECT 1 FROM member_follow theirs
+                                    WHERE theirs.follower_id = m.member_id AND theirs.following_id = #{viewerId}))
+                           AS follows_me
+                   </when>
+                   <otherwise>FALSE AS followed_by_me, FALSE AS follows_me</otherwise>
+               </choose>
+        FROM member m
+        <include refid="searchWhere"/>
+        ORDER BY (m.nickname = #{keyword}) DESC,
+                 (m.nickname LIKE CONCAT(#{likeKeyword}, '%')) DESC,
+                 follower_count DESC,
+                 m.member_id ASC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countByNickname" resultType="long">
+        SELECT COUNT(*)
+        FROM member m
+        <include refid="searchWhere"/>
+    </select>
 </mapper>

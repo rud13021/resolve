@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { getMember } from '@/api/member'
 import FollowButton from '@/components/member/FollowButton.vue'
+import FollowRelationBadge from '@/components/member/FollowRelationBadge.vue'
 import { getErrorMessage } from '@/utils/error'
 
 const route = useRoute()
@@ -55,7 +56,14 @@ function onFollowChange(following) {
       <div class="avatar" aria-hidden="true">{{ profile.nickname.charAt(0) }}</div>
 
       <div class="profile-body">
-        <h1 class="nickname">{{ profile.nickname }}</h1>
+        <h1 class="nickname">
+          {{ profile.nickname }}
+          <FollowRelationBadge
+            v-if="!profile.me"
+            :followed-by-me="profile.followedByMe"
+            :follows-me="profile.followsMe"
+          />
+        </h1>
         <p class="meta">
           {{ profile.schoolLevel }} {{ profile.grade ?? '' }}
           <span v-if="profile.targetLevel"> · 목표: {{ profile.targetLevel }}</span>
@@ -130,6 +138,10 @@ function onFollowChange(following) {
 }
 
 .nickname {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 4px;
   font-size: 22px;
 }

@@ -21,10 +21,13 @@ public class CommentService {
     private final BoardService boardService;
     private final MemberService memberService;
 
-    /** F1315 댓글 목록 (작성 순). 관리자가 숨긴 글이면 404 */
-    public List<CommentResponse> getComments(Long boardId) {
+    /**
+     * F1315 댓글 목록 (작성 순). 관리자가 숨긴 글이면 404
+     * @param loginMemberId 작성자 팔로우 여부(writerFollowedByMe) 계산용. 로그인하지 않았으면 null
+     */
+    public List<CommentResponse> getComments(Long boardId, Long loginMemberId) {
         boardService.getVisibleBoardOrThrow(boardId);
-        return commentMapper.findByBoardId(boardId);
+        return commentMapper.findByBoardId(boardId, loginMemberId);
     }
 
     /** F1315 댓글 작성 → 작성된 댓글 반환. 관리자가 숨긴 글이면 404 */
@@ -39,7 +42,7 @@ public class CommentService {
                 .content(request.content())
                 .build();
         commentMapper.insert(comment);
-        return commentMapper.findResponseById(comment.getCommentId());
+        return commentMapper.findResponseById(comment.getCommentId(), memberId);
     }
 
     /**
@@ -57,7 +60,7 @@ public class CommentService {
         }
         comment.setContent(request.content());
         commentMapper.update(comment);
-        return commentMapper.findResponseById(commentId);
+        return commentMapper.findResponseById(commentId, memberId);
     }
 
     /** F1315 댓글 삭제 (작성자 본인). 숨긴 댓글이거나 숨긴 글의 댓글이어도 작성자는 지울 수 있다. */

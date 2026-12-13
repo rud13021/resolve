@@ -6,18 +6,22 @@ import { createComment, deleteComment, getComments, updateComment } from '@/api/
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import WriterLink from '@/components/board/WriterLink.vue'
+import FollowButton from '@/components/member/FollowButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
 import { getAdminErrorMessage, getErrorMessage } from '@/utils/error'
 
 const MAX_LENGTH = 1000
 
-/** 게시글 상세의 댓글 목록 · 작성 · 수정 · 삭제. 댓글 수가 바뀌면 count 이벤트를 보낸다. */
+/**
+ * 게시글 상세의 댓글 목록 · 작성 · 수정 · 삭제. 댓글 수가 바뀌면 count 이벤트를 보낸다.
+ * 댓글 작성자를 팔로우 · 취소하면 follow-change({ memberId, following }) 를 보낸다. (본문 작성자 버튼과 맞추기 위해)
+ */
 const props = defineProps({
   boardId: { type: Number, required: true },
   initialComments: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['count'])
+const emit = defineEmits(['count', 'follow-change'])
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -32,6 +36,23 @@ const editContent = ref('')
 const savingId = ref(null)
 
 const isMine = (comment) => auth.memberId !== null && comment.writer.memberId === auth.memberId
+// 작성자 옆 팔로우 버튼: 로그인했고, 내 댓글이 아니고, 탈퇴한 작성자가 아닐 때만
+const canFollow = (comment) => auth.isLoggedIn && !isMine(comment) && !comment.writer.withdrawn
+
+/** 같은 회원이 쓴 댓글이 여러 개면 버튼 상태를 함께 바꾼다. (본문 작성자 버튼이 바뀔 때도 부른다) */
+function setWriterFollowed(memberId, following) {
+  for (const comment of comments.value) {
+    if (comment.writer.memberId === memberId) comment.writerFollowedByMe = following
+  }
+}
+
+function onFollowChange(comment, following) {
+  setWriterFollowed(comment.writer.memberId, following)
+  emit('follow-change', { memberId: comment.writer.memberId, following })
+}
+
+defineExpose({ setWriterFollowed })
+
 // 관리자이고 남의 댓글이면 숨기기 / 숨김 해제 · 삭제를 보여 준다. (본인 댓글은 일반 수정 · 삭제)
 const canModerate = (comment) => auth.isAdmin && !isMine(comment)
 
@@ -161,6 +182,15 @@ async function remove(comment) {
       >
         <div class="comment-head">
           <WriterLink :writer="comment.writer" />
+          <FollowButton
+            v-if="canFollow(comment)"
+            :member-id="comment.writer.memberId"
+            :following="comment.writerFollowedByMe"
+            size="sm"
+            class="comment-follow"
+            @change="onFollowChange(comment, $event)"
+            @error="errorMessage = $event"
+          />
           <span class="date">
             {{ formatDateTime(comment.createdAt) }}
             <template v-if="comment.updatedAt !== comment.createdAt"> (수정됨)</template>
@@ -326,6 +356,14 @@ async function remove(comment) {
 .date {
   color: var(--color-text-sub);
   font-size: 13px;
+}
+
+.comment-head .comment-follow {
+  min-height: 26px;
+  height: 26px;
+  min-width: 64px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .comment-actions {
