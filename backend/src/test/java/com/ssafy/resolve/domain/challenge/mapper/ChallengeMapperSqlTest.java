@@ -103,6 +103,8 @@ class ChallengeMapperSqlTest {
         String days = sql(PROGRESS + "findDayUnits", params("memberId", 1L, "from", from, "to", from,
                 "category", null, "dailyMin", 3));
         assertThat(days).contains("GROUP BY DATE(d.solved_at) HAVING COUNT(DISTINCT d.problem_id) >= ?");
+        // only_full_group_by: 바깥 SELECT 는 안쪽에서 묶은 날짜만 쓴다 (CONCAT(DATE(...)) 를 바로 쓰면 1055 오류)
+        assertThat(days).startsWith("SELECT CONCAT('D:', x.day) AS unit_key, x.day AS activity_date");
         assertThat(sql(PROGRESS + "countDistinctProblemsOn", params("memberId", 1L, "from", from, "to", from,
                 "category", null))).contains("COUNT(DISTINCT d.problem_id)").contains("d.solved_at < ?");
     }

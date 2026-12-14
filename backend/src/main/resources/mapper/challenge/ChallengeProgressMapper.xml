@@ -71,18 +71,21 @@
         ORDER BY MIN(d.detail_id)
     </select>
 
-    <!-- 재동기화 STUDY_DAYS 단위: 그날 서로 다른 문제 dailyMin 개 이상 -->
+    <!-- 재동기화 STUDY_DAYS 단위: 그날 서로 다른 문제 dailyMin 개 이상.
+         only_full_group_by 에서 CONCAT(DATE(...)) 를 바로 GROUP BY DATE(...) 와 쓰면 1055 오류라 날짜를 안쪽에서 먼저 묶는다 -->
     <select id="findDayUnits" resultType="ProgressUnit">
-        SELECT CONCAT('D:', DATE(d.solved_at)) AS unit_key, DATE(d.solved_at) AS activity_date,
-               MIN(d.detail_id) AS source_detail_id
-        FROM study_log_detail d
-        <if test="category != null">JOIN math_problems p ON p.problem_id = d.problem_id</if>
-        WHERE d.member_id = #{memberId}
-          AND d.solved_at &gt;= #{from} AND d.solved_at &lt; #{to}
-          <if test="category != null">AND p.category = #{category}</if>
-        GROUP BY DATE(d.solved_at)
-        HAVING COUNT(DISTINCT d.problem_id) &gt;= #{dailyMin}
-        ORDER BY DATE(d.solved_at)
+        SELECT CONCAT('D:', x.day) AS unit_key, x.day AS activity_date, x.source_detail_id
+        FROM (
+            SELECT DATE(d.solved_at) AS day, MIN(d.detail_id) AS source_detail_id
+            FROM study_log_detail d
+            <if test="category != null">JOIN math_problems p ON p.problem_id = d.problem_id</if>
+            WHERE d.member_id = #{memberId}
+              AND d.solved_at &gt;= #{from} AND d.solved_at &lt; #{to}
+              <if test="category != null">AND p.category = #{category}</if>
+            GROUP BY DATE(d.solved_at)
+            HAVING COUNT(DISTINCT d.problem_id) &gt;= #{dailyMin}
+        ) x
+        ORDER BY x.day
     </select>
 
     <insert id="insertProgressUnitsIgnore">
