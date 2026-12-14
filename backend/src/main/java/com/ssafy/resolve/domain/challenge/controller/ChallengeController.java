@@ -4,6 +4,7 @@ import com.ssafy.resolve.domain.challenge.dto.ChallengeCreateRequest;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeDetailResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeJoinResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeLeaveResponse;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeProgressResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeSummaryResponse;
 import com.ssafy.resolve.domain.challenge.service.ChallengeService;
 import com.ssafy.resolve.global.auth.LoginMember;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -88,6 +90,15 @@ public class ChallengeController {
     public ApiResponse<ChallengeJoinResponse> join(@LoginMember Long memberId, @PathVariable Long challengeId) {
         ChallengeJoinResponse result = challengeService.join(memberId, challengeId);
         return ApiResponse.ok(result, result.rejoined() ? "챌린지에 다시 참여했어요." : "챌린지에 참여했어요.");
+    }
+
+    @Operation(summary = "챌린지 진행도 갱신 (재동기화)",
+            description = "F1313 · 요청 본문은 받지 않습니다(보내도 읽지 않음). 서버가 내 풀이 기록으로 달성 수치를 다시 계산합니다 "
+                    + "(멱등, 값은 줄지 않음). 목표에 닿으면 COMPLETED. 참여하지 않았으면 404, 취소(DROPPED)했으면 409.")
+    @PatchMapping("/{challengeId}/progress")
+    public ApiResponse<ChallengeProgressResponse> syncProgress(@LoginMember Long memberId,
+                                                               @PathVariable Long challengeId) {
+        return ApiResponse.ok(challengeService.syncProgress(memberId, challengeId));
     }
 
     @Operation(summary = "챌린지 참여 취소",

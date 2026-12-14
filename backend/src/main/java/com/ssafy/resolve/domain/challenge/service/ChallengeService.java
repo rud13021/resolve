@@ -8,6 +8,7 @@ import com.ssafy.resolve.domain.challenge.dto.ChallengeJoinResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeLeaveResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeParticipant;
 import com.ssafy.resolve.domain.challenge.dto.ChallengePhase;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeProgressResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeRow;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeSearchCondition;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeSummaryResponse;
@@ -57,6 +58,7 @@ public class ChallengeService {
     private static final Pattern HTTP_URL = Pattern.compile("^https?://\\S+$", Pattern.CASE_INSENSITIVE);
 
     private final ChallengeMapper challengeMapper;
+    private final ChallengeProgressService progressService;
     private final MemberService memberService;
     private final Clock clock;
 
@@ -417,6 +419,30 @@ public class ChallengeService {
             throw new BusinessException(ErrorCode.CHALLENGE_HAS_CONTRIBUTIONS);
         }
         challengeMapper.deleteChallenge(challengeId);
+    }
+
+    /**
+     * F1313 진행도 재동기화 (PATCH /progress, 설계 §4-5 · §6-3). 요청 본문은 읽지 않는다. 같은 요청을 여러 번 보내도 결과가 같다.
+     * 미참여 404 · DROPPED 409 · COMPLETED 는 현재 값 그대로(addedCount 0) · IN_PROGRESS 는 서버 기록으로 다시 계산.
+     * 잠금: challenge FOR SHARE → 내 참여 행 FOR UPDATE → 원장.
+     */
+    @Transactional
+    public ChallengeProgressResponse syncProgress(Long memberId, Long challengeId) {
+        memberService.getActiveMember(memberId);
+        Challenge challenge = challengeMapper.lockForShare(challengeId);
+        if (challenge == null) {
+            throw new BusinessException(ErrorCode.CHALLENGE_NOT_FOUND);
+        }
+        ChallengeParticipant mine = challengeMapper.lockParticipant(challengeId, memberId);
+        if (mine == null) {
+            throw new BusinessException(ErrorCode.CHALLENGE_PARTICIPANT_NOT_FOUND);
+        }
+        return switch (mine.statusEnum()) {
+            case DROPPED -> throw new BusinessException(ErrorCode.CHALLENGE_NOT_IN_PROGRESS);
+            case COMPLETED -> ChallengeProgressService.toProgressResponse(
+                    challenge, mine, challenge.phase(ChallengeTime.today(clock)), 0, false);
+            case IN_PROGRESS -> progressService.resync(challenge, mine);
+        };
     }
 
     static String displayStatus(String storedStatus, ChallengePhase phase) {

@@ -40,7 +40,8 @@ class ChallengeServiceCommandTest {
     @BeforeEach
     void setUp() {
         mapper = mock(ChallengeMapper.class);
-        service = new ChallengeService(mapper, mock(MemberService.class), ChallengeServiceQueryTest.CLOCK);
+        service = new ChallengeService(mapper, mock(ChallengeProgressService.class), mock(MemberService.class),
+                ChallengeServiceQueryTest.CLOCK);
     }
 
     private static Challenge challenge(LocalDate start, LocalDate end, Integer maxParticipants) {

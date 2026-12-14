@@ -52,7 +52,7 @@ class ChallengeServiceQueryTest {
     void setUp() {
         mapper = mock(ChallengeMapper.class);
         memberService = mock(MemberService.class);
-        service = new ChallengeService(mapper, memberService, CLOCK);
+        service = new ChallengeService(mapper, mock(ChallengeProgressService.class), memberService, CLOCK);
         when(mapper.findProblemCategories()).thenReturn(List.of("기하", "함수", "확률과 통계"));
     }
 
