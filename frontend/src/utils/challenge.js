@@ -1,3 +1,5 @@
+import { useToastStore } from '@/stores/toast'
+
 /**
  * 학습 습관 챌린지 화면 공통 값과 문구 (docs/challenge_design.md §2, §8).
  * 서버 규칙(§4-3)과 같은 상한을 쓴다. 날짜는 모두 한국 시간(KST) 기준이다.
@@ -179,12 +181,27 @@ export function goalSentence(challenge) {
 /** 진행률 숫자 → "8%" (소수점은 필요할 때만) */
 export const percentText = (rate) => `${Number(rate ?? 0).toFixed(rate % 1 === 0 ? 0 : 1)}%`
 
+/** 여러 응답의 challengeUpdates 를 챌린지별로 합친다 (진단 5문항 등). 마지막 수치와 완주 여부를 남긴다. */
+export function mergeChallengeUpdates(updates) {
+  const byId = new Map()
+  for (const u of updates ?? []) {
+    const prev = byId.get(u.challengeId)
+    byId.set(u.challengeId, {
+      ...u,
+      currentCount: Math.max(prev?.currentCount ?? 0, u.currentCount),
+      newlyCompleted: Boolean(prev?.newlyCompleted || u.newlyCompleted),
+    })
+  }
+  return [...byId.values()]
+}
+
 /**
  * 문제 제출 · 쌍둥이 극복 응답의 challengeUpdates 로 토스트 문구를 만든다 (§8-6).
  * 완주한 챌린지는 따로 강조하고, 나머지는 하나로 묶는다.
+ * oneUnit: 이번 요청이 챌린지마다 1개씩 올린 경우(문제 1개 제출) "1개 반영" 으로 적는다.
  * @returns {{ message: string, type: 'info'|'celebrate' }[]}
  */
-export function challengeUpdateToasts(updates) {
+export function challengeUpdateToasts(updates, { oneUnit = true } = {}) {
   if (!Array.isArray(updates) || updates.length === 0) return []
   const completed = updates.filter((u) => u.newlyCompleted)
   const progressed = updates.filter((u) => !u.newlyCompleted)
@@ -195,11 +212,21 @@ export function challengeUpdateToasts(updates) {
   if (progressed.length === 1) {
     const u = progressed[0]
     toasts.push({
-      message: `‘${u.title}’에 1개 반영됐어요 (${u.currentCount}/${u.targetCount})`,
+      message: `‘${u.title}’에 ${oneUnit ? '1개 ' : ''}반영됐어요 (${u.currentCount}/${u.targetCount})`,
       type: 'info',
     })
   } else if (progressed.length > 1) {
     toasts.push({ message: `챌린지 ${progressed.length}개에 반영됐어요`, type: 'info' })
   }
   return toasts
+}
+
+/** challengeUpdates 를 공통 토스트로 띄운다. 비어 있으면 아무것도 하지 않는다. */
+export function notifyChallengeUpdates(updates, options) {
+  const toasts = challengeUpdateToasts(mergeChallengeUpdates(updates), options)
+  if (toasts.length === 0) return
+  const toast = useToastStore()
+  toasts.forEach(({ message, type }) =>
+    toast.show(message, { type, duration: type === 'celebrate' ? 6000 : 3500 }),
+  )
 }

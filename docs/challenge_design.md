@@ -1469,7 +1469,7 @@ Q1 ~ Q15 모두 위 권장안으로 확정했다. 덧붙인 결정: Q2 → §4-5
 - [x] **C8 `docs`: 챌린지 명세 · 더미 데이터 갱신** — `api_spec.md`(§4-5 초안), `dummy_data.sql`(§3-6)
 - [x] **C9 `feat(frontend)`: 공통 토스트와 챌린지 API 모듈** — `stores/toast.js`, `AppToast.vue`, `api/challenge.js`, `utils/challenge.js`
 - [x] **C10 `feat(frontend)`: 챌린지 목록 · 상세 · 개설 화면** — 라우트 · 가드, 컴포넌트 5개 (T-F2, T-F3)
-- [ ] **C11 `feat(frontend)`: 제출 토스트 · 홈 배너 · 대시보드 챌린지 뱃지** — `badges.js`, "38종" → "42종" (§7-4) (최경환 리뷰)
+- [x] **C11 `feat(frontend)`: 제출 토스트 · 홈 배너 · 대시보드 챌린지 뱃지** — `badges.js`, "38종" → "42종" (§7-4) (최경환 리뷰)
 - [ ] **C12 `feat(admin)` (선택): 공식 챌린지 개설 · 수정 · 강제 삭제 API**
 - [ ] **C13 `docs`: todoList Step 5 · 7 · 8 갱신**
 - [ ] 마무리 검사: 백엔드 `./gradlew test`, 프론트 `npx vite build && npx oxlint . && npx eslint .` (T-F1)
