@@ -15,6 +15,7 @@ DROP TABLE IF EXISTS ai_weekly_report;
 DROP TABLE IF EXISTS ai_coaching_log;
 DROP TABLE IF EXISTS comment;
 DROP TABLE IF EXISTS board;
+DROP TABLE IF EXISTS challenge_tier_log;
 DROP TABLE IF EXISTS challenge_progress_log;
 DROP TABLE IF EXISTS challenge_participant;
 DROP TABLE IF EXISTS challenge;
@@ -204,7 +205,7 @@ CREATE TABLE challenge (
     title        VARCHAR(150) NOT NULL COMMENT '챌린지명',
     description  TEXT         NULL     COMMENT '챌린지 설명 및 규칙',
     category     VARCHAR(50)  NOT NULL DEFAULT '전체' COMMENT '대상 영역 (전체 또는 math_problems.category 값, 영역 필터 전용)',
-    goal_type    VARCHAR(20)  NOT NULL DEFAULT 'SOLVE_COUNT' COMMENT '목표 유형 (SOLVE_COUNT/CORRECT_COUNT/STUDY_DAYS/WRONG_RESOLVE)',
+    goal_type    VARCHAR(20)  NOT NULL DEFAULT 'SOLVE_COUNT' COMMENT '목표 유형 (SOLVE_COUNT/CORRECT_COUNT/STUDY_DAYS/WRONG_RESOLVE/STREAK_SOLVE)',
     target_count INT          NOT NULL COMMENT '목표 수치 (서로 다른 문제 수 / 정답 문제 수 / 인정 일수 / 극복 오답 수)',
     daily_min    INT          NULL     COMMENT 'STUDY_DAYS 하루 인정 기준 (서로 다른 문제 수, 다른 유형은 NULL)',
     max_participants INT      NULL     COMMENT '정원 (NULL: 제한 없음)',
@@ -216,7 +217,7 @@ CREATE TABLE challenge (
     PRIMARY KEY (challenge_id),
     INDEX idx_challenge_dates (start_date, end_date),
     INDEX idx_challenge_list (is_official, end_date, start_date),
-    CONSTRAINT chk_challenge_goal_type CHECK (goal_type IN ('SOLVE_COUNT','CORRECT_COUNT','STUDY_DAYS','WRONG_RESOLVE')),
+    CONSTRAINT chk_challenge_goal_type CHECK (goal_type IN ('SOLVE_COUNT','CORRECT_COUNT','STUDY_DAYS','WRONG_RESOLVE','STREAK_SOLVE')),
     CONSTRAINT chk_challenge_target CHECK (target_count > 0),
     CONSTRAINT chk_challenge_period CHECK (end_date >= start_date),
     CONSTRAINT fk_challenge_creator FOREIGN KEY (creator_id)
@@ -259,6 +260,19 @@ CREATE TABLE challenge_progress_log (
         REFERENCES challenge_participant (participant_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='챌린지 진행 원장 (인정 단위 1건 = 1행, 중복 방지)';
+
+CREATE TABLE challenge_tier_log (
+    tier_log_id    BIGINT      NOT NULL AUTO_INCREMENT,
+    participant_id BIGINT      NOT NULL COMMENT '참여 ID',
+    tier           VARCHAR(10) NOT NULL COMMENT '등급 (BRONZE/SILVER/GOLD/MASTER)',
+    reached_at     DATETIME    NULL     COMMENT '처음 닿은 시각 (KST). NULL 이면 007 이관분',
+    PRIMARY KEY (tier_log_id),
+    UNIQUE KEY uk_tier_log (participant_id, tier),
+    CONSTRAINT chk_tier_log_tier CHECK (tier IN ('BRONZE','SILVER','GOLD','MASTER')),
+    CONSTRAINT fk_tier_log_participant FOREIGN KEY (participant_id)
+        REFERENCES challenge_participant (participant_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='챌린지 등급 도달 기록 (단계당 1행, 알림 · 보상 훅 1회 보장)';
 
 -- ============================================================================
 -- 5. 수학 질문방 & 풀이 공유 커뮤니티 (F1314 ~ F1315)

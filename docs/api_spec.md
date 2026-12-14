@@ -174,7 +174,7 @@
 | F1312   | `GET`    | `/api/challenges/{challengeId}`          |  X   | 챌린지 상세 및 참여자 랭킹/달성률 목록 조회                                                         |
 | F1312   | `DELETE` | `/api/challenges/{challengeId}`          |  O   | 챌린지 삭제 (개설자 본인만 가능)                                                                    |
 | F1313   | `POST`   | `/api/challenges/{challengeId}/join`     |  O   | 챌린지 참여 신청                                                                                    |
-| F1313   | `PATCH`  | `/api/challenges/{challengeId}/progress` |  O   | 챌린지 달성 수치 갱신 (`currentCount` 증가, `progressRate` 자동 계산, 목표 도달 시 `COMPLETED`). **요청 본문 없음 — 서버가 내 풀이 기록으로 다시 계산(멱등, 값은 줄지 않음)** → `{ challengeId, currentCount, targetCount, progressRate, status, displayStatus, completedAt, addedCount, newlyCompleted }`. 참여하지 않았으면 `404`, 취소(`DROPPED`)했으면 `409` |
+| F1313   | `PATCH`  | `/api/challenges/{challengeId}/progress` |  O   | 챌린지 달성 수치 갱신 (`currentCount` 증가, `progressRate` 자동 계산, 목표 도달 시 `COMPLETED`). **요청 본문 없음 — 서버가 내 풀이 기록으로 다시 계산(멱등, 값은 줄지 않음)** → `{ challengeId, currentCount, targetCount, progressRate, status, displayStatus, completedAt, addedCount, newlyCompleted, tier, newTier }`. 참여하지 않았으면 `404`, 취소(`DROPPED`)했으면 `409` |
 | F1313   | `DELETE` | `/api/challenges/{challengeId}/leave`    |  O   | 챌린지 참여 취소                                                                                    |
 
 > **목표 유형 (`goalType`)**: 생략하면 `SOLVE_COUNT`.
@@ -194,7 +194,8 @@
 > - 참여(`join`)는 `200` `{ participantId, status, currentCount, progressRate, rejoined }`입니다. 참여 취소(`leave`)는 진행도를 남기며(`{ status: "DROPPED", currentCount, progressRate }`), 종료 전이면 다시 참여할 수 있습니다(정원 재확인). 완주한 챌린지는 취소할 수 없습니다.
 > - 삭제(`DELETE`)는 개설자만 할 수 있고, 다른 참여자의 기록이 있으면 `409` + `data.code = "CHALLENGE_HAS_CONTRIBUTIONS"`입니다.
 > - 상한: 종료 전 챌린지는 3개까지 열 수 있고, 동시에 10개까지 참여할 수 있습니다(`409`). 기간은 최대 90일, 목표는 500(`WRONG_RESOLVE` 200, `STUDY_DAYS`는 기간 일수)까지입니다.
-> - F1301 제출 · 쌍둥이 극복 인증 응답에 `challengeUpdates`(이번 요청으로 반영된 챌린지 목록: `challengeId`, `title`, `goalType`, `currentCount`, `targetCount`, `progressRate`, `newlyCompleted`)가 추가됩니다.
+> - F1301 제출 · 쌍둥이 극복 인증 응답에 `challengeUpdates`(이번 요청으로 반영된 챌린지 목록: `challengeId`, `title`, `goalType`, `currentCount`, `targetCount`, `progressRate`, `newlyCompleted`, `tier`, `newTier`)가 추가됩니다.
+> - **등급** (설계 §14-3): 목표 대비 브론즈 25% · 실버 50% · 골드 75% · 마스터 100%(= 완주). 기준값은 `CEIL(목표 × 비율)`(최소 1)이고, 앞 단계와 같으면 높은 단계만 남습니다. 등급은 내려가지 않습니다. 목록 · 상세에 `tierThresholds: [{ tier, count }]`, 내 참여에 `tier`(브론즈 전이면 `null`), 상세 내 참여에 `tierHistory: [{ tier, reachedAt }]`(`reachedAt` `null` = 이전 기록), 랭킹 행에 `tier`가 붙습니다. `challengeUpdates[]` · PATCH 응답의 `newTier`는 이번 요청으로 처음 닿은 가장 높은 등급입니다(없으면 `null`).
 
 ---
 

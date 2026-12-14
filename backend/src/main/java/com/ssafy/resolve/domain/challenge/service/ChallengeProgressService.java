@@ -5,6 +5,8 @@ import com.ssafy.resolve.domain.challenge.dto.ChallengeCompletion;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeParticipant;
 import com.ssafy.resolve.domain.challenge.dto.ChallengePhase;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeProgressResponse;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeTier;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeTierReached;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeUpdateResponse;
 import com.ssafy.resolve.domain.challenge.dto.DisplayStatus;
 import com.ssafy.resolve.domain.challenge.dto.ParticipantStatus;
@@ -114,25 +116,43 @@ public class ChallengeProgressService {
             if (next <= participant.getCurrentCount()) {
                 continue;
             }
-            updates.add(advance(challenge, participant, next));
+            updates.add(advance(challenge, participant, next, participant.getCurrentCount()));
         }
         return updates;
     }
 
-    /** 진행도 UPDATE. 이번에 목표에 닿으면 COMPLETED + completed_at, 보상 훅 1번. */
-    private ChallengeUpdateResponse advance(Challenge challenge, ChallengeParticipant participant, int nextCount) {
+    /**
+     * 진행도 UPDATE. 이번에 목표에 닿으면 COMPLETED + completed_at, 완주 훅 1번.
+     * 이어서 (이전 값, 새 값] 사이에서 지난 등급을 challenge_tier_log 에 INSERT IGNORE 하고, 새로 들어간 단계마다 등급 훅 1번 (§14-3).
+     * 잠금 순서: challenge → participant → 원장 → 등급 기록.
+     * @param tierFrom 등급을 확인할 시작 값 (보통 이전 진행 값, 재동기화는 0 으로 빠진 단계까지 채운다)
+     */
+    private ChallengeUpdateResponse advance(Challenge challenge, ChallengeParticipant participant, int nextCount,
+                                            int tierFrom) {
         int target = challenge.getTargetCount();
         BigDecimal rate = ChallengeParticipant.progressRate(nextCount, target);
         boolean completed = nextCount >= target;
-        LocalDateTime completedAt = completed ? ChallengeTime.now(clock) : null;
+        LocalDateTime now = ChallengeTime.now(clock);
+        LocalDateTime completedAt = completed ? now : null;
         progressMapper.updateProgress(participant.getParticipantId(), nextCount, rate,
                 completed ? ParticipantStatus.COMPLETED.name() : ParticipantStatus.IN_PROGRESS.name(), completedAt);
+
+        String newTier = null;
+        for (ChallengeTier.Threshold threshold : ChallengeTier.crossed(tierFrom, nextCount, target)) {
+            if (progressMapper.insertTierIgnore(participant.getParticipantId(), threshold.tier(), now) != 1) {
+                continue;
+            }
+            newTier = threshold.tier();
+            rewardPolicy.onTierReached(new ChallengeTierReached(participant.getParticipantId(),
+                    challenge.getChallengeId(), participant.getMemberId(), challenge.isOfficial(), threshold.tier(),
+                    now));
+        }
         if (completed) {
             rewardPolicy.onChallengeCompleted(new ChallengeCompletion(participant.getParticipantId(),
                     challenge.getChallengeId(), participant.getMemberId(), challenge.isOfficial(), completedAt));
         }
         return new ChallengeUpdateResponse(challenge.getChallengeId(), challenge.getTitle(), challenge.getGoalType(),
-                nextCount, target, rate, completed);
+                nextCount, target, rate, completed, ChallengeTier.of(nextCount, target), newTier);
     }
 
     /**
@@ -163,29 +183,30 @@ public class ChallengeProgressService {
         int nextCount = Math.min(rule.measure(challenge, participant), target);
         ChallengePhase phase = challenge.phase(today);
         if (nextCount == participant.getCurrentCount() && nextCount < target) {
-            return toProgressResponse(challenge, participant, phase, added, false);
+            return toProgressResponse(challenge, participant, phase, added, false, null);
         }
-        ChallengeUpdateResponse update = advance(challenge, participant, nextCount);
+        ChallengeUpdateResponse update = advance(challenge, participant, nextCount, 0);
         participant.setCurrentCount(update.currentCount());
         participant.setProgressRate(update.progressRate());
         if (update.newlyCompleted()) {
             participant.setStatus(ParticipantStatus.COMPLETED.name());
             participant.setCompletedAt(now);
         }
-        return toProgressResponse(challenge, participant, phase, added, update.newlyCompleted());
+        return toProgressResponse(challenge, participant, phase, added, update.newlyCompleted(), update.newTier());
     }
 
     /** 응답 조립 (재동기화 · COMPLETED 그대로 돌려줄 때 공용) */
     public static ChallengeProgressResponse toProgressResponse(Challenge challenge, ChallengeParticipant participant,
                                                                ChallengePhase phase, int added,
-                                                               boolean newlyCompleted) {
+                                                               boolean newlyCompleted, String newTier) {
         DisplayStatus display = DisplayStatus.of(participant.getStatus(), phase);
         return new ChallengeProgressResponse(challenge.getChallengeId(), participant.getCurrentCount(),
                 challenge.getTargetCount(),
                 participant.getProgressRate() != null ? participant.getProgressRate()
                         : ChallengeParticipant.progressRate(participant.getCurrentCount(), challenge.getTargetCount()),
                 participant.getStatus(), display == null ? null : display.name(), participant.getCompletedAt(),
-                added, newlyCompleted);
+                added, newlyCompleted, ChallengeTier.of(participant.getCurrentCount(), challenge.getTargetCount()),
+                newTier);
     }
 
     private static LocalDateTime later(LocalDateTime a, LocalDateTime b) {

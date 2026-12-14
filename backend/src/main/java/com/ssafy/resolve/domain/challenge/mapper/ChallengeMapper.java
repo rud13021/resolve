@@ -5,6 +5,7 @@ import com.ssafy.resolve.domain.challenge.dto.ChallengeParticipant;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeRow;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeSearchCondition;
 import com.ssafy.resolve.domain.challenge.dto.RankingRow;
+import com.ssafy.resolve.domain.challenge.dto.TierReachResponse;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -38,6 +39,9 @@ public interface ChallengeMapper {
 
     /** 레거시 원장 (L:n, activity_date 없음) 수 */
     int countLegacyUnits(@Param("participantId") Long participantId);
+
+    /** 등급 도달 기록 (낮은 단계부터, §14-3) */
+    List<TierReachResponse> findTierHistory(@Param("participantId") Long participantId);
 
     int countUnitsOn(@Param("participantId") Long participantId, @Param("date") LocalDate date);
 

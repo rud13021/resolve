@@ -61,4 +61,9 @@ public interface ChallengeProgressMapper {
     int insertProgressUnitsIgnore(@Param("participantId") Long participantId, @Param("units") List<ProgressUnit> units);
 
     int countProgress(@Param("participantId") Long participantId);
+
+    /** ⑤ 등급 도달 1행 (§14-3). 처음 닿은 단계면 1, 이미 있으면 0 */
+    int insertTierIgnore(@Param("participantId") Long participantId,
+                         @Param("tier") String tier,
+                         @Param("reachedAt") LocalDateTime reachedAt);
 }

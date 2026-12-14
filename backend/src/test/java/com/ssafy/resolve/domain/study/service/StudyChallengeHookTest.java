@@ -73,7 +73,7 @@ class StudyChallengeHookTest {
 
     private static ChallengeUpdateResponse update(long challengeId, int count) {
         return new ChallengeUpdateResponse(challengeId, "챌린지", "SOLVE_COUNT", count, 10,
-                BigDecimal.valueOf(count * 10L), false);
+                BigDecimal.valueOf(count * 10L), false, null, null);
     }
 
     @Test

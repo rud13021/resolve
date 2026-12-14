@@ -12,6 +12,7 @@ import com.ssafy.resolve.domain.challenge.dto.Challenge;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeCompletion;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeParticipant;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeProgressResponse;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeTierReached;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeUpdateResponse;
 import com.ssafy.resolve.domain.challenge.dto.ProgressUnit;
 import com.ssafy.resolve.domain.challenge.mapper.ChallengeMapper;
@@ -426,6 +427,93 @@ class ChallengeProgressServiceTest {
         assertThat(fake.units(10)).containsExactly("P:1");
         assertThat(result.displayStatus()).isEqualTo("FAILED");
         verify(reward, never()).onChallengeCompleted(any());
+    }
+
+    // T-G2: 브론즈 기준을 넘으면 등급 기록 1행 · newTier · 등급 훅 1번
+    @Test
+    void 브론즈_기준을_넘으면_등급이_기록되고_훅이_한_번() {
+        fake.join(10, ongoing(1, "SOLVE_COUNT", "전체", 4), ME, JOINED);
+        List<ChallengeUpdateResponse> first = submit(1, "기하", true);
+
+        assertThat(first.get(0).tier()).isEqualTo("BRONZE");
+        assertThat(first.get(0).newTier()).isEqualTo("BRONZE");
+        assertThat(fake.tiers(10)).containsExactly("BRONZE");
+        assertThat(fake.tierLog.get(10L).get("BRONZE")).isEqualTo(NOON);
+        ArgumentCaptor<ChallengeTierReached> reached = ArgumentCaptor.forClass(ChallengeTierReached.class);
+        verify(reward, times(1)).onTierReached(reached.capture());
+        assertThat(reached.getValue().tier()).isEqualTo("BRONZE");
+        assertThat(reached.getValue().participantId()).isEqualTo(10L);
+        // 잠금 순서: … 원장 → 진행도 → 등급 기록
+        assertThat(fake.calls).containsExactly("lockActiveChallenges", "lockMyParticipations",
+                "insertProgressIgnore", "updateProgress", "insertTierIgnore");
+
+        // 같은 문제 다시 → 변화 없음, 다음 단계 실버
+        assertThat(submit(1, "기하", true)).isEmpty();
+        List<ChallengeUpdateResponse> second = submit(2, "기하", true);
+        assertThat(second.get(0).tier()).isEqualTo("SILVER");
+        assertThat(second.get(0).newTier()).isEqualTo("SILVER");
+        verify(reward, times(2)).onTierReached(any());
+    }
+
+    // T-G2: 기준 사이에서는 등급 기록 · 훅이 없다
+    @Test
+    void 기준_사이에서는_newTier_가_없다() {
+        fake.join(10, ongoing(1, "SOLVE_COUNT", "전체", 21), ME, JOINED);
+        List<ChallengeUpdateResponse> first = submit(1, "기하", true);
+        assertThat(first.get(0).tier()).isNull();
+        assertThat(first.get(0).newTier()).isNull();
+        assertThat(fake.calls).doesNotContain("insertTierIgnore");
+        verify(reward, never()).onTierReached(any());
+    }
+
+    // T-G4: 마스터 = 완주. 완주 훅 1번 + 마스터 등급 훅 1번
+    @Test
+    void 마스터는_완주와_함께_기록된다() {
+        fake.join(10, ongoing(1, "SOLVE_COUNT", "전체", 2), ME, JOINED);
+        submit(1, "기하", true);
+        List<ChallengeUpdateResponse> last = submit(2, "기하", true);
+
+        assertThat(last.get(0).newlyCompleted()).isTrue();
+        assertThat(last.get(0).tier()).isEqualTo("MASTER");
+        assertThat(last.get(0).newTier()).isEqualTo("MASTER");
+        assertThat(fake.tiers(10)).containsExactly("SILVER", "MASTER");
+        verify(reward, times(1)).onChallengeCompleted(any());
+        verify(reward, times(2)).onTierReached(any());
+    }
+
+    // T-G3: 재동기화로 여러 단계를 한 번에 지나면 모두 기록, newTier 는 가장 높은 단계, 훅은 단계마다 1번
+    @Test
+    void 재동기화로_여러_단계를_지나면_모두_기록한다() {
+        Challenge c = ongoing(1, "SOLVE_COUNT", "전체", 4);
+        fake.join(10, c, ME, JOINED);
+        fake.solve(ME, 1, "기하", true, NOON.minusHours(3));
+        fake.solve(ME, 2, "기하", true, NOON.minusHours(2));
+        fake.solve(ME, 3, "기하", true, NOON.minusHours(1));
+        ChallengeService challengeService = syncService(mapperFor(c, 10));
+
+        ChallengeProgressResponse first = challengeService.syncProgress(ME, 1L);
+        assertThat(first.currentCount()).isEqualTo(3);
+        assertThat(first.tier()).isEqualTo("GOLD");
+        assertThat(first.newTier()).isEqualTo("GOLD");
+        assertThat(fake.tiers(10)).containsExactly("BRONZE", "SILVER", "GOLD");
+        verify(reward, times(3)).onTierReached(any());
+
+        ChallengeProgressResponse second = challengeService.syncProgress(ME, 1L);
+        assertThat(second.newTier()).isNull();
+        assertThat(second.tier()).isEqualTo("GOLD");
+        verify(reward, times(3)).onTierReached(any());
+    }
+
+    // T-G6 (서비스 쪽): 이미 기록된 단계(007 이관분)는 다시 알리지 않는다
+    @Test
+    void 이미_기록된_단계는_훅을_다시_부르지_않는다() {
+        fake.join(10, ongoing(1, "SOLVE_COUNT", "전체", 4), ME, JOINED);
+        fake.insertTierIgnore(10L, "BRONZE", null);
+        fake.calls.clear();
+        List<ChallengeUpdateResponse> first = submit(1, "기하", true);
+        assertThat(first.get(0).tier()).isEqualTo("BRONZE");
+        assertThat(first.get(0).newTier()).isNull();
+        verify(reward, never()).onTierReached(any());
     }
 
     private ErrorCode codeOf(Runnable action) {

@@ -33,6 +33,8 @@ public class FakeProgressMapper implements ChallengeProgressMapper {
     final Map<Long, LinkedHashMap<String, ProgressUnit>> ledger = new LinkedHashMap<>();
     final List<Detail> details = new ArrayList<>();
     final List<String> calls = new ArrayList<>();
+    /** challenge_tier_log: participantId → (tier → reached_at) */
+    final Map<Long, LinkedHashMap<String, LocalDateTime>> tierLog = new LinkedHashMap<>();
     private long nextDetailId = 1000;
 
     Challenge challenge(long id, String goalType, String category, int target, Integer dailyMin,
@@ -183,6 +185,21 @@ public class FakeProgressMapper implements ChallengeProgressMapper {
     public int countProgress(Long participantId) {
         calls.add("countProgress");
         return ledgerSize(participantId);
+    }
+
+    @Override
+    public int insertTierIgnore(Long participantId, String tier, LocalDateTime reachedAt) {
+        calls.add("insertTierIgnore");
+        LinkedHashMap<String, LocalDateTime> rows = tierLog.computeIfAbsent(participantId, k -> new LinkedHashMap<>());
+        if (rows.containsKey(tier)) {
+            return 0;
+        }
+        rows.put(tier, reachedAt);
+        return 1;
+    }
+
+    Set<String> tiers(long participantId) {
+        return tierLog.getOrDefault(participantId, new LinkedHashMap<>()).keySet();
     }
 
     static ChallengeParticipant copy(ChallengeParticipant p) {

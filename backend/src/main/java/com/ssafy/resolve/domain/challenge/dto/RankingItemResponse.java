@@ -14,6 +14,7 @@ public record RankingItemResponse(
         String displayStatus,
         LocalDateTime completedAt,
         boolean followedByMe,
-        boolean followsMe
+        boolean followsMe,
+        String tier
 ) {
 }

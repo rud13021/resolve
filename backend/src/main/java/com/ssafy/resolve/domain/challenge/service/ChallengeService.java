@@ -12,6 +12,7 @@ import com.ssafy.resolve.domain.challenge.dto.ChallengeProgressResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeRow;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeSearchCondition;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeSummaryResponse;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeTier;
 import com.ssafy.resolve.domain.challenge.dto.DisplayStatus;
 import com.ssafy.resolve.domain.challenge.dto.GoalType;
 import com.ssafy.resolve.domain.challenge.dto.MyParticipationResponse;
@@ -257,7 +258,7 @@ public class ChallengeService {
 
         List<RankingItemResponse> ranking = challengeMapper.findRanking(challengeId, loginMemberId, RANKING_LIMIT)
                 .stream()
-                .map(r -> toRankingItem(r, phase))
+                .map(r -> toRankingItem(r, phase, row.getTargetCount()))
                 .toList();
 
         return new ChallengeDetailResponse(
@@ -267,7 +268,7 @@ public class ChallengeService {
                 row.getMaxParticipants(), row.getDescription(), row.getCreatedAt(),
                 loginMemberId != null && loginMemberId.equals(row.getCreatorId()),
                 myParticipation(row, phase, today, loginMemberId, ranking),
-                ranking);
+                ranking, ChallengeTier.thresholds(row.getTargetCount()));
     }
 
     private MyParticipationResponse myParticipation(ChallengeRow row, ChallengePhase phase, LocalDate today,
@@ -290,26 +291,29 @@ public class ChallengeService {
                 row.getMyJoinedAt(), row.getMyCountingSince(), row.getMyCompletedAt(), rank,
                 challengeMapper.findActivityDates(row.getMyParticipantId()),
                 challengeMapper.countUnitsOn(row.getMyParticipantId(), today),
-                challengeMapper.countLegacyUnits(row.getMyParticipantId()));
+                challengeMapper.countLegacyUnits(row.getMyParticipantId()),
+                ChallengeTier.of(row.getMyCurrentCount(), row.getTargetCount()),
+                challengeMapper.findTierHistory(row.getMyParticipantId()));
     }
 
     private ChallengeSummaryResponse toSummary(ChallengeRow row, LocalDate today) {
         ChallengePhase phase = ChallengePhase.from(row.getStartDate(), row.getEndDate(), today);
         ChallengeSummaryResponse.MyProgress my = row.getMyParticipantId() == null ? null
                 : new ChallengeSummaryResponse.MyProgress(row.getMyStatus(), displayStatus(row.getMyStatus(), phase),
-                        row.getMyCurrentCount(), row.getMyProgressRate());
+                        row.getMyCurrentCount(), row.getMyProgressRate(),
+                        ChallengeTier.of(row.getMyCurrentCount(), row.getTargetCount()));
         return new ChallengeSummaryResponse(
                 row.getChallengeId(), row.getTitle(), row.getCategory(), row.getGoalType(), row.getTargetCount(),
                 row.getDailyMin(), row.getImageUrl(), row.getStartDate(), row.getEndDate(), phase.apiValue(),
                 daysLeft(row, phase, today), row.isOfficial(), creatorOf(row), row.getParticipantCount(),
-                row.getMaxParticipants(), my);
+                row.getMaxParticipants(), my, ChallengeTier.thresholds(row.getTargetCount()));
     }
 
-    private RankingItemResponse toRankingItem(RankingRow r, ChallengePhase phase) {
+    private RankingItemResponse toRankingItem(RankingRow r, ChallengePhase phase, int target) {
         return new RankingItemResponse(
                 r.getRank(), new WriterResponse(r.getMemberId(), r.getNickname(), false),
                 r.getCurrentCount(), r.getProgressRate(), r.getStatus(), displayStatus(r.getStatus(), phase),
-                r.getCompletedAt(), r.isFollowedByMe(), r.isFollowsMe());
+                r.getCompletedAt(), r.isFollowedByMe(), r.isFollowsMe(), ChallengeTier.of(r.getCurrentCount(), target));
     }
 
     private static WriterResponse creatorOf(ChallengeRow row) {
@@ -441,7 +445,7 @@ public class ChallengeService {
         return switch (mine.statusEnum()) {
             case DROPPED -> throw new BusinessException(ErrorCode.CHALLENGE_NOT_IN_PROGRESS);
             case COMPLETED -> ChallengeProgressService.toProgressResponse(
-                    challenge, mine, challenge.phase(ChallengeTime.today(clock)), 0, false);
+                    challenge, mine, challenge.phase(ChallengeTime.today(clock)), 0, false, null);
             case IN_PROGRESS -> progressService.resync(challenge, mine);
         };
     }

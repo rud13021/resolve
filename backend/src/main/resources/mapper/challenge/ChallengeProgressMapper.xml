@@ -47,6 +47,12 @@
         VALUES (#{participantId}, #{unitKey}, #{activityDate}, #{sourceDetailId})
     </insert>
 
+    <!-- ⑤ 등급 도달: 단계당 1행 (UNIQUE participant_id, tier). 영향 행 1일 때만 알림 · 훅 (§14-3) -->
+    <insert id="insertTierIgnore">
+        INSERT IGNORE INTO challenge_tier_log (participant_id, tier, reached_at)
+        VALUES (#{participantId}, #{tier}, #{reachedAt})
+    </insert>
+
     <!-- ④ 진행도 반영: 값은 잠근 행을 보고 Java 에서 계산해 넘긴다 (단일 테이블 UPDATE, P5 회피) -->
     <update id="updateProgress">
         UPDATE challenge_participant

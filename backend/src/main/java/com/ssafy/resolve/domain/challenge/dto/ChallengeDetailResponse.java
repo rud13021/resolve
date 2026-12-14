@@ -26,6 +26,7 @@ public record ChallengeDetailResponse(
         LocalDateTime createdAt,
         boolean createdByMe,
         MyParticipationResponse myParticipation,
-        List<RankingItemResponse> ranking
+        List<RankingItemResponse> ranking,
+        List<ChallengeTier.Threshold> tierThresholds
 ) {
 }

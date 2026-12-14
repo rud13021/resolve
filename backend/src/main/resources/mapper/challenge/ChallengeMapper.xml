@@ -136,6 +136,21 @@
         ORDER BY activity_date
     </select>
 
+    <resultMap id="tierReachMap" type="com.ssafy.resolve.domain.challenge.dto.TierReachResponse">
+        <constructor>
+            <arg column="tier" javaType="java.lang.String"/>
+            <arg column="reached_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 등급 도달 기록 (낮은 단계부터: BRONZE → MASTER) -->
+    <select id="findTierHistory" resultMap="tierReachMap">
+        SELECT tier, reached_at
+        FROM challenge_tier_log
+        WHERE participant_id = #{participantId}
+        ORDER BY FIELD(tier, 'BRONZE', 'SILVER', 'GOLD', 'MASTER')
+    </select>
+
     <select id="countLegacyUnits" resultType="int">
         SELECT COUNT(*)
         FROM challenge_progress_log

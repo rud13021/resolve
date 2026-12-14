@@ -99,6 +99,21 @@ SET cp.current_count = LEAST((SELECT COUNT(*) FROM challenge_progress_log l WHER
                                    c.target_count) * 100 / c.target_count, 2)
 WHERE cp.participant_id BETWEEN 1 AND 8;
 
+-- 등급 도달 기록을 위 진행도에 맞춘다 (§14-3, 007 이관과 같은 식, 시각은 모르므로 NULL)
+DELETE FROM challenge_tier_log WHERE participant_id BETWEEN 1 AND 8;
+INSERT IGNORE INTO challenge_tier_log (participant_id, tier, reached_at)
+SELECT cp.participant_id, t.tier, NULL
+FROM challenge_participant cp
+JOIN challenge c ON c.challenge_id = cp.challenge_id
+JOIN (SELECT 'BRONZE' AS tier, 25 AS pct, 50 AS next_pct
+      UNION ALL SELECT 'SILVER', 50, 75
+      UNION ALL SELECT 'GOLD', 75, 100
+      UNION ALL SELECT 'MASTER', 100, NULL) t
+WHERE cp.participant_id BETWEEN 1 AND 8
+  AND cp.current_count >= GREATEST(1, CEIL(c.target_count * t.pct / 100))
+  AND (t.next_pct IS NULL
+       OR GREATEST(1, CEIL(c.target_count * t.next_pct / 100)) <> GREATEST(1, CEIL(c.target_count * t.pct / 100)));
+
 INSERT INTO board (board_id, member_id, problem_id, board_type, title, content)
 VALUES
   (1, 1, 2, 'QUESTION', '도수분포표에서 평균 구할 때 계급값 기준이 헷갈려요', '60 이상 80 미만이면 계급값을 70으로 잡는 게 맞나요?')

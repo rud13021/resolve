@@ -71,6 +71,7 @@ erDiagram
 
     challenge ||--o{ challenge_participant : "has"
     challenge_participant ||--o{ challenge_progress_log : "counts"
+    challenge_participant ||--o{ challenge_tier_log : "reaches"
     board ||--o{ comment : "has"
 ```
 
@@ -87,9 +88,10 @@ erDiagram
 | **회원/소셜**   | `member_follow`         | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                                                                                                                       | F1311                     |
 | **학습/오답**   | `study_log`             | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                                                                                                               | F1301~F1304               |
 | **학습/오답**   | `study_log_detail`      | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                                                                                                                   | F1301~F1305               |
-| **챌린지**      | `challenge`             | 학습 챌린지 (`creator_id`, `category` 영역 필터, `goal_type`: `SOLVE_COUNT`/`CORRECT_COUNT`/`STUDY_DAYS`/`WRONG_RESOLVE`, `target_count`, `daily_min`, `max_participants`, `start_date`, `end_date`, `is_official` 공식) — `006_challenge.sql`                                                                                                                                         | F1312                     |
+| **챌린지**      | `challenge`             | 학습 챌린지 (`creator_id`, `category` 영역 필터, `goal_type`: `SOLVE_COUNT`/`CORRECT_COUNT`/`STUDY_DAYS`/`WRONG_RESOLVE`/`STREAK_SOLVE`(007), `target_count`, `daily_min`, `max_participants`, `start_date`, `end_date`, `is_official` 공식) — `006_challenge.sql`                                                                                                                                         | F1312                     |
 | **챌린지**      | `challenge_participant` | 참여자 및 달성률 (`current_count`, `progress_rate`, `status`: `IN_PROGRESS`/`COMPLETED`/`DROPPED`, `counting_since`, `completed_at`, `dropped_at`)                                                                                                                                                            | F1313                     |
 | **챌린지**      | `challenge_progress_log` | 챌린지 진행 원장 (`participant_id` + `unit_key` 유니크로 같은 단위 중복 집계 방지, `activity_date` 출석 캘린더) — `006_challenge.sql` | F1313 |
+| **챌린지**      | `challenge_tier_log` | 챌린지 등급 도달 기록 (`participant_id` + `tier` 유니크, BRONZE/SILVER/GOLD/MASTER, `reached_at` NULL = 이관분) — `007_challenge_tier_streak.sql` | F1313 |
 | **커뮤니티**    | `board`                 | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그, `is_hidden` 관리자 숨김, `is_notice` 공지)                                                                                         | F1314, F1319              |
 | **커뮤니티**    | `comment`               | 게시글 댓글 (`board_id`, `member_id`, `content`, `is_hidden` 관리자 숨김)                                                                                                                                                | F1315, F1319              |
 | **AI 심화**     | `ai_coaching_log`       | RAG 튜터 & Vision 손글씨 채점 로그 (`coaching_type`: `RAG_TUTOR`/`VISION_GRADING`, `traced_concept_ids` JSON, `partial_score`)                                                                                           | F1316~F1317               |
