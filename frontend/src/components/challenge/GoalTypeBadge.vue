@@ -43,6 +43,11 @@ const type = computed(() => goalTypeOf(props.goalType))
   background: var(--color-warn-bg);
 }
 
+.goal-streak_solve {
+  color: #c2410c;
+  background: #fff1e6;
+}
+
 .goal-wrong_resolve {
   color: var(--color-ai);
   background: var(--color-ai-soft);

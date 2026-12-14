@@ -39,11 +39,43 @@ export const GOAL_TYPES = [
     max: 200,
     desc: '오답노트에서 쌍둥이 문제로 극복하면 1개씩 올라가요.',
   },
+  {
+    value: 'STREAK_SOLVE',
+    label: '연속 풀기',
+    icon: '🔥',
+    unit: '일',
+    max: null, // 기간 일수까지
+    desc: '하루도 빠지지 않고 정한 수만큼 문제를 푼 날이 이어지면 올라가요. 끊겨도 최고 기록은 남아요.',
+  },
 ]
 
 export const GOAL_TYPE_MAP = Object.fromEntries(GOAL_TYPES.map((t) => [t.value, t]))
 
 export const goalTypeOf = (value) => GOAL_TYPE_MAP[value] ?? GOAL_TYPE_MAP.SOLVE_COUNT
+
+/** 하루 기준(dailyMin)을 쓰고 목표 상한이 기간 일수인 날짜형 유형 (백엔드 GoalType.usesDailyMin) */
+export const usesDailyMin = (goalType) => goalType === 'STUDY_DAYS' || goalType === 'STREAK_SOLVE'
+
+/** 진행 값이 최장 연속 일수인 유형 (§14-4) */
+export const isStreakType = (goalType) => goalType === 'STREAK_SOLVE'
+
+/** 챌린지 등급 (§14-3, 서버 ChallengeTier 와 같다). 목표 대비 25 · 50 · 75 · 100%(= 완주) */
+export const CHALLENGE_TIERS = [
+  { key: 'BRONZE', label: '브론즈', icon: '🥉', percent: 25 },
+  { key: 'SILVER', label: '실버', icon: '🥈', percent: 50 },
+  { key: 'GOLD', label: '골드', icon: '🥇', percent: 75 },
+  { key: 'MASTER', label: '마스터', icon: '👑', percent: 100 },
+]
+
+export const TIER_MAP = Object.fromEntries(CHALLENGE_TIERS.map((t) => [t.key, t]))
+
+export const tierOf = (key) => (key ? (TIER_MAP[key] ?? null) : null)
+
+/** 다음 등급과 남은 수. 마지막 단계까지 닿았으면 null */
+export function nextTier(thresholds, currentCount) {
+  const next = (thresholds ?? []).find((t) => currentCount < t.count)
+  return next ? { ...tierOf(next.tier), count: next.count, remaining: next.count - currentCount } : null
+}
 
 /** 전체 영역 값 (서버에 '전체'로 저장) */
 export const ALL_CATEGORY = '전체'
@@ -154,6 +186,8 @@ export function goalSummary(challenge) {
       return `하루 ${challenge.dailyMin ?? 1}문제 · ${n}일 출석`
     case 'WRONG_RESOLVE':
       return `오답 ${n}개 극복`
+    case 'STREAK_SOLVE':
+      return `하루 ${challenge.dailyMin ?? 1}문제 · ${n}일 연속`
     default:
       return `서로 다른 문제 ${n}개`
   }
@@ -173,6 +207,8 @@ export function goalSentence(challenge) {
       return `${area}하루에 서로 다른 문제 ${challenge.dailyMin ?? 1}개 이상 풀면 출석으로 인정돼요. ${n}일 출석하면 완주예요.`
     case 'WRONG_RESOLVE':
       return `${area}오답노트에서 쌍둥이 문제로 극복하면 1개씩 올라가요. ${n}개를 극복하면 완주예요.`
+    case 'STREAK_SOLVE':
+      return `${area}하루에 서로 다른 문제 ${challenge.dailyMin ?? 1}개 이상 푼 날이 ${n}일 이어지면 완주예요. 하루라도 비면 다시 1일부터 세지만, 가장 길게 이은 기록은 남아요.`
     default:
       return `${area}서로 다른 문제 ${n}개를 풀어요. 같은 문제를 다시 풀어도 한 번만 세요.`
   }
@@ -181,7 +217,16 @@ export function goalSentence(challenge) {
 /** 진행률 숫자 → "8%" (소수점은 필요할 때만) */
 export const percentText = (rate) => `${Number(rate ?? 0).toFixed(rate % 1 === 0 ? 0 : 1)}%`
 
-/** 여러 응답의 challengeUpdates 를 챌린지별로 합친다 (진단 5문항 등). 마지막 수치와 완주 여부를 남긴다. */
+const tierOrder = (key) => CHALLENGE_TIERS.findIndex((t) => t.key === key)
+
+/** 둘 중 높은 등급 (없으면 null) */
+const higherTier = (a, b) => {
+  if (!a) return b ?? null
+  if (!b) return a
+  return tierOrder(a) >= tierOrder(b) ? a : b
+}
+
+/** 여러 응답의 challengeUpdates 를 챌린지별로 합친다 (진단 5문항 등). 마지막 수치 · 완주 여부 · 새 등급을 남긴다. */
 export function mergeChallengeUpdates(updates) {
   const byId = new Map()
   for (const u of updates ?? []) {
@@ -190,6 +235,8 @@ export function mergeChallengeUpdates(updates) {
       ...u,
       currentCount: Math.max(prev?.currentCount ?? 0, u.currentCount),
       newlyCompleted: Boolean(prev?.newlyCompleted || u.newlyCompleted),
+      tier: higherTier(prev?.tier, u.tier),
+      newTier: higherTier(prev?.newTier, u.newTier),
     })
   }
   return [...byId.values()]
@@ -197,18 +244,26 @@ export function mergeChallengeUpdates(updates) {
 
 /**
  * 문제 제출 · 쌍둥이 극복 응답의 challengeUpdates 로 토스트 문구를 만든다 (§8-6).
- * 완주한 챌린지는 따로 강조하고, 나머지는 하나로 묶는다.
+ * 완주한 챌린지와 새 등급(§14-3)에 닿은 챌린지는 따로 강조하고(마스터는 완주 토스트 하나로), 나머지는 하나로 묶는다.
  * oneUnit: 이번 요청이 챌린지마다 1개씩 올린 경우(문제 1개 제출) "1개 반영" 으로 적는다.
  * @returns {{ message: string, type: 'info'|'celebrate' }[]}
  */
 export function challengeUpdateToasts(updates, { oneUnit = true } = {}) {
   if (!Array.isArray(updates) || updates.length === 0) return []
   const completed = updates.filter((u) => u.newlyCompleted)
-  const progressed = updates.filter((u) => !u.newlyCompleted)
+  const tiered = updates.filter((u) => !u.newlyCompleted && tierOf(u.newTier))
+  const progressed = updates.filter((u) => !u.newlyCompleted && !tierOf(u.newTier))
   const toasts = completed.map((u) => ({
-    message: `‘${u.title}’ 챌린지를 완주했어요!`,
+    message: `‘${u.title}’ 챌린지를 완주했어요! 👑`,
     type: 'celebrate',
   }))
+  tiered.forEach((u) => {
+    const tier = tierOf(u.newTier)
+    toasts.push({
+      message: `‘${u.title}’ ${tier.label} 달성! ${tier.icon} (${u.currentCount}/${u.targetCount})`,
+      type: 'celebrate',
+    })
+  })
   if (progressed.length === 1) {
     const u = progressed[0]
     toasts.push({

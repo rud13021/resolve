@@ -12,7 +12,7 @@ import http from './http'
 /**
  * F1312 챌린지 목록 (공식 챌린지가 먼저)
  * @param {{ status?: 'ongoing'|'upcoming'|'ended', category?: string,
- *   goalType?: 'SOLVE_COUNT'|'CORRECT_COUNT'|'STUDY_DAYS'|'WRONG_RESOLVE',
+ *   goalType?: 'SOLVE_COUNT'|'CORRECT_COUNT'|'STUDY_DAYS'|'WRONG_RESOLVE'|'STREAK_SOLVE',
  *   joined?: boolean, myStatus?: 'IN_PROGRESS'|'COMPLETED'|'DROPPED', page?: number, size?: number }} params
  *   joined: true 면 내가 참여한 챌린지만 (로그인 필요, 비로그인이면 401). status 를 생략하면 단계와 상관없이
  * @returns PageResponse<ChallengeSummary> { content, page, size, totalElements, totalPages, hasNext }
@@ -46,7 +46,7 @@ export const joinChallenge = (challengeId) => http.post(`/api/challenges/${chall
 /**
  * F1313 진행도 새로고침. 본문 없이 보내면 서버가 내 풀이 기록으로 다시 계산한다(여러 번 불러도 결과가 같다).
  * @returns { challengeId, currentCount, targetCount, progressRate, status, displayStatus, completedAt,
- *   addedCount, newlyCompleted }  — 참여하지 않았으면 404, 취소했으면 409
+ *   addedCount, newlyCompleted, tier, newTier }  — 참여하지 않았으면 404, 취소했으면 409
  */
 export const syncChallengeProgress = (challengeId) =>
   http.patch(`/api/challenges/${challengeId}/progress`)

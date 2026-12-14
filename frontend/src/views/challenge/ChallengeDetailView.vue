@@ -12,6 +12,8 @@ import WriterLink from '@/components/board/WriterLink.vue'
 import ChallengeAttendanceCalendar from '@/components/challenge/ChallengeAttendanceCalendar.vue'
 import ChallengeProgressBar from '@/components/challenge/ChallengeProgressBar.vue'
 import ChallengeRanking from '@/components/challenge/ChallengeRanking.vue'
+import ChallengeTierBadge from '@/components/challenge/ChallengeTierBadge.vue'
+import ChallengeTierLadder from '@/components/challenge/ChallengeTierLadder.vue'
 import GoalTypeBadge from '@/components/challenge/GoalTypeBadge.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -24,6 +26,9 @@ import {
   displayStatusMessage,
   formatPeriod,
   goalSentence,
+  goalTypeOf,
+  isStreakType,
+  tierOf,
 } from '@/utils/challenge'
 import { formatDate } from '@/utils/date'
 import { getErrorCode, getErrorMessage } from '@/utils/error'
@@ -70,6 +75,14 @@ const full = computed(() => {
   const c = challenge.value
   return !!c?.maxParticipants && !seated.value && c.participantCount >= c.maxParticipants
 })
+const streak = computed(() => (isStreakType(challenge.value?.goalType) ? mine.value : null))
+const unitWord = computed(() => (goalTypeOf(challenge.value?.goalType).unit === '일' ? '일' : '개'))
+
+/** 연속형: 오늘 이미 인정됐는지에 따라 안내 문구 */
+const countedTodayText = computed(() =>
+  (mine.value?.countedToday ?? 0) > 0 ? '오늘도 이어갔어요' : '오늘 풀면 이어져요',
+)
+
 const statusInfo = computed(() => (mine.value ? DISPLAY_STATUS[mine.value.displayStatus] : null))
 
 /** 다른 참여자의 기록이 보이면 삭제를 미리 막는다 (취소한 참여자의 기록은 서버 409 로 안내) */
@@ -130,8 +143,13 @@ function join() {
 function sync() {
   run('sync', async () => {
     const { data } = await syncChallengeProgress(challengeId.value)
+    const newTier = tierOf(data.newTier)
     if (data.newlyCompleted) {
-      toast.show(`‘${challenge.value.title}’ 챌린지를 완주했어요!`, { type: 'celebrate' })
+      toast.show(`‘${challenge.value.title}’ 챌린지를 완주했어요! 👑`, { type: 'celebrate' })
+    } else if (newTier) {
+      toast.show(`‘${challenge.value.title}’ ${newTier.label} 달성! ${newTier.icon}`, {
+        type: 'celebrate',
+      })
     } else if (data.addedCount > 0) {
       toast.success(`빠진 기록 ${data.addedCount}개를 반영했어요.`)
     } else {
@@ -232,7 +250,7 @@ async function runPending() {
 
           <section v-if="mine" class="card block">
             <h2 class="block-title">
-              {{ challenge.goalType === 'STUDY_DAYS' ? '출석 달력' : '활동 달력' }}
+              {{ challenge.goalType === 'STUDY_DAYS' ? '출석 달력' : streak ? '연속 달력' : '활동 달력' }}
             </h2>
             <ChallengeAttendanceCalendar
               :start-date="challenge.startDate"
@@ -266,7 +284,24 @@ async function runPending() {
                   {{ statusInfo.label }}
                 </span>
                 {{ displayStatusMessage(mine.displayStatus, phase) }}
+                <ChallengeTierBadge :tier="mine.tier" />
               </p>
+              <div v-if="streak" class="streak-box" :class="{ alive: streak.streakAlive }">
+                <p class="streak-now">
+                  <span aria-hidden="true">🔥</span>
+                  지금 <strong>{{ streak.currentStreak ?? 0 }}일</strong> 연속
+                </p>
+                <p class="streak-sub">
+                  최고 기록 {{ streak.bestStreak ?? mine.currentCount }}일 ·
+                  {{
+                    streak.streakAlive
+                      ? countedTodayText
+                      : phase === 'ongoing' && mine.status === 'IN_PROGRESS'
+                        ? '오늘 풀면 1일부터 다시 시작해요'
+                        : '연속 기록이 멈췄어요'
+                  }}
+                </p>
+              </div>
               <ChallengeProgressBar
                 :current="mine.currentCount"
                 :target="challenge.targetCount"
@@ -282,6 +317,13 @@ async function runPending() {
                 </li>
                 <li v-if="mine.completedAt">완주 {{ formatDate(mine.completedAt) }}</li>
               </ul>
+              <ChallengeTierLadder
+                class="tier-block"
+                :thresholds="challenge.tierThresholds ?? []"
+                :current="mine.currentCount"
+                :history="mine.tierHistory ?? []"
+                :unit="unitWord"
+              />
             </template>
             <p v-else class="not-joined">
               {{ ended ? '끝난 챌린지예요.' : '아직 참여하지 않았어요.' }}
@@ -404,6 +446,10 @@ async function runPending() {
 
 .hero-study_days {
   background: linear-gradient(120deg, var(--color-warn-bg), var(--color-surface));
+}
+
+.hero-streak_solve {
+  background: linear-gradient(120deg, #fff1e6, var(--color-surface));
 }
 
 .hero-wrong_resolve {
@@ -624,5 +670,37 @@ async function runPending() {
   .title {
     font-size: 20px;
   }
+}
+.streak-box {
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.streak-box.alive {
+  background: #fff1e6;
+  border-color: #fdba74;
+}
+
+.streak-now {
+  margin: 0;
+  font-size: 15px;
+}
+
+.streak-now strong {
+  font-size: 20px;
+  color: #c2410c;
+}
+
+.streak-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--color-text-sub);
+}
+
+.tier-block {
+  margin-top: 14px;
 }
 </style>

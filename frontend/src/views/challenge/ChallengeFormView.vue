@@ -13,6 +13,7 @@ import {
   GOAL_TYPES,
   addDays,
   goalTypeOf,
+  usesDailyMin,
   periodDays,
   todayKst,
 } from '@/utils/challenge'
@@ -52,11 +53,17 @@ const endMax = computed(() =>
   form.startDate ? addDays(form.startDate, L.periodMaxDays - 1) : undefined,
 )
 
-// 출석 목표는 기간 일수를 넘을 수 없으므로, 유형 · 기간을 바꾸면 목표를 기간 안으로 맞춘다.
+// 출석 · 연속 목표는 기간 일수를 넘을 수 없으므로, 유형 · 기간을 바꾸면 목표를 기간 안으로 맞춘다.
 watch([() => form.goalType, days], () => {
-  if (form.goalType === 'STUDY_DAYS' && days.value > 0 && Number(form.targetCount) > days.value) {
+  if (usesDailyMin(form.goalType) && days.value > 0 && Number(form.targetCount) > days.value) {
     form.targetCount = days.value
   }
+})
+
+const targetLabel = computed(() => {
+  if (form.goalType === 'STUDY_DAYS') return '목표 출석 일수'
+  if (form.goalType === 'STREAK_SOLVE') return '목표 연속 일수'
+  return '목표 수치'
 })
 
 const isInt = (value) => Number.isInteger(Number(value)) && String(value).trim() !== ''
@@ -82,11 +89,11 @@ function validate() {
   const target = Number(form.targetCount)
   if (!isInt(form.targetCount) || target < 1 || target > targetMax.value) {
     errors.targetCount =
-      form.goalType === 'STUDY_DAYS'
+      usesDailyMin(form.goalType)
         ? `목표 일수는 1 ~ ${targetMax.value}일(기간 일수)로 정해 주세요.`
         : `목표 수치는 1 ~ ${targetMax.value}로 정해 주세요.`
   }
-  if (form.goalType === 'STUDY_DAYS') {
+  if (usesDailyMin(form.goalType)) {
     const n = Number(form.dailyMin)
     if (!isInt(form.dailyMin) || n < L.dailyMinMin || n > L.dailyMinMax) {
       errors.dailyMin = `하루 기준은 ${L.dailyMinMin} ~ ${L.dailyMinMax}문제로 정해 주세요.`
@@ -112,7 +119,7 @@ function payload() {
     category: form.category,
     goalType: form.goalType,
     targetCount: Number(form.targetCount),
-    dailyMin: form.goalType === 'STUDY_DAYS' ? Number(form.dailyMin) : null,
+    dailyMin: usesDailyMin(form.goalType) ? Number(form.dailyMin) : null,
     maxParticipants: form.unlimited ? null : Number(form.maxParticipants),
     imageUrl: form.imageUrl.trim() || null,
     startDate: form.startDate,
@@ -229,7 +236,7 @@ onBeforeRouteLeave(() => {
         <div class="form-row">
           <FormField
             id="targetCount"
-            :label="form.goalType === 'STUDY_DAYS' ? '목표 출석 일수' : '목표 수치'"
+            :label="targetLabel"
             required
             :error="errors.targetCount"
             :hint="`1 ~ ${targetMax}${goal.unit === '일' ? '일' : '개'}`"
@@ -250,12 +257,12 @@ onBeforeRouteLeave(() => {
             </div>
           </FormField>
           <FormField
-            v-if="form.goalType === 'STUDY_DAYS'"
+            v-if="usesDailyMin(form.goalType)"
             id="dailyMin"
             label="하루 기준"
             required
             :error="errors.dailyMin"
-            hint="하루에 서로 다른 문제를 이만큼 풀면 출석"
+            :hint="form.goalType === 'STREAK_SOLVE' ? '하루에 서로 다른 문제를 이만큼 풀면 그날 연속 인정' : '하루에 서로 다른 문제를 이만큼 풀면 출석'"
             v-slot="{ aria }"
           >
             <div class="with-unit">

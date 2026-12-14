@@ -2,11 +2,12 @@
 import WriterLink from '@/components/board/WriterLink.vue'
 import FollowRelationBadge from '@/components/member/FollowRelationBadge.vue'
 import ChallengeProgressBar from './ChallengeProgressBar.vue'
+import ChallengeTierBadge from './ChallengeTierBadge.vue'
 
 /**
  * 참여자 랭킹 (상위 50명, 취소 · 탈퇴 회원은 서버가 뺀다). 내 행은 강조한다.
  * ranking: [{ rank, member: { memberId, nickname, withdrawn }, currentCount, progressRate,
- *   displayStatus, completedAt, followedByMe, followsMe }]
+ *   displayStatus, completedAt, followedByMe, followsMe, tier }]
  */
 defineProps({
   ranking: { type: Array, required: true },
@@ -30,7 +31,8 @@ defineProps({
           <WriterLink :writer="row.member" />
           <span v-if="row.member.memberId === myMemberId" class="me-tag">나</span>
           <FollowRelationBadge :followed-by-me="row.followedByMe" :follows-me="row.followsMe" />
-          <span v-if="row.displayStatus === 'COMPLETED'" class="done-tag">완주 🎉</span>
+          <ChallengeTierBadge v-if="row.displayStatus !== 'COMPLETED'" :tier="row.tier" compact />
+          <span v-if="row.displayStatus === 'COMPLETED'" class="done-tag">완주 👑</span>
         </div>
         <ChallengeProgressBar
           compact

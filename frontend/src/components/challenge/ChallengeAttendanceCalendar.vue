@@ -19,7 +19,11 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const today = todayKst()
 const activeSet = computed(() => new Set(props.activityDates))
 const countingFrom = computed(() => props.countingSince?.slice(0, 10) ?? props.startDate)
-const word = computed(() => (props.goalType === 'STUDY_DAYS' ? '출석' : '활동한 날'))
+const word = computed(() => {
+  if (props.goalType === 'STUDY_DAYS') return '출석'
+  if (props.goalType === 'STREAK_SOLVE') return '인정된 날'
+  return '활동한 날'
+})
 
 const weekdayOf = (dateText) => {
   const [y, m, d] = dateText.split('-').map(Number)

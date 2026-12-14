@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import GoalTypeBadge from './GoalTypeBadge.vue'
 import ChallengeProgressBar from './ChallengeProgressBar.vue'
+import ChallengeTierBadge from './ChallengeTierBadge.vue'
 import {
   DISPLAY_STATUS,
   PHASE_LABEL,
@@ -46,6 +47,7 @@ const participantText = computed(() => {
       <span v-if="status" class="status-badge" :class="`tone-${status.tone}`">
         {{ status.label }}
       </span>
+      <ChallengeTierBadge v-if="mine" :tier="mine.tier" compact />
       <span class="dday" :class="`phase-${challenge.status}`">{{ dDayText(challenge) }}</span>
     </div>
 
