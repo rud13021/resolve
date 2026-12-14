@@ -1,0 +1,516 @@
+<script setup>
+import { computed, reactive, ref, watch } from 'vue'
+import { RouterLink, onBeforeRouteLeave, useRouter } from 'vue-router'
+import { createChallenge } from '@/api/challenge'
+import ChallengeCard from '@/components/challenge/ChallengeCard.vue'
+import FormField from '@/components/common/FormField.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
+import {
+  ALL_CATEGORY,
+  CHALLENGE_CATEGORIES,
+  CHALLENGE_LIMITS as L,
+  GOAL_TYPES,
+  addDays,
+  goalTypeOf,
+  periodDays,
+  todayKst,
+} from '@/utils/challenge'
+import { getErrorField, getErrorMessage } from '@/utils/error'
+
+const router = useRouter()
+const auth = useAuthStore()
+const toast = useToastStore()
+
+const today = todayKst()
+const form = reactive({
+  goalType: 'SOLVE_COUNT',
+  category: ALL_CATEGORY,
+  targetCount: 30,
+  dailyMin: 3,
+  startDate: today,
+  endDate: addDays(today, 13),
+  unlimited: true,
+  maxParticipants: 30,
+  title: '',
+  description: '',
+  imageUrl: '',
+})
+const errors = reactive({})
+const submitting = ref(false)
+const submitError = ref('')
+let saved = false
+
+const initialSnapshot = JSON.stringify(form)
+const isDirty = computed(() => JSON.stringify(form) !== initialSnapshot)
+
+const goal = computed(() => goalTypeOf(form.goalType))
+const days = computed(() => periodDays(form.startDate, form.endDate))
+const targetMax = computed(() => goal.value.max ?? Math.max(1, days.value))
+const startMax = addDays(today, L.startWithinDays)
+const endMax = computed(() =>
+  form.startDate ? addDays(form.startDate, L.periodMaxDays - 1) : undefined,
+)
+
+// 출석 목표는 기간 일수를 넘을 수 없으므로, 유형 · 기간을 바꾸면 목표를 기간 안으로 맞춘다.
+watch([() => form.goalType, days], () => {
+  if (form.goalType === 'STUDY_DAYS' && days.value > 0 && Number(form.targetCount) > days.value) {
+    form.targetCount = days.value
+  }
+})
+
+const isInt = (value) => Number.isInteger(Number(value)) && String(value).trim() !== ''
+
+/** 서버 규칙(설계 §4-3)과 같은 검사. 통과하면 true */
+function validate() {
+  Object.keys(errors).forEach((key) => delete errors[key])
+  const title = form.title.trim()
+  if (title.length < L.titleMin || title.length > L.titleMax) {
+    errors.title = `제목은 ${L.titleMin} ~ ${L.titleMax}자로 적어 주세요.`
+  }
+  if (form.description.length > L.descriptionMax) {
+    errors.description = `설명은 ${L.descriptionMax.toLocaleString()}자 이하로 적어 주세요.`
+  }
+  if (!form.startDate || form.startDate < today || form.startDate > startMax) {
+    errors.startDate = `시작일은 오늘부터 ${L.startWithinDays}일 안에서 골라 주세요.`
+  }
+  if (!form.endDate || form.endDate < form.startDate) {
+    errors.endDate = '종료일은 시작일과 같거나 뒤여야 해요.'
+  } else if (days.value > L.periodMaxDays) {
+    errors.endDate = `기간은 최대 ${L.periodMaxDays}일까지예요.`
+  }
+  const target = Number(form.targetCount)
+  if (!isInt(form.targetCount) || target < 1 || target > targetMax.value) {
+    errors.targetCount =
+      form.goalType === 'STUDY_DAYS'
+        ? `목표 일수는 1 ~ ${targetMax.value}일(기간 일수)로 정해 주세요.`
+        : `목표 수치는 1 ~ ${targetMax.value}로 정해 주세요.`
+  }
+  if (form.goalType === 'STUDY_DAYS') {
+    const n = Number(form.dailyMin)
+    if (!isInt(form.dailyMin) || n < L.dailyMinMin || n > L.dailyMinMax) {
+      errors.dailyMin = `하루 기준은 ${L.dailyMinMin} ~ ${L.dailyMinMax}문제로 정해 주세요.`
+    }
+  }
+  if (!form.unlimited) {
+    const n = Number(form.maxParticipants)
+    if (!isInt(form.maxParticipants) || n < L.participantsMin || n > L.participantsMax) {
+      errors.maxParticipants = `정원은 ${L.participantsMin} ~ ${L.participantsMax}명으로 정해 주세요.`
+    }
+  }
+  const url = form.imageUrl.trim()
+  if (url && (!/^https?:\/\//i.test(url) || url.length > L.imageUrlMax)) {
+    errors.imageUrl = 'http:// 또는 https:// 로 시작하는 주소를 넣어 주세요.'
+  }
+  return Object.keys(errors).length === 0
+}
+
+function payload() {
+  return {
+    title: form.title.trim(),
+    description: form.description.trim() || null,
+    category: form.category,
+    goalType: form.goalType,
+    targetCount: Number(form.targetCount),
+    dailyMin: form.goalType === 'STUDY_DAYS' ? Number(form.dailyMin) : null,
+    maxParticipants: form.unlimited ? null : Number(form.maxParticipants),
+    imageUrl: form.imageUrl.trim() || null,
+    startDate: form.startDate,
+    endDate: form.endDate,
+  }
+}
+
+async function submit() {
+  submitError.value = ''
+  if (!validate()) return
+  submitting.value = true
+  try {
+    const { data } = await createChallenge(payload())
+    saved = true
+    toast.success('챌린지를 열었어요. 나도 자동으로 참여했어요!')
+    router.push({ name: 'challenge-detail', params: { challengeId: data.challengeId } })
+  } catch (error) {
+    const field = getErrorField(error)
+    if (field && field in form) errors[field] = getErrorMessage(error)
+    else submitError.value = getErrorMessage(error, '챌린지를 열지 못했어요.')
+  } finally {
+    submitting.value = false
+  }
+}
+
+/** 미리보기 카드 (목록과 같은 모양) */
+const previewChallenge = computed(() => {
+  const upcoming = form.startDate > today
+  const p = payload()
+  return {
+    ...p,
+    targetCount: Number(form.targetCount) || 0,
+    dailyMin: Number(form.dailyMin) || 1,
+    status: upcoming ? 'upcoming' : 'ongoing',
+    daysLeft: upcoming ? periodDays(today, form.startDate) - 1 : Math.max(0, days.value - 1),
+    official: false,
+    participantCount: 1,
+    myParticipation: null,
+    creator: { nickname: auth.member?.nickname ?? '나' },
+  }
+})
+
+onBeforeRouteLeave(() => {
+  if (saved || !isDirty.value) return true
+  return window.confirm('작성 중인 내용이 사라져요. 페이지를 떠날까요?')
+})
+</script>
+
+<template>
+  <section class="form-page">
+    <RouterLink :to="{ name: 'challenges' }" class="back-link">← 챌린지 목록</RouterLink>
+    <h1 class="page-title">챌린지 열기</h1>
+    <p class="page-desc">
+      목표를 정하면 참여자들이 문제를 풀 때마다 진행도가 저절로 올라가요. 연 사람도 자동으로 참여해요.
+    </p>
+
+    <div class="layout">
+      <form class="card form" novalidate @submit.prevent="submit">
+        <fieldset class="goal-types">
+          <legend class="legend">목표 유형 <span class="required">*</span></legend>
+          <label
+            v-for="type in GOAL_TYPES"
+            :key="type.value"
+            class="goal-option"
+            :class="{ selected: form.goalType === type.value }"
+          >
+            <input v-model="form.goalType" type="radio" name="goalType" :value="type.value" />
+            <span class="goal-name"><span aria-hidden="true">{{ type.icon }}</span> {{ type.label }}</span>
+            <span class="goal-desc">{{ type.desc }}</span>
+          </label>
+        </fieldset>
+
+        <FormField id="category" label="대상 영역" hint="이 영역의 문제만 세요." v-slot="{ aria }">
+          <select v-bind="aria" v-model="form.category" class="input">
+            <option :value="ALL_CATEGORY">전체 영역</option>
+            <option v-for="category in CHALLENGE_CATEGORIES" :key="category" :value="category">
+              {{ category }}
+            </option>
+          </select>
+        </FormField>
+
+        <div class="form-row">
+          <FormField id="startDate" label="시작일" required :error="errors.startDate" v-slot="{ aria }">
+            <input
+              v-bind="aria"
+              v-model="form.startDate"
+              type="date"
+              class="input"
+              :class="{ invalid: errors.startDate }"
+              :min="today"
+              :max="startMax"
+            />
+          </FormField>
+          <FormField
+            id="endDate"
+            label="종료일"
+            required
+            :error="errors.endDate"
+            :hint="days > 0 ? `기간 ${days}일 (최대 ${L.periodMaxDays}일)` : ''"
+            v-slot="{ aria }"
+          >
+            <input
+              v-bind="aria"
+              v-model="form.endDate"
+              type="date"
+              class="input"
+              :class="{ invalid: errors.endDate }"
+              :min="form.startDate"
+              :max="endMax"
+            />
+          </FormField>
+        </div>
+
+        <div class="form-row">
+          <FormField
+            id="targetCount"
+            :label="form.goalType === 'STUDY_DAYS' ? '목표 출석 일수' : '목표 수치'"
+            required
+            :error="errors.targetCount"
+            :hint="`1 ~ ${targetMax}${goal.unit === '일' ? '일' : '개'}`"
+            v-slot="{ aria }"
+          >
+            <div class="with-unit">
+              <input
+                v-bind="aria"
+                v-model="form.targetCount"
+                type="number"
+                inputmode="numeric"
+                class="input"
+                :class="{ invalid: errors.targetCount }"
+                min="1"
+                :max="targetMax"
+              />
+              <span class="unit">{{ goal.unit }}</span>
+            </div>
+          </FormField>
+          <FormField
+            v-if="form.goalType === 'STUDY_DAYS'"
+            id="dailyMin"
+            label="하루 기준"
+            required
+            :error="errors.dailyMin"
+            hint="하루에 서로 다른 문제를 이만큼 풀면 출석"
+            v-slot="{ aria }"
+          >
+            <div class="with-unit">
+              <input
+                v-bind="aria"
+                v-model="form.dailyMin"
+                type="number"
+                inputmode="numeric"
+                class="input"
+                :class="{ invalid: errors.dailyMin }"
+                :min="L.dailyMinMin"
+                :max="L.dailyMinMax"
+              />
+              <span class="unit">문제</span>
+            </div>
+          </FormField>
+        </div>
+
+        <FormField id="maxParticipants" label="정원" :error="errors.maxParticipants" v-slot="{ aria }">
+          <div class="participants">
+            <label class="check">
+              <input v-model="form.unlimited" type="checkbox" />
+              제한 없음
+            </label>
+            <div v-if="!form.unlimited" class="with-unit">
+              <input
+                v-bind="aria"
+                v-model="form.maxParticipants"
+                type="number"
+                inputmode="numeric"
+                class="input"
+                :class="{ invalid: errors.maxParticipants }"
+                :min="L.participantsMin"
+                :max="L.participantsMax"
+              />
+              <span class="unit">명</span>
+            </div>
+          </div>
+        </FormField>
+
+        <FormField
+          id="title"
+          label="제목"
+          required
+          :error="errors.title"
+          :hint="`${form.title.trim().length} / ${L.titleMax}자`"
+          v-slot="{ aria }"
+        >
+          <input
+            v-bind="aria"
+            v-model="form.title"
+            type="text"
+            class="input"
+            :class="{ invalid: errors.title }"
+            :maxlength="L.titleMax"
+            placeholder="예: 12월 매일 3문제 출석"
+          />
+        </FormField>
+
+        <FormField
+          id="description"
+          label="설명"
+          optional
+          :error="errors.description"
+          :hint="`${form.description.length.toLocaleString()} / ${L.descriptionMax.toLocaleString()}자`"
+          v-slot="{ aria }"
+        >
+          <textarea
+            v-bind="aria"
+            v-model="form.description"
+            class="input"
+            :class="{ invalid: errors.description }"
+            rows="4"
+            :maxlength="L.descriptionMax"
+            placeholder="함께할 규칙이나 응원의 말을 적어 주세요."
+          />
+        </FormField>
+
+        <FormField
+          id="imageUrl"
+          label="배너 이미지 주소"
+          optional
+          :error="errors.imageUrl"
+          v-slot="{ aria }"
+        >
+          <input
+            v-bind="aria"
+            v-model="form.imageUrl"
+            type="url"
+            class="input"
+            :class="{ invalid: errors.imageUrl }"
+            :maxlength="L.imageUrlMax"
+            placeholder="https://"
+          />
+        </FormField>
+
+        <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
+
+        <div class="form-actions">
+          <RouterLink :to="{ name: 'challenges' }" class="btn btn-secondary">취소</RouterLink>
+          <button type="submit" class="btn btn-primary" :disabled="submitting">
+            {{ submitting ? '여는 중…' : '챌린지 열기' }}
+          </button>
+        </div>
+      </form>
+
+      <aside class="preview">
+        <p class="preview-label">미리보기</p>
+        <ChallengeCard :challenge="previewChallenge" preview />
+      </aside>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.form-page {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-sub);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+}
+
+.goal-types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.legend {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.legend .required {
+  color: var(--color-danger);
+}
+
+.goal-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.goal-option:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.goal-option.selected {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+
+.goal-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.goal-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.goal-desc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-sub);
+  word-break: keep-all;
+}
+
+.with-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.with-unit .input {
+  max-width: 160px;
+}
+
+.unit {
+  font-size: 14px;
+  color: var(--color-text-sub);
+}
+
+.participants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.preview {
+  position: sticky;
+  top: 88px;
+}
+
+.preview-label {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview {
+    position: static;
+  }
+}
+
+@media (max-width: 480px) {
+  .goal-types {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-actions .btn {
+    flex: 1;
+  }
+}
+</style>

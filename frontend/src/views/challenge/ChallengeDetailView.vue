@@ -1,0 +1,628 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import {
+  deleteChallenge,
+  getChallenge,
+  joinChallenge,
+  leaveChallenge,
+  syncChallengeProgress,
+} from '@/api/challenge'
+import WriterLink from '@/components/board/WriterLink.vue'
+import ChallengeAttendanceCalendar from '@/components/challenge/ChallengeAttendanceCalendar.vue'
+import ChallengeProgressBar from '@/components/challenge/ChallengeProgressBar.vue'
+import ChallengeRanking from '@/components/challenge/ChallengeRanking.vue'
+import GoalTypeBadge from '@/components/challenge/GoalTypeBadge.vue'
+import AppModal from '@/components/common/AppModal.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
+import {
+  DISPLAY_STATUS,
+  PHASE_LABEL,
+  categoryLabel,
+  dDayText,
+  displayStatusMessage,
+  formatPeriod,
+  goalSentence,
+} from '@/utils/challenge'
+import { formatDate } from '@/utils/date'
+import { getErrorCode, getErrorMessage } from '@/utils/error'
+
+const auth = useAuthStore()
+const toast = useToastStore()
+const route = useRoute()
+const router = useRouter()
+
+const challenge = ref(null)
+const loading = ref(true)
+const errorMessage = ref('')
+const notFound = ref(false)
+const busy = ref('') // 진행 중인 동작: join · sync · leave · delete
+const actionError = ref('')
+const confirmOpen = ref(false)
+const pending = ref(null)
+
+const challengeId = computed(() => route.params.challengeId)
+
+async function load({ quiet = false } = {}) {
+  if (!quiet) loading.value = true
+  errorMessage.value = ''
+  notFound.value = false
+  try {
+    const { data } = await getChallenge(challengeId.value)
+    challenge.value = data
+  } catch (error) {
+    challenge.value = null
+    notFound.value = error.response?.status === 404
+    errorMessage.value = getErrorMessage(error, '챌린지를 불러오지 못했어요.')
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(challengeId, () => load(), { immediate: true })
+
+const mine = computed(() => challenge.value?.myParticipation ?? null)
+const phase = computed(() => challenge.value?.status)
+const ended = computed(() => phase.value === 'ended')
+const seated = computed(() => ['IN_PROGRESS', 'COMPLETED'].includes(mine.value?.status))
+const full = computed(() => {
+  const c = challenge.value
+  return !!c?.maxParticipants && !seated.value && c.participantCount >= c.maxParticipants
+})
+const statusInfo = computed(() => (mine.value ? DISPLAY_STATUS[mine.value.displayStatus] : null))
+
+/** 다른 참여자의 기록이 보이면 삭제를 미리 막는다 (취소한 참여자의 기록은 서버 409 로 안내) */
+const othersContributed = computed(
+  () =>
+    challenge.value?.ranking?.some(
+      (row) => row.member.memberId !== auth.memberId && row.currentCount > 0,
+    ) ?? false,
+)
+
+const participantText = computed(() => {
+  const c = challenge.value
+  return c.maxParticipants
+    ? `${c.participantCount} / ${c.maxParticipants}명`
+    : `${c.participantCount}명`
+})
+
+const HAS_CONTRIBUTIONS_MESSAGE =
+  '다른 참여자의 기록이 있어 삭제할 수 없어요. 꼭 지워야 한다면 관리자에게 문의해 주세요.'
+
+async function run(kind, action) {
+  busy.value = kind
+  actionError.value = ''
+  try {
+    await action()
+  } catch (error) {
+    actionError.value =
+      getErrorCode(error) === 'CHALLENGE_HAS_CONTRIBUTIONS'
+        ? HAS_CONTRIBUTIONS_MESSAGE
+        : getErrorMessage(error)
+    // 상태가 바뀌었을 수 있으니 (정원 · 종료 · 취소 등) 최신 정보로 다시 그린다.
+    if (error.response?.status === 409) load({ quiet: true })
+  } finally {
+    busy.value = ''
+  }
+}
+
+function goLogin() {
+  router.push({ name: 'login', query: { redirect: route.fullPath } })
+}
+
+function join() {
+  if (!auth.isLoggedIn) {
+    goLogin()
+    return
+  }
+  run('join', async () => {
+    const { data } = await joinChallenge(challengeId.value)
+    toast.success(
+      data.rejoined
+        ? '다시 참여했어요. 지금부터 푼 문제가 다시 반영돼요.'
+        : '참여했어요! 지금부터 푼 문제가 반영돼요.',
+    )
+    await load({ quiet: true })
+  })
+}
+
+function sync() {
+  run('sync', async () => {
+    const { data } = await syncChallengeProgress(challengeId.value)
+    if (data.newlyCompleted) {
+      toast.show(`‘${challenge.value.title}’ 챌린지를 완주했어요!`, { type: 'celebrate' })
+    } else if (data.addedCount > 0) {
+      toast.success(`빠진 기록 ${data.addedCount}개를 반영했어요.`)
+    } else {
+      toast.show('이미 최신 진행도예요.')
+    }
+    await load({ quiet: true })
+  })
+}
+
+function askLeave() {
+  pending.value = {
+    kind: 'leave',
+    title: '참여 취소',
+    message: '참여를 취소해도 지금까지 기록은 남아요. 끝나기 전이라면 다시 참여할 수 있어요.',
+    confirmLabel: '참여 취소',
+  }
+  confirmOpen.value = true
+}
+
+function askDelete() {
+  pending.value = {
+    kind: 'delete',
+    title: '챌린지 삭제',
+    message: '삭제하면 되돌릴 수 없어요. 참여 기록도 함께 사라져요.',
+    confirmLabel: '삭제',
+  }
+  confirmOpen.value = true
+}
+
+async function runPending() {
+  const kind = pending.value?.kind
+  if (kind === 'leave') {
+    await run('leave', async () => {
+      await leaveChallenge(challengeId.value)
+      toast.show('참여를 취소했어요. 기록은 남아 있어요.')
+      await load({ quiet: true })
+    })
+  } else if (kind === 'delete') {
+    await run('delete', async () => {
+      await deleteChallenge(challengeId.value)
+      toast.success('챌린지를 삭제했어요.')
+      router.replace({ name: 'challenges' })
+    })
+  }
+  confirmOpen.value = false
+}
+</script>
+
+<template>
+  <section class="detail-page">
+    <RouterLink :to="{ name: 'challenges' }" class="back-link">← 챌린지 목록</RouterLink>
+
+    <div v-if="loading" class="card state-box">챌린지를 불러오는 중…</div>
+
+    <div v-else-if="errorMessage" class="card state-box">
+      <p>{{ notFound ? '삭제되었거나 존재하지 않는 챌린지예요.' : errorMessage }}</p>
+      <button v-if="!notFound" type="button" class="btn btn-secondary" @click="load()">
+        다시 시도
+      </button>
+      <RouterLink v-else :to="{ name: 'challenges' }" class="text-link">목록으로</RouterLink>
+    </div>
+
+    <template v-else-if="challenge">
+      <header class="hero card" :class="`hero-${challenge.goalType.toLowerCase()}`">
+        <img
+          v-if="challenge.imageUrl"
+          :src="challenge.imageUrl"
+          alt=""
+          class="hero-image"
+          referrerpolicy="no-referrer"
+        />
+        <div class="hero-body">
+          <div class="badges">
+            <span v-if="challenge.official" class="official-badge">★ 공식</span>
+            <GoalTypeBadge :goal-type="challenge.goalType" />
+            <span class="phase" :class="`phase-${phase}`">
+              {{ PHASE_LABEL[phase] }} · {{ dDayText(challenge) }}
+            </span>
+          </div>
+          <h1 class="title">{{ challenge.title }}</h1>
+          <p class="meta">
+            <span>{{ categoryLabel(challenge.category) }}</span>
+            <span>{{ formatPeriod(challenge.startDate, challenge.endDate) }}</span>
+            <span>참여 {{ participantText }}</span>
+            <span>개설 <WriterLink :writer="challenge.creator" /></span>
+          </p>
+        </div>
+      </header>
+
+      <div class="layout">
+        <div class="main-col">
+          <section class="card block">
+            <h2 class="block-title">목표</h2>
+            <p class="goal-sentence">{{ goalSentence(challenge) }}</p>
+            <p class="goal-note">참여한 뒤의 기록만 세요. 참여를 취소한 동안의 풀이는 세지 않아요.</p>
+            <p v-if="challenge.description" class="description">{{ challenge.description }}</p>
+          </section>
+
+          <section v-if="mine" class="card block">
+            <h2 class="block-title">
+              {{ challenge.goalType === 'STUDY_DAYS' ? '출석 달력' : '활동 달력' }}
+            </h2>
+            <ChallengeAttendanceCalendar
+              :start-date="challenge.startDate"
+              :end-date="challenge.endDate"
+              :activity-dates="mine.activityDates ?? []"
+              :counting-since="mine.countingSince"
+              :goal-type="challenge.goalType"
+              :legacy-count="mine.legacyCount ?? 0"
+            />
+          </section>
+
+          <section class="card block">
+            <h2 class="block-title">
+              참여자 랭킹 <small>(상위 50명)</small>
+            </h2>
+            <ChallengeRanking
+              :ranking="challenge.ranking ?? []"
+              :target-count="challenge.targetCount"
+              :my-member-id="auth.memberId"
+            />
+          </section>
+        </div>
+
+        <aside class="side-col">
+          <section class="card block my-block">
+            <h2 class="block-title">내 진행</h2>
+
+            <template v-if="mine">
+              <p class="status-line">
+                <span v-if="statusInfo" class="status-badge" :class="`tone-${statusInfo.tone}`">
+                  {{ statusInfo.label }}
+                </span>
+                {{ displayStatusMessage(mine.displayStatus, phase) }}
+              </p>
+              <ChallengeProgressBar
+                :current="mine.currentCount"
+                :target="challenge.targetCount"
+                :rate="Number(mine.progressRate)"
+                :completed="mine.displayStatus === 'COMPLETED'"
+              />
+              <ul class="my-facts">
+                <li v-if="mine.rank && mine.status !== 'DROPPED'">
+                  순위 <strong>{{ mine.rank }}위</strong>
+                </li>
+                <li v-if="phase === 'ongoing' && mine.status === 'IN_PROGRESS'">
+                  오늘 <strong>{{ mine.countedToday ?? 0 }}개</strong> 반영됐어요
+                </li>
+                <li v-if="mine.completedAt">완주 {{ formatDate(mine.completedAt) }}</li>
+              </ul>
+            </template>
+            <p v-else class="not-joined">
+              {{ ended ? '끝난 챌린지예요.' : '아직 참여하지 않았어요.' }}
+            </p>
+
+            <div class="actions">
+              <template v-if="!ended">
+                <button
+                  v-if="!auth.isLoggedIn"
+                  type="button"
+                  class="btn btn-primary btn-block"
+                  @click="goLogin"
+                >
+                  로그인하고 참여하기
+                </button>
+                <template v-else-if="!mine || mine.status === 'DROPPED'">
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-block"
+                    :disabled="full || !!busy"
+                    @click="join"
+                  >
+                    <template v-if="full">정원이 다 찼어요</template>
+                    <template v-else-if="busy === 'join'">참여하는 중…</template>
+                    <template v-else>{{ mine ? '다시 참여하기' : '참여하기' }}</template>
+                  </button>
+                </template>
+                <template v-else-if="mine.status === 'IN_PROGRESS'">
+                  <button
+                    v-if="phase === 'ongoing'"
+                    type="button"
+                    class="btn btn-secondary btn-block"
+                    :disabled="!!busy"
+                    @click="sync"
+                  >
+                    {{ busy === 'sync' ? '확인하는 중…' : '진행도 새로고침' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-block leave-btn"
+                    :disabled="!!busy"
+                    @click="askLeave"
+                  >
+                    참여 취소
+                  </button>
+                </template>
+              </template>
+
+              <template v-if="challenge.createdByMe">
+                <button
+                  type="button"
+                  class="btn btn-danger btn-block"
+                  :disabled="othersContributed || !!busy"
+                  :aria-describedby="othersContributed ? 'delete-reason' : undefined"
+                  @click="askDelete"
+                >
+                  챌린지 삭제
+                </button>
+                <p v-if="othersContributed" id="delete-reason" class="hint">
+                  {{ HAS_CONTRIBUTIONS_MESSAGE }}
+                </p>
+              </template>
+            </div>
+
+            <p v-if="actionError" class="alert alert-error action-error" role="alert">
+              {{ actionError }}
+            </p>
+          </section>
+        </aside>
+      </div>
+    </template>
+
+    <AppModal v-model:open="confirmOpen" :title="pending?.title ?? ''">
+      <p class="confirm-message">{{ pending?.message }}</p>
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="!!busy"
+          @click="confirmOpen = false"
+        >
+          닫기
+        </button>
+        <button type="button" class="btn btn-danger" :disabled="!!busy" @click="runPending">
+          {{ busy ? '처리 중…' : pending?.confirmLabel }}
+        </button>
+      </template>
+    </AppModal>
+  </section>
+</template>
+
+<style scoped>
+.detail-page {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-sub);
+}
+
+.back-link:hover {
+  color: var(--color-primary);
+}
+
+.hero {
+  overflow: hidden;
+  padding: 0;
+  margin-bottom: 16px;
+  background: linear-gradient(120deg, var(--color-primary-soft), var(--color-surface));
+}
+
+.hero-correct_count {
+  background: linear-gradient(120deg, var(--color-success-bg), var(--color-surface));
+}
+
+.hero-study_days {
+  background: linear-gradient(120deg, var(--color-warn-bg), var(--color-surface));
+}
+
+.hero-wrong_resolve {
+  background: linear-gradient(120deg, var(--color-ai-soft), var(--color-surface));
+}
+
+.hero-image {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+}
+
+.hero-body {
+  padding: 22px 24px;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.official-badge,
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 999px;
+}
+
+.official-badge {
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.phase {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.phase-upcoming {
+  color: var(--color-warn);
+}
+
+.phase-ended {
+  color: var(--color-text-muted);
+}
+
+.title {
+  margin: 10px 0 8px;
+  font-size: 24px;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-sub);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+
+.main-col,
+.side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.side-col {
+  position: sticky;
+  top: 88px;
+}
+
+.block {
+  margin: 0;
+}
+
+.block-title {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+
+.block-title small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.goal-sentence {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.goal-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--color-text-sub);
+}
+
+.description {
+  margin: 14px 0 0;
+  padding-top: 14px;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  border-top: 1px solid var(--color-border);
+}
+
+.status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tone-primary {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.tone-success {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+}
+
+.tone-muted {
+  color: var(--color-text-sub);
+  background: var(--color-surface-subtle);
+}
+
+.my-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  font-size: 14px;
+  color: var(--color-text-sub);
+  list-style: none;
+}
+
+.my-facts strong {
+  color: var(--color-text);
+}
+
+.not-joined {
+  margin: 0;
+  color: var(--color-text-sub);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.actions:empty {
+  display: none;
+}
+
+.leave-btn {
+  color: var(--color-text-sub);
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-sub);
+}
+
+.action-error {
+  margin: 12px 0 0;
+}
+
+.confirm-message {
+  margin: 0;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side-col {
+    position: static;
+    order: -1;
+  }
+
+  .hero-body {
+    padding: 18px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+}
+</style>

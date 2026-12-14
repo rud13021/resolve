@@ -86,6 +86,17 @@ const router = createRouter({
       name: 'challenges',
       component: () => import('@/views/challenge/ChallengeListView.vue'),
     },
+    {
+      path: '/challenges/new',
+      name: 'challenge-new',
+      component: () => import('@/views/challenge/ChallengeFormView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/challenges/:challengeId(\\d+)',
+      name: 'challenge-detail',
+      component: () => import('@/views/challenge/ChallengeDetailView.vue'),
+    },
 
     // 문제은행 · 풀이 · 개념 트레일 · 오답 클리닉 · 대시보드 (최경환)
     {
