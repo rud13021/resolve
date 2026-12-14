@@ -1473,3 +1473,217 @@ Q1 ~ Q15 모두 위 권장안으로 확정했다. 덧붙인 결정: Q2 → §4-5
 - [ ] **C12 `feat(admin)` (선택): 공식 챌린지 개설 · 수정 · 강제 삭제 API** — 이번 작업에서 하지 않음 (선택 항목, T-D6 미확인)
 - [x] **C13 `docs`: todoList Step 5 · 7 · 8 갱신**
 - [x] 마무리 검사: 백엔드 `./gradlew test`, 프론트 `npx vite build && npx oxlint . && npx eslint .` (T-F1) — 2026-12-14 통과 (백엔드 338건)
+
+---
+
+## 14. 확장: 등급 · 연속 기록 챌린지
+
+> **상태**: 설계안 (승인 전, 2026-12-14). §1 ~ §13 승인 내용은 바꾸지 않는다. 코드 · DB 변경은 이 절이 승인된 뒤 한다.
+> 요청 원문: "챌린지할때 문제푼개수에 따라 브론즈 실버 이런식으로 챌린지에 추가기능을 해줘. 몇일연속 문제풀기, 몇일연속 강의듣기 등 기록을 쌓아나가는 챌린지도 만들어줘. 챌린지를 다양하게 만들어서 여러가지를 추가할거야"
+
+### 14-1. 요구 정리
+
+| # | 요구 | 이 절의 답 |
+| :-- | :-- | :-- |
+| E1 | 진행 수에 따라 브론즈 · 실버 … 등급 | §14-3 등급 (모든 유형 공통) |
+| E2 | "N일 연속 문제 풀기" | §14-4 새 유형 `STREAK_SOLVE` |
+| E3 | "N일 연속 강의 듣기" | §14-4 새 유형 `STREAK_LECTURE` + §14-2 강의 기록 (지금 기록이 없음) |
+| E4 | 앞으로 여러 유형을 계속 추가 | §14-5 유형별 규칙(전략) 구조 |
+
+지키는 것 (§1 ~ §13 그대로): 명세 7개 챌린지 엔드포인트의 경로 · Method · 인증, 원장 유니크 키 + `INSERT IGNORE` + "영향 행 1일 때만 반영", `LEAST(…, target)` 상한, `Clock` 주입 KST, 잠금 순서 challenge → participant → ledger, 저장 상태 3종, 값은 줄지 않음(R2).
+
+### 14-2. 현황 조사: 강의 시청 기록
+
+| 확인 | 결과 |
+| :-- | :-- |
+| DB | 시청 기록 테이블 **없음** (`schema.sql` 테이블 15개 중 영상 · 강의 관련 0) |
+| 백엔드 | 영상 · 강의 관련 코드 **없음** (`video` · `lecture` · `watch` · `youtube` 검색 0건) |
+| 프론트 | `ConceptVideoPanel.vue`(공통 컴포넌트, 최경환 작성)가 개념 영상을 찾아 보여 준다. `TrailNodeView` · `ConceptTreePanel`에서 쓴다. 영상 ID는 프론트가 큐레이션 목록 또는 YouTube Data API 검색(`utils/conceptVideo.js`, 결과 `localStorage` 캐시)으로 정하고, [영상 보기] 버튼을 누르면 `youtube-nocookie` iframe을 연다. 칸아카데미 · YouTube 검색은 새 창 링크 |
+| 결론 | "강의를 들었다"는 사실이 **어디에도 남지 않는다**. `STREAK_LECTURE`에는 기록 수단이 먼저 필요하다 |
+
+**강의 기록 선택지** (❓Q23)
+
+| 안 | 방식 | 신뢰도 | 변경량 |
+| :-- | :-- | :-- | :-- |
+| L1 | [영상 보기] 버튼을 누르면 기록 | 낮음 (열기만 해도 인정) | 작음: 버튼에서 API 1회 호출 |
+| **L2** | iframe을 YouTube IFrame Player API(`enablejsapi=1`)로 열어 **실제 재생 시간이 60초(또는 영상 길이의 절반 중 짧은 쪽)를 넘으면** 기록 | 중간 (클라이언트 보고지만 재생은 해야 함) | 중간: 플레이어 스크립트 로드 · 재생 시간 누적 · API 1회 |
+| L3 | 강의 유형은 보류하고 문제 기반 유형만 | — | 없음 |
+
+- 어느 안이든 서버는 "회원 · 개념 · KST 날짜" 단위로 한 번만 저장한다(유니크 키). 칸아카데미 · YouTube 검색 링크(새 창)는 재생을 알 수 없으므로 **세지 않는다** (❓Q25).
+- 영상 ID는 서버가 개념과의 관계를 검증할 수 없다(프론트가 검색). 기록 단위를 "개념"으로 두어 같은 개념의 영상을 여러 번 봐도 하루 1회로 본다.
+- 기록 API는 챌린지 엔드포인트가 아니라 새 엔드포인트다: `POST /api/concepts/{conceptId}/video-views` (인증 O, 본문 `{ videoId, watchedSeconds }`, `201`/`200` 중복). **명세 추가**이므로 ❓Q24.
+
+### 14-3. 등급 (E1)
+
+**기준 선택지** (❓Q16)
+
+| 안 | 기준 | 장점 | 단점 |
+| :-- | :-- | :-- | :-- |
+| **G1** | 챌린지 목표의 **고정 비율**: 브론즈 25% · 실버 50% · 골드 75% · 마스터 100%(= 완주) | 목표가 21이든 500이든 같은 의미, 개설 폼 변경 없음, 랭킹 비교 쉬움 | 목표가 작으면 단계가 겹침 (아래 규칙으로 처리) |
+| G2 | 전역 절대 개수: 10 · 30 · 100 · 300 | "몇 문제 풀었나"가 바로 보임 | 목표 21 챌린지는 골드 불가, 출석 · 연속 유형에는 맞지 않음 |
+| G3 | 개설자가 단계별 개수를 직접 입력 | 자유로움 | 폼 · 검증 · 컬럼 증가, 챌린지마다 의미가 달라짐 |
+
+📝 **G1 권장**. 단계 이름은 기존 뱃지 등급(`badges.js` `TIER_META`: BRONZE · SILVER · GOLD · MASTER)과 맞춘다.
+
+- 기준값 = `CEIL(target × 비율)`, 최소 1. 앞 단계와 기준값이 같으면 **높은 단계만 남긴다** (예: 목표 2 → 브론즈 1, 실버 1 → 실버만, 골드 2 = 마스터 2 → 마스터만. 결과: 실버 1 · 마스터 2).
+- **마스터 = 완주**: 마스터 도달 시점이 `COMPLETED` · `completed_at`과 같다. `COMPLETED` 규칙(§5-4)은 그대로이고, 등급은 그 위에 얹는 표시 · 기록이다.
+- 등급은 내려가지 않는다 (`current_count`가 줄지 않으므로). 기간이 끝나 `FAILED`가 돼도 도달한 등급은 남는다 ("실버까지 갔어요").
+- 계산은 서버 한 곳(`ChallengeTier.of(current, target)`)에서 하고 응답에 싣는다. 프론트는 표시만.
+
+**도달 기록** (❓Q18): 새 테이블 `challenge_tier_log (participant_id, tier, reached_at)` + `UNIQUE (participant_id, tier)`.
+
+- 진행도가 오를 때(`advance`) 새로 지난 단계마다 `INSERT IGNORE` → **영향 행 1인 단계만** "새 등급"으로 본다. 원장과 같은 방식이라 동시 제출 · 재동기화에서도 단계당 한 번만 기록 · 알림 · 훅.
+- 잠금 순서는 challenge → participant → ledger → **tier_log** (마지막에 추가). 기존 경로의 순서를 바꾸지 않는다.
+- 한 번에 여러 단계를 건너뛰면(재동기화로 +30 등) 지난 단계를 모두 같은 시각으로 기록한다.
+
+**알림 · 보상 연결**
+
+| 대상 | 변경 |
+| :-- | :-- |
+| 보상 훅 | `ChallengeRewardPolicy`에 `default void onTierReached(ChallengeTierReached e) {}` 추가 (기본 no-op, 기존 구현 수정 불필요). 같은 트랜잭션, 단계당 1회 |
+| 제출 응답 `challengeUpdates[]` | 필드 추가 `tier`(현재 등급, 없으면 null), `newTier`(이번에 도달한 가장 높은 등급, 없으면 null) — Q15 원칙(필드 추가는 안전) |
+| 토스트 | `newTier`가 있으면 "‘제목’ 실버 달성!" (마스터는 기존 완주 토스트 하나로) |
+| 목록 · 상세 | `myParticipation.tier`, `tierThresholds: [{ tier, count }]`, 랭킹 행 `tier`. 상세에 단계 사다리(브론즈 ─ 실버 ─ 골드 ─ 마스터)와 다음 단계까지 남은 수 |
+| 대시보드 뱃지 | 이번 단계에서는 **추가하지 않음** 권장 (❓Q19). 추가한다면 "골드 이상 3회" 같은 집계가 필요해 목록 API에 `myTier` 필터가 또 필요하다 |
+
+**기존 데이터**: 007에서 기존 참여의 현재 `current_count`로 도달 등급을 `reached_at = NULL`(시각 모름)로 채운다. 훅 · 토스트는 부르지 않는다. 로컬 레거시 8/21(38%) → 브론즈, 5/21(24%) → 없음.
+
+### 14-4. 연속 기록형 (E2 · E3)
+
+**새 유형**
+
+| goalType | 하루 인정 조건 (KST) | 원장 단위 | 진행 값 |
+| :-- | :-- | :-- | :-- |
+| `STREAK_SOLVE` | 그날 대상 영역의 서로 다른 문제 `dailyMin`개 이상 제출 | `D:yyyy-MM-dd` | **최장 연속 일수** |
+| `STREAK_LECTURE` | 그날 서로 다른 개념 영상 `dailyMin`개 이상 시청 기록 (§14-2) | `D:yyyy-MM-dd` | **최장 연속 일수** |
+
+**`STUDY_DAYS`와의 차이**: `STUDY_DAYS`는 인정된 날의 **총 수**(중간에 빠져도 누적), 연속형은 인정된 날이 **끊기지 않고 이어진 최대 길이**.
+
+**끊기면?** (❓Q20)
+
+| 안 | `current_count` 의미 | 판단 |
+| :-- | :-- | :-- |
+| K1 | 현재 연속 일수 (끊기면 0) | 값이 줄어 R2 "증가" · 원장 불변식 · 랭킹 · 완주 판정과 충돌 ✗ |
+| **K2** | 기간 안 **최장** 연속 일수, 현재 연속은 따로 표시 | 줄지 않음 ✓, 완주 = 최장 ≥ 목표 ✓, "다시 0일부터 이어 가요"는 현재 연속으로 보여 줌 |
+
+📝 **K2 권장**. 응답 `myParticipation`에 `currentStreak`, `bestStreak`(= `currentCount`), `streakAlive`(오늘 또는 어제까지 이어짐) 추가.
+
+- **현재 연속 계산** (스케줄러 없음, 읽을 때 계산): 오늘(KST) 인정됐으면 오늘부터, 아니면 어제부터 거꾸로 이어진 날 수. 오늘 아직 안 했다고 끊긴 것으로 보지 않는다. 어제도 없으면 0.
+- **참여 취소 기간**: 집계하지 않으므로(§5-5) 그 사이 날은 비어 연속이 끊긴다 (❓Q21 권장: 끊김).
+- `dailyMin` 재사용 (❓Q22): 생략 시 1, 1 ~ 20 (`STUDY_DAYS`와 같은 검증). 목표 상한 = 기간 일수.
+- 집계 기간 = `max(startDate, counting_since)` ~ `endDate` (§5-2 그대로).
+
+**원장 불변식 일반화** (중요)
+
+지금 불변식은 "`current_count` = 원장 행 수(상한 `target`)"다. 연속형은 원장에 날짜 단위를 쌓되 진행 값이 "행 수"가 아니라 "최장 연속 길이"이므로, 불변식을 다음처럼 일반화한다.
+
+> `current_count = LEAST(measure(원장 행), target_count)` — 수량형(`SOLVE_COUNT` · `CORRECT_COUNT` · `STUDY_DAYS` · `WRONG_RESOLVE`)의 `measure`는 행 수, 연속형의 `measure`는 `activity_date`의 최장 연속 길이.
+
+- 원장에 행이 추가만 되므로 두 `measure` 모두 줄지 않는다 → R2 유지.
+- 반영 경로: 오늘 `D:` 단위가 새로 들어갔을 때(영향 행 1)만 원장 날짜(최대 90행)를 읽어 최장 연속을 다시 계산하고, 값이 커졌을 때만 `UPDATE … SET current_count = LEAST(?, target)`. 수량형 경로는 지금처럼 +1.
+- 재동기화(`PATCH /progress`)도 같은 `measure`를 쓴다. 레거시 `L:n` 행은 날짜가 없어 연속 계산에서 빠진다(연속형에는 레거시가 없다).
+
+### 14-5. 유형을 쉽게 늘리는 구조 (E4)
+
+지금은 `ChallengeProgressService`가 `switch (goalType)`으로 유형마다 단위를 정한다. 유형이 6개 이상이 되면 규칙을 한 곳에 모은다.
+
+```java
+/** 목표 유형 하나의 규칙. 새 유형 = 구현 1개 + enum 값 + 마이그레이션의 CHECK 갱신 + 프론트 GOAL_TYPES 1줄 */
+interface GoalRule {
+    GoalType type();
+    Set<ProgressEvent.Kind> listensTo();                // PROBLEM_SUBMITTED, WRONG_NOTE_RESOLVED, LECTURE_WATCHED
+    Optional<String> unitOf(ProgressEvent e, Challenge c, ChallengeParticipant p);   // 인정 단위 (없으면 무시)
+    int measure(List<ProgressUnitRow> ledger);          // 수량형: size(), 연속형: 최장 연속
+    int maxTarget(Challenge c);                         // 500 / 200 / 기간 일수
+    List<ProgressUnit> resyncUnits(ResyncQuery q);      // PATCH /progress 백필
+}
+```
+
+| 유형 | 듣는 사건 | 단위 | measure | 목표 상한 |
+| :-- | :-- | :-- | :-- | :-- |
+| `SOLVE_COUNT` | 문제 제출 | `P:문제` | 행 수 | 500 |
+| `CORRECT_COUNT` | 문제 정답 제출 | `P:문제` | 행 수 | 500 |
+| `STUDY_DAYS` | 문제 제출 | `D:날짜` (dailyMin) | 행 수 | 기간 일수 |
+| `WRONG_RESOLVE` | 쌍둥이 극복 | `W:오답` | 행 수 | 200 |
+| `STREAK_SOLVE` (신규) | 문제 제출 | `D:날짜` (dailyMin) | 최장 연속 | 기간 일수 |
+| `STREAK_LECTURE` (신규) | 강의 시청 | `D:날짜` (dailyMin) | 최장 연속 | 기간 일수 |
+
+- 사건 발생 지점은 지금처럼 같은 트랜잭션의 직접 호출(§5-1 A안)을 유지한다: `onProblemSubmitted`, `onWrongNoteResolved`, (신규) `onLectureWatched`. 각 메서드는 사건을 `ProgressEvent`로 만들어 그 사건을 듣는 규칙의 챌린지만 잠근다.
+- 잠금 · `INSERT IGNORE` · 영향 행 판정 · `advance`(상한 · 완주 · 등급 · 훅)는 규칙 밖 공통 코드에 둔다. 규칙은 "무엇을 셀지"만 정한다 → 불변식이 유형마다 흩어지지 않는다.
+- 나중에 넣을 만한 유형 예 (이번 범위 아님, 참고): 개념 트레일 노드 마스터 수, AI 튜터 질문 수, 영역 정답률 달성. 각각 사건 1종 + 규칙 1개로 추가.
+- 리팩터링은 동작을 바꾸지 않는 커밋으로 먼저 하고(기존 338건 테스트로 확인), 새 유형은 그 뒤 커밋으로 넣는다.
+
+### 14-6. DB 계획 `docs/migrations/007_challenge_tier_streak.sql` (계획만, 실행 안 함)
+
+1. `challenge` CHECK `chk_challenge_goal_type` 교체: 6종 허용 (`information_schema.CHECK_CONSTRAINTS` 확인 후 DROP · ADD, 006과 같은 멱등 방식). 컬럼 길이 `VARCHAR(20)`은 `STREAK_LECTURE`(14자)에 충분.
+2. `CREATE TABLE IF NOT EXISTS challenge_tier_log` — `tier_log_id` PK, `participant_id` FK(CASCADE), `tier VARCHAR(10)` + CHECK 4종, `reached_at DATETIME NULL`(NULL = 이관), `UNIQUE (participant_id, tier)`.
+3. (Q23이 L1 · L2일 때) `CREATE TABLE IF NOT EXISTS concept_video_view` — `member_id` FK(CASCADE), `concept_id` FK(`math_concepts`), `video_id VARCHAR(32)`, `watched_date DATE`(KST), `watched_seconds INT`, `created_at`, `UNIQUE (member_id, concept_id, watched_date)`, `INDEX (member_id, watched_date)`.
+4. 기존 참여 등급 이관: 참여마다 도달한 단계를 `INSERT IGNORE … reached_at NULL` (두 번 실행해도 같은 결과).
+5. `schema.sql` · `db_design_guide.md` ER 갱신.
+
+검증 계획: 006과 같이 백업 → 두 번 실행 → `SHOW CREATE TABLE` · 행 수 비교 (T-X1 ~ T-X3).
+
+### 14-7. API · 화면 변경 (필드 추가만, 챌린지 엔드포인트 7개 그대로)
+
+| 대상 | 변경 |
+| :-- | :-- |
+| `POST /api/challenges` | `goalType`에 `STREAK_SOLVE` · `STREAK_LECTURE` 허용, 두 유형은 `dailyMin` 사용 · 목표 ≤ 기간 일수 |
+| 목록 · 상세 | `tierThresholds`, `myParticipation.tier`, 연속형이면 `currentStreak` · `bestStreak` · `streakAlive`, 랭킹 행 `tier` |
+| `challengeUpdates[]` | `tier`, `newTier` |
+| 신규 (Q24) | `POST /api/concepts/{conceptId}/video-views` → `{ counted, challengeUpdates }` |
+| 프론트 | `utils/challenge.js` 유형 2개 · 등급 표, `GoalTypeBadge` · 개설 폼 카드 2개, 상세 등급 사다리 · 🔥 현재 연속 표시 · 달력에서 연속 구간 강조, 카드 · 랭킹 등급 아이콘, 등급 토스트 |
+| 프론트 (Q23 L2) | `ConceptVideoPanel.vue`: iframe에 `enablejsapi=1`, IFrame Player API로 재생 시간 누적 → 기준 넘으면 기록 API 1회 + `notifyChallengeUpdates` |
+
+### 14-8. 영향 범위
+
+| 영역 | 파일 | 담당 |
+| :-- | :-- | :-- |
+| DB | `007_challenge_tier_streak.sql`(신규), `schema.sql`, `db_design_guide.md`, `dummy_data.sql`(연속형 예시) | 김영효 |
+| 백엔드 | `domain/challenge/**` (규칙 구조, 등급, 연속형, `ChallengeRewardPolicy` default 메서드) | 김영효 |
+| 백엔드 | 강의 기록 도메인 신규 (위치 ❓Q24: `domain/concept` 또는 `domain/study`) + `ErrorCode` | 김영효 (최경환 리뷰) |
+| 백엔드 | `StudyLogService` · `WrongNoteService` | **변경 없음** (이미 `ChallengeProgressService` 호출) |
+| 문서 | `api_spec.md` §5 유형표 · 필드, (Q24) 새 엔드포인트 | 김영효 |
+| 프론트 | `views/challenge/*`, `components/challenge/*`, `utils/challenge.js`, `api/challenge.js` | 김영효 |
+| 프론트 | `components/common/ConceptVideoPanel.vue`, `utils/conceptVideo.js`(L2일 때) | **최경환 코드** — 합의 필요 |
+| 프론트 | `utils/badges.js` | Q19에서 추가하기로 할 때만 (**최경환 화면**) |
+
+### 14-9. 테스트 ID 초안
+
+| ID | 시나리오 | 기대 |
+| :-- | :-- | :-- |
+| T-G1 | 기준값 계산: 목표 1 · 2 · 3 · 4 · 21 · 500 | 겹치는 단계 제거, 마스터 = 목표 |
+| T-G2 | 제출로 브론즈 기준을 넘음 | `tier_log` 1행, `newTier = BRONZE`, 훅 1회 |
+| T-G3 | 재동기화로 여러 단계를 한 번에 넘음 | 지난 단계 모두 기록, `newTier` = 가장 높은 단계, 훅 단계마다 1회 |
+| T-G4 | 마스터 도달 | `COMPLETED` · 완주 훅 1회 + 등급 훅 1회, 토스트는 완주 하나 |
+| T-G5 | 기간 종료 `FAILED` | 도달 등급 유지 표시 |
+| T-G6 | 007 이관 | 기존 참여에 `reached_at NULL` 등급, 훅 호출 없음, 두 번 실행 동일 |
+| T-K1 | 3일 연속 → 하루 빠짐 → 2일 | `bestStreak` 3 유지, `currentStreak` 2 |
+| T-K2 | 오늘 아직 안 함, 어제까지 연속 | `streakAlive = true`, 현재 연속 = 어제까지 |
+| T-K3 | `dailyMin` 3에서 2문제만 | 그날 단위 없음 |
+| T-K4 | 같은 날 여러 번 제출 | 원장 `D:` 1행, 값 1회만 계산 |
+| T-K5 | 취소 → 다음 날 재참여 | 취소 기간은 빈 날 → 연속 끊김 |
+| T-K6 | KST 자정 경계 (23:59 / 00:00 제출) | 다른 날짜로 인정 |
+| T-K7 | 재동기화 | 원장 날짜에서 최장 연속 다시 계산, 값은 줄지 않음 |
+| T-K8 | `STREAK_LECTURE` 같은 개념 하루 2회 | 시청 기록 1행 |
+| T-V1 | 시청 기록 API 중복 · 비로그인 · 없는 개념 | `200 counted=false` / `401` / `404` |
+| T-V2 | (L2) 기준 미만 재생 | 호출 안 함 (프론트), 서버는 `watchedSeconds` 하한 검증 |
+| T-C6 | 같은 날 같은 회원 연속형 제출 동시 10회 | `D:` 1행, `current_count` 한 번만 증가 |
+| T-C7 | 등급 기준 직전에서 동시 제출 2회 | `tier_log` 해당 단계 1행, 훅 1회 |
+| T-X1 ~ X3 | 007 두 번 실행 · CHECK 6종 · 기존 데이터 보존 | 006 검증과 같음 |
+| T-F4 | 화면: 등급 사다리 · 연속 표시 · 등급 토스트 · 375px | 브라우저 확인 |
+
+### 14-10. 확인 필요 사항 (Q16 ~)
+
+| Q | 질문 | 권장안 |
+| :-- | :-- | :-- |
+| Q16 | 등급 기준 | **G1 목표 대비 고정 비율** 25 · 50 · 75 · 100% |
+| Q17 | 등급 이름 · 개수 | **브론즈 · 실버 · 골드 · 마스터(= 완주)** 4단계, 기존 뱃지 등급 이름과 같게 |
+| Q18 | 등급 도달 시각 저장 | **저장** (`challenge_tier_log`, 단계당 1행) |
+| Q19 | 등급 보상 | **토스트 · 상세 · 랭킹 표시 + 보상 훅(no-op)까지**. 대시보드 뱃지는 다음 단계 |
+| Q20 | 연속이 끊기면 | **K2 최장 연속을 진행 값으로 유지**, 현재 연속은 따로 표시 |
+| Q21 | 참여 취소 기간 | **연속 끊김** (취소 동안은 집계하지 않으므로) |
+| Q22 | 하루 기준 | **`dailyMin` 재사용** (기본 1, 1 ~ 20) |
+| Q23 | 강의 시청 기록 방식 | **L2 실제 재생 60초(또는 절반) 이상** |
+| Q24 | 강의 기록 API (명세 추가) · 위치 | **`POST /api/concepts/{conceptId}/video-views` 추가**, 김영효 작성 · `ConceptVideoPanel` 수정은 최경환 리뷰 |
+| Q25 | 칸아카데미 · YouTube 검색 새 창 링크 | **세지 않음** (재생 확인 불가) |
+| Q26 | 작업 순서 · 브랜치 | **① 규칙 구조 리팩터링 → ② 등급 → ③ `STREAK_SOLVE` → ④ 강의 기록 · `STREAK_LECTURE`** 순으로 커밋. `feat/challenge`가 이미 커서, 첫 MR을 먼저 병합하고 **새 브랜치(`feat/challenge-tier-streak`)** 로 하는 것을 권장 |
