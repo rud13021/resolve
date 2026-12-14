@@ -1458,13 +1458,14 @@ Q1 ~ Q15 모두 위 권장안으로 확정했다. 덧붙인 결정: Q2 → §4-5
 
 브랜치: `feat/challenge` (main `f5429cd`에서). 커밋 단위는 아래 순서이며, 각 단계 끝에 테스트를 돌린다. push · MR은 사용자 확인 후.
 
-- [ ] **C1 `docs`: 챌린지 DB 마이그레이션 006 추가** — `006_challenge.sql`, `schema.sql`, `db_design_guide.md`. 로컬 DB에 두 번 실행해 멱등 확인 (T-M1 ~ T-M3)
-- [ ] **C2 `feat(challenge)`: 도메인 DTO · Mapper · ErrorCode** — enum(`GoalType`, `ChallengePhase`, 상태), Mapper XML. `MapperXmlLoadTest` 통과 (T-M4), SQL 문자열 테스트
-- [ ] **C3 `feat(challenge)`: 개설 · 목록 · 상세 API** — 검증 · 상한 · 자동 참여 · 공식 정렬 · 랭킹 (T-J1, T-J8, T-J9, T-L1 ~ T-L5)
-- [ ] **C4 `feat(challenge)`: 참여 · 재참여 · 취소 · 삭제 API** — 잠금 순서 포함 (T-J2 ~ T-J7, T-D1 ~ T-D7)
-- [ ] **C5 `feat(challenge)`: ChallengeProgressService 와 진행 원장** — 실시간 반영 · 재동기화 · 보상 훅 (T-P*, T-S*)
-- [ ] **C6 `refactor(study)`: 챌린지 자동 반영을 ChallengeProgressService 로 교체** — `StudyLogService`, `WrongNoteService`, `markResolved` 조건, 응답 `challengeUpdates`, `incrementActiveChallengeProgress` 삭제 (최경환 리뷰)
-- [ ] **C7 `test`: 챌린지 동시성 · API 호출 검증** — 스크립트 결과를 `todoList.md`에 기록 (T-C1 ~ T-C5)
+- [x] **C1 `docs`: 챌린지 DB 마이그레이션 006 추가** — `006_challenge.sql`, `schema.sql`, `db_design_guide.md`. 로컬 DB에 두 번 실행해 멱등 확인 (T-M1 ~ T-M3)
+- [x] **C2 `feat(challenge)`: 도메인 DTO · Mapper · ErrorCode** — enum(`GoalType`, `ChallengePhase`, 상태), Mapper XML. `MapperXmlLoadTest` 통과 (T-M4), SQL 문자열 테스트
+- [x] **C3 `feat(challenge)`: 개설 · 목록 · 상세 API** — 검증 · 상한 · 자동 참여 · 공식 정렬 · 랭킹 (T-J1, T-J8, T-J9, T-L1 ~ T-L5)
+- [x] **C4 `feat(challenge)`: 참여 · 재참여 · 취소 · 삭제 API** — 잠금 순서 포함 (T-J2 ~ T-J7, T-D1 ~ T-D7)
+- [x] **C5 `feat(challenge)`: ChallengeProgressService 와 진행 원장** — 실시간 반영 · 재동기화 · 보상 훅 (T-P*, T-S*)
+- [x] **C6 `refactor(study)`: 챌린지 자동 반영을 ChallengeProgressService 로 교체** — `StudyLogService`, `WrongNoteService`, `markResolved` 조건, 응답 `challengeUpdates`, `incrementActiveChallengeProgress` 삭제 (최경환 리뷰)
+- [x] **C7 `test`: 챌린지 동시성 · API 호출 검증** — 스크립트 결과를 `todoList.md`에 기록 (T-C1 ~ T-C5)
+  - 결과 (2026-12-14, 로컬 DB · 실제 HTTP 동시 호출): T-C1 원장 1행 · +1, T-C2 +20, T-C3 1명 성공 · 9명 409, T-C4 · T-C5 순서를 바꿔 6회씩 모두 허용 결과 중 하나, 새 교착 없음. API 호출 점검 58/58 통과. 자세한 기록은 `todoList.md` Step 5 (`.gitignore` 대상이라 저장소에는 없음)
 - [ ] **C8 `docs`: 챌린지 명세 · 더미 데이터 갱신** — `api_spec.md`(§4-5 초안), `dummy_data.sql`(§3-6)
 - [ ] **C9 `feat(frontend)`: 공통 토스트와 챌린지 API 모듈** — `stores/toast.js`, `AppToast.vue`, `api/challenge.js`, `utils/challenge.js`
 - [ ] **C10 `feat(frontend)`: 챌린지 목록 · 상세 · 개설 화면** — 라우트 · 가드, 컴포넌트 5개 (T-F2, T-F3)
