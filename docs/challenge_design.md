@@ -593,7 +593,8 @@ resources/mapper/challenge/ChallengeMapper.xml, ChallengeProgressMapper.xml
     "joinedAt": "...", "countingSince": "...", "completedAt": null,
     "rank": 3,
     "activityDates": ["2026-12-10", "2026-12-12"],   // 원장 activity_date (출석 캘린더)
-    "countedToday": 2                                 // 오늘 인정된 단위 수
+    "countedToday": 2,                                // 오늘 인정된 단위 수
+    "legacyCount": 0                                  // 날짜 없는 레거시 원장(L:n) 수 → "이전 기록 n개" (12-2 ②)
   },
   "ranking": [   // DROPPED 제외, 탈퇴 회원 제외, 상위 50명
     { "rank": 1, "member": { "memberId": 31, "nickname": "...", "withdrawn": false },
@@ -1442,6 +1443,14 @@ class NoRewardPolicy implements ChallengeRewardPolicy {
 ### 12-1. 확정 (2026-12-14)
 
 Q1 ~ Q15 모두 위 권장안으로 확정했다. 덧붙인 결정: Q2 → §4-5 문구를 `api_spec.md`에 반영, Q4 → 탈퇴 회원은 랭킹 · 참여 수에서 제외, Q7 → 더미 챌린지 1은 `WRONG_RESOLVE`, 기존 DB는 `L:n`으로 8 · 5 보존, Q12 → 최경환 담당 화면 · 문서 수정을 이번 MR에 포함하고 리뷰 요청, Q14 → §10에 빠진 테스트 항목 추가.
+
+### 12-2. 구현 중 보완 (2026-12-14, 사용자 승인)
+
+| # | 설계 원문 | 보완 | 이유 |
+| :-: | :-- | :-- | :-- |
+| ① | §5-4 백필 `INSERT IGNORE … SELECT` | 일반 `SELECT`(잠금 없음)로 단위를 고른 뒤 `INSERT IGNORE … VALUES`. 원장 수 재집계 `COUNT(*)`는 `FOR SHARE` | REPEATABLE READ의 `INSERT … SELECT`는 `study_log_detail`에 공유 next-key 잠금을 건다. 같은 회원의 제출(디테일 INSERT → 참여 행 대기)과 재동기화(참여 행 잠금 → 그 디테일 S 잠금 대기)가 겹치면 교착. 재집계를 일반 읽기로 하면 스냅샷 때문에 값이 줄 수 있다 |
+| ② | §8-4 "이전 기록 n개" (§4-4 응답에 개수 없음) | 상세 `myParticipation.legacyCount` 선택 필드(기본 0) | 화면이 레거시 원장 수를 계산할 방법이 없음 |
+| ③ | §3-6 더미 `W:1`, `W:2`, `W:5` | 챌린지 1(`WRONG_RESOLVE`) 참여자 진행도 0, 예시 진행도는 실제 풀이 기록이 있는 챌린지 2 ~ 4에 `P:` / `D:` 원장으로 | 회원 2는 오답이 없고 회원 1의 오답은 모두 미극복이라 `W:` 원장과 맞는 값을 만들 수 없음 |
 
 ---
 

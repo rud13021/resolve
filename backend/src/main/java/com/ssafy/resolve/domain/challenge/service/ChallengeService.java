@@ -289,7 +289,8 @@ public class ChallengeService {
                 row.getMyCurrentCount(), row.getTargetCount(), row.getMyProgressRate(),
                 row.getMyJoinedAt(), row.getMyCountingSince(), row.getMyCompletedAt(), rank,
                 challengeMapper.findActivityDates(row.getMyParticipantId()),
-                challengeMapper.countUnitsOn(row.getMyParticipantId(), today));
+                challengeMapper.countUnitsOn(row.getMyParticipantId(), today),
+                challengeMapper.countLegacyUnits(row.getMyParticipantId()));
     }
 
     private ChallengeSummaryResponse toSummary(ChallengeRow row, LocalDate today) {

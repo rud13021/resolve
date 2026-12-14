@@ -36,6 +36,9 @@ public interface ChallengeMapper {
 
     List<LocalDate> findActivityDates(@Param("participantId") Long participantId);
 
+    /** 레거시 원장 (L:n, activity_date 없음) 수 */
+    int countLegacyUnits(@Param("participantId") Long participantId);
+
     int countUnitsOn(@Param("participantId") Long participantId, @Param("date") LocalDate date);
 
     /** math_problems 의 실제 영역 목록 (개설 검증용) */

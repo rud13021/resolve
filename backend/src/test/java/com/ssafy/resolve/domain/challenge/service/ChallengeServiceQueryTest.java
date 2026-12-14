@@ -291,6 +291,7 @@ class ChallengeServiceQueryTest {
         when(mapper.findRankOf(eq(5L), eq(8), isNull())).thenReturn(51);
         when(mapper.findActivityDates(1L)).thenReturn(List.of(TODAY.minusDays(1)));
         when(mapper.countUnitsOn(1L, TODAY)).thenReturn(0);
+        when(mapper.countLegacyUnits(1L)).thenReturn(7);
 
         ChallengeDetailResponse detail = service.getChallenge(5L, ME);
         assertThat(detail.createdByMe()).isTrue();
@@ -298,6 +299,7 @@ class ChallengeServiceQueryTest {
         assertThat(detail.myParticipation().currentCount()).isEqualTo(8);
         assertThat(detail.myParticipation().activityDates()).containsExactly(TODAY.minusDays(1));
         assertThat(detail.myParticipation().countedToday()).isZero();
+        assertThat(detail.myParticipation().legacyCount()).isEqualTo(7);
     }
 
     @Test

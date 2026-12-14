@@ -136,6 +136,12 @@
         ORDER BY activity_date
     </select>
 
+    <select id="countLegacyUnits" resultType="int">
+        SELECT COUNT(*)
+        FROM challenge_progress_log
+        WHERE participant_id = #{participantId} AND unit_key LIKE 'L:%'
+    </select>
+
     <select id="countUnitsOn" resultType="int">
         SELECT COUNT(*)
         FROM challenge_progress_log
