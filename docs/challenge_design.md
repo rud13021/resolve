@@ -1,6 +1,6 @@
 # 🏆 학습 습관 챌린지 (F1312 ~ F1313) 설계 문서
 
-> **상태**: 승인됨 (구현 중). 브랜치 `feat/challenge`에서 §13 순서대로 구현한다. 문서의 "변경 예정" 표기는 설계 당시 기준이다.
+> **상태**: 승인됨 (구현 완료, 리뷰 대기). 브랜치 `feat/challenge`에서 §13 순서대로 구현했다 (C12 관리자는 하지 않음). 문서의 "변경 예정" 표기는 설계 당시 기준이다.
 > **기준**: 로컬 `main` `f5429cd` (2026-12-14), 로컬 DB `resolve_db` (MySQL 8.4.11) SELECT 조회
 > **담당**: 김영효 · 진행도 자동 반영 교체 부분은 최경환 담당 코드(`domain/study`)를 고친다 (수정 합의됨)
 > **표기**: ✅ 확인함(근거 표시) · ⚠️ 미확인(추측) · 📝 결정 · ❓ 확인 필요(§12)
@@ -1470,6 +1470,6 @@ Q1 ~ Q15 모두 위 권장안으로 확정했다. 덧붙인 결정: Q2 → §4-5
 - [x] **C9 `feat(frontend)`: 공통 토스트와 챌린지 API 모듈** — `stores/toast.js`, `AppToast.vue`, `api/challenge.js`, `utils/challenge.js`
 - [x] **C10 `feat(frontend)`: 챌린지 목록 · 상세 · 개설 화면** — 라우트 · 가드, 컴포넌트 5개 (T-F2, T-F3)
 - [x] **C11 `feat(frontend)`: 제출 토스트 · 홈 배너 · 대시보드 챌린지 뱃지** — `badges.js`, "38종" → "42종" (§7-4) (최경환 리뷰)
-- [ ] **C12 `feat(admin)` (선택): 공식 챌린지 개설 · 수정 · 강제 삭제 API**
-- [ ] **C13 `docs`: todoList Step 5 · 7 · 8 갱신**
-- [ ] 마무리 검사: 백엔드 `./gradlew test`, 프론트 `npx vite build && npx oxlint . && npx eslint .` (T-F1)
+- [ ] **C12 `feat(admin)` (선택): 공식 챌린지 개설 · 수정 · 강제 삭제 API** — 이번 작업에서 하지 않음 (선택 항목, T-D6 미확인)
+- [x] **C13 `docs`: todoList Step 5 · 7 · 8 갱신**
+- [x] 마무리 검사: 백엔드 `./gradlew test`, 프론트 `npx vite build && npx oxlint . && npx eslint .` (T-F1) — 2026-12-14 통과 (백엔드 338건)
