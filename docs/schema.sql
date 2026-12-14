@@ -15,6 +15,7 @@ DROP TABLE IF EXISTS ai_weekly_report;
 DROP TABLE IF EXISTS ai_coaching_log;
 DROP TABLE IF EXISTS comment;
 DROP TABLE IF EXISTS board;
+DROP TABLE IF EXISTS challenge_progress_log;
 DROP TABLE IF EXISTS challenge_participant;
 DROP TABLE IF EXISTS challenge;
 DROP TABLE IF EXISTS study_log_detail;
@@ -202,14 +203,22 @@ CREATE TABLE challenge (
     creator_id   BIGINT       NOT NULL COMMENT '개설자 회원 ID',
     title        VARCHAR(150) NOT NULL COMMENT '챌린지명',
     description  TEXT         NULL     COMMENT '챌린지 설명 및 규칙',
-    category     VARCHAR(50)  NULL     COMMENT '대상 영역 (전체/기하/함수/오답격파 등)',
-    target_count INT          NOT NULL COMMENT '목표 문항 수 또는 목표 일수',
+    category     VARCHAR(50)  NOT NULL DEFAULT '전체' COMMENT '대상 영역 (전체 또는 math_problems.category 값, 영역 필터 전용)',
+    goal_type    VARCHAR(20)  NOT NULL DEFAULT 'SOLVE_COUNT' COMMENT '목표 유형 (SOLVE_COUNT/CORRECT_COUNT/STUDY_DAYS/WRONG_RESOLVE)',
+    target_count INT          NOT NULL COMMENT '목표 수치 (서로 다른 문제 수 / 정답 문제 수 / 인정 일수 / 극복 오답 수)',
+    daily_min    INT          NULL     COMMENT 'STUDY_DAYS 하루 인정 기준 (서로 다른 문제 수, 다른 유형은 NULL)',
+    max_participants INT      NULL     COMMENT '정원 (NULL: 제한 없음)',
     image_url    VARCHAR(500) NULL     COMMENT '챌린지 배너 이미지 URL',
     start_date   DATE         NOT NULL COMMENT '시작일',
     end_date     DATE         NOT NULL COMMENT '종료일',
+    is_official  TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '공식 챌린지 여부 (1: 목록 상단 고정)',
     created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (challenge_id),
     INDEX idx_challenge_dates (start_date, end_date),
+    INDEX idx_challenge_list (is_official, end_date, start_date),
+    CONSTRAINT chk_challenge_goal_type CHECK (goal_type IN ('SOLVE_COUNT','CORRECT_COUNT','STUDY_DAYS','WRONG_RESOLVE')),
+    CONSTRAINT chk_challenge_target CHECK (target_count > 0),
+    CONSTRAINT chk_challenge_period CHECK (end_date >= start_date),
     CONSTRAINT fk_challenge_creator FOREIGN KEY (creator_id)
         REFERENCES member (member_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
@@ -222,16 +231,34 @@ CREATE TABLE challenge_participant (
     current_count  INT          NOT NULL DEFAULT 0 COMMENT '현재 달성 수치',
     progress_rate  DECIMAL(5,2) NOT NULL DEFAULT 0.00 COMMENT '달성률 (0.00 ~ 100.00)',
     status         VARCHAR(20)  NOT NULL DEFAULT 'IN_PROGRESS' COMMENT '상태 (IN_PROGRESS/COMPLETED/DROPPED)',
-    joined_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    joined_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '최초 참여 시각',
+    counting_since DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '집계 시작 시각 (참여 · 재참여 시각)',
+    completed_at   DATETIME     NULL     COMMENT '목표 도달 시각 (COMPLETED 일 때만)',
+    dropped_at     DATETIME     NULL     COMMENT '참여 취소 시각 (DROPPED 일 때만)',
     PRIMARY KEY (participant_id),
     UNIQUE KEY uk_challenge_member (challenge_id, member_id),
-    INDEX idx_cp_member (member_id),
+    INDEX idx_cp_member_status (member_id, status),
     CONSTRAINT fk_cp_challenge FOREIGN KEY (challenge_id)
         REFERENCES challenge (challenge_id) ON DELETE CASCADE,
     CONSTRAINT fk_cp_member FOREIGN KEY (member_id)
         REFERENCES member (member_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='챌린지 참여 및 달성도';
+
+CREATE TABLE challenge_progress_log (
+    progress_id      BIGINT      NOT NULL AUTO_INCREMENT,
+    participant_id   BIGINT      NOT NULL COMMENT '참여 ID',
+    unit_key         VARCHAR(40) NOT NULL COMMENT '중복 방지 단위 (P:문제ID / D:yyyy-MM-dd / W:detailID / L:n 레거시)',
+    activity_date    DATE        NULL     COMMENT '인정된 활동 날짜(KST). 출석 캘린더용. 레거시 행은 NULL',
+    source_detail_id BIGINT      NULL     COMMENT '인정 근거 풀이 ID (이력용, FK 없음)',
+    counted_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '반영 시각',
+    PRIMARY KEY (progress_id),
+    UNIQUE KEY uk_progress_unit (participant_id, unit_key),
+    INDEX idx_progress_activity (participant_id, activity_date),
+    CONSTRAINT fk_progress_participant FOREIGN KEY (participant_id)
+        REFERENCES challenge_participant (participant_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='챌린지 진행 원장 (인정 단위 1건 = 1행, 중복 방지)';
 
 -- ============================================================================
 -- 5. 수학 질문방 & 풀이 공유 커뮤니티 (F1314 ~ F1315)
