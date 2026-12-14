@@ -32,8 +32,4 @@ public interface StudyLogMapper {
     int deleteLog(@Param("logId") Long logId);
 
     int insertDetail(StudyLogDetail detail);
-
-    int incrementActiveChallengeProgress(
-            @Param("memberId") Long memberId,
-            @Param("category") String category);
 }

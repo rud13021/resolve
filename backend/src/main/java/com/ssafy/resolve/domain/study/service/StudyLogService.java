@@ -1,5 +1,7 @@
 package com.ssafy.resolve.domain.study.service;
 
+import com.ssafy.resolve.domain.challenge.dto.ChallengeUpdateResponse;
+import com.ssafy.resolve.domain.challenge.service.ChallengeProgressService;
 import com.ssafy.resolve.domain.problem.dto.ProblemDetailResponse;
 import com.ssafy.resolve.domain.problem.mapper.ProblemMapper;
 import com.ssafy.resolve.domain.study.dto.DiagnosticSubmitRequest;
@@ -33,6 +35,7 @@ public class StudyLogService {
 
     private final StudyLogMapper studyLogMapper;
     private final ProblemMapper problemMapper;
+    private final ChallengeProgressService challengeProgressService;
 
     public List<StudyLogSummaryResponse> getMyLogs(Long memberId, LocalDate fromDate, LocalDate toDate) {
         return studyLogMapper.findLogsByMember(memberId, fromDate, toDate);
@@ -107,7 +110,9 @@ public class StudyLogService {
                 .solvedSeconds(request.solvedSeconds())
                 .build();
         studyLogMapper.insertDetail(detail);
-        studyLogMapper.incrementActiveChallengeProgress(memberId, problem.category());
+        // 챌린지 진행도: 같은 트랜잭션에서 반영한다. (중복 방지 · 영역 · 기간 판정은 ChallengeProgressService)
+        List<ChallengeUpdateResponse> challengeUpdates = challengeProgressService.onProblemSubmitted(
+                memberId, detail.getDetailId(), problem.problemId(), problem.category(), correct);
 
         return new ProblemSubmitResponse(
                 detail.getDetailId(),
@@ -119,7 +124,8 @@ public class StudyLogService {
                 wrongNote,
                 problem.solution(),
                 problem.conceptId(),
-                problem.conceptName()
+                problem.conceptName(),
+                challengeUpdates
         );
     }
 

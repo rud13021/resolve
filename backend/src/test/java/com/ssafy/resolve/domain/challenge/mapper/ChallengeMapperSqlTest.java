@@ -156,4 +156,13 @@ class ChallengeMapperSqlTest {
                 .contains("FALSE AS followed_by_me, FALSE AS follows_me")
                 .endsWith("ORDER BY ranked.`rank` ASC, ranked.joined_at ASC, ranked.member_id ASC LIMIT ?");
     }
+
+    // T-P10 (P3 수정): 이미 극복한 오답은 0행 → 챌린지에 다시 반영하지 않는다. 옛 자동 증가 SQL 은 사라졌다.
+    @Test
+    void 극복_처리는_처음_한_번만_1행이고_옛_자동_증가_SQL_은_없다() {
+        assertThat(sql("com.ssafy.resolve.domain.study.mapper.WrongNoteMapper.markResolved", params("detailId", 1L)))
+                .isEqualTo("UPDATE study_log_detail SET is_resolved = 1 WHERE detail_id = ? AND is_resolved = 0");
+        assertThat(configuration.getMappedStatementNames())
+                .noneMatch(name -> name.contains("incrementActiveChallengeProgress"));
+    }
 }
