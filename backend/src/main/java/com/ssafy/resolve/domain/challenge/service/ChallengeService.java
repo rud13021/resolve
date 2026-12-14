@@ -4,6 +4,8 @@ import com.ssafy.resolve.domain.board.dto.WriterResponse;
 import com.ssafy.resolve.domain.challenge.dto.Challenge;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeCreateRequest;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeDetailResponse;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeJoinResponse;
+import com.ssafy.resolve.domain.challenge.dto.ChallengeLeaveResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeParticipant;
 import com.ssafy.resolve.domain.challenge.dto.ChallengePhase;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeRow;
@@ -32,7 +34,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-/** F1312 ~ F1313 챌린지 개설 · 목록 · 상세 (설계 §4, §6) */
+/**
+ * F1312 ~ F1313 챌린지 개설 · 목록 · 상세 · 삭제 · 참여 · 취소 (설계 §4, §6).
+ * 쓰기 경로의 잠금 순서는 challenge → challenge_participant → challenge_progress_log 로 모두 같다 (§5-5).
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -315,6 +320,103 @@ public class ChallengeService {
             case UPCOMING -> ChronoUnit.DAYS.between(today, row.getStartDate());
             case ENDED -> 0;
         };
+    }
+
+    // ------------------------------------------------------------------ 참여 · 취소 · 삭제
+
+    /**
+     * F1313 참여 · 재참여 (설계 §6-1). 판정 순서: 존재(404) → 종료(409) → 내 상태(409) → 참여 상한(409) → 정원(409).
+     * 취소(DROPPED)했던 참여는 같은 행을 되살린다: 진행도 유지, counting_since = 지금.
+     * 잠금: challenge FOR UPDATE (정원 판정 직렬화) → 내 참여 행 FOR UPDATE.
+     */
+    @Transactional
+    public ChallengeJoinResponse join(Long memberId, Long challengeId) {
+        memberService.getActiveMember(memberId);
+        Challenge challenge = challengeMapper.lockForUpdate(challengeId);
+        if (challenge == null) {
+            throw new BusinessException(ErrorCode.CHALLENGE_NOT_FOUND);
+        }
+        LocalDate today = ChallengeTime.today(clock);
+        if (challenge.phase(today) == ChallengePhase.ENDED) {
+            throw new BusinessException(ErrorCode.CHALLENGE_ENDED);
+        }
+        ChallengeParticipant mine = challengeMapper.lockParticipant(challengeId, memberId);
+        if (mine != null && mine.statusEnum() != ParticipantStatus.DROPPED) {
+            throw new BusinessException(ErrorCode.ALREADY_JOINED_CHALLENGE);
+        }
+        if (challengeMapper.countActiveJoins(memberId, today) >= MAX_ACTIVE_JOINS) {
+            throw new BusinessException(ErrorCode.CHALLENGE_JOIN_LIMIT_EXCEEDED);
+        }
+        if (challenge.getMaxParticipants() != null
+                && challengeMapper.countSeatsForShare(challengeId) >= challenge.getMaxParticipants()) {
+            throw new BusinessException(ErrorCode.CHALLENGE_FULL);
+        }
+
+        LocalDateTime now = ChallengeTime.now(clock);
+        if (mine == null) {
+            ChallengeParticipant created = ChallengeParticipant.builder()
+                    .challengeId(challengeId)
+                    .memberId(memberId)
+                    .joinedAt(now)
+                    .countingSince(now)
+                    .build();
+            challengeMapper.insertParticipant(created);
+            return new ChallengeJoinResponse(created.getParticipantId(), ParticipantStatus.IN_PROGRESS.name(),
+                    0, ChallengeParticipant.progressRate(0, challenge.getTargetCount()), false);
+        }
+        challengeMapper.rejoinParticipant(mine.getParticipantId(), now);
+        return new ChallengeJoinResponse(mine.getParticipantId(), ParticipantStatus.IN_PROGRESS.name(),
+                mine.getCurrentCount(), mine.getProgressRate(), true);
+    }
+
+    /**
+     * F1313 참여 취소 (설계 §6-2). 진행도 · 원장은 남기고 DROPPED 로 바꾼다. 개설자도 취소할 수 있다(소유권은 유지, Q3).
+     * 잠금: challenge FOR SHARE → 내 참여 행 FOR UPDATE.
+     */
+    @Transactional
+    public ChallengeLeaveResponse leave(Long memberId, Long challengeId) {
+        memberService.getActiveMember(memberId);
+        Challenge challenge = challengeMapper.lockForShare(challengeId);
+        if (challenge == null) {
+            throw new BusinessException(ErrorCode.CHALLENGE_NOT_FOUND);
+        }
+        ChallengeParticipant mine = challengeMapper.lockParticipant(challengeId, memberId);
+        if (mine == null) {
+            throw new BusinessException(ErrorCode.CHALLENGE_PARTICIPANT_NOT_FOUND);
+        }
+        switch (mine.statusEnum()) {
+            case COMPLETED -> throw new BusinessException(ErrorCode.CHALLENGE_ALREADY_COMPLETED);
+            case DROPPED -> throw new BusinessException(ErrorCode.CHALLENGE_NOT_IN_PROGRESS);
+            case IN_PROGRESS -> {
+                if (challenge.phase(ChallengeTime.today(clock)) == ChallengePhase.ENDED) {
+                    throw new BusinessException(ErrorCode.CHALLENGE_ENDED);
+                }
+            }
+        }
+        challengeMapper.dropParticipant(mine.getParticipantId(), ChallengeTime.now(clock));
+        return new ChallengeLeaveResponse(ParticipantStatus.DROPPED.name(), mine.getCurrentCount(),
+                mine.getProgressRate());
+    }
+
+    /**
+     * F1312 챌린지 삭제 (개설자 본인, 설계 §6-4). 판정 순서: 존재(404) → 개설자(403) → 다른 참여자 기여(409).
+     * 기여 = 개설자 외 참여자의 current_count > 0 (DROPPED 포함). 없으면 참여 행 · 원장이 CASCADE 로 함께 지워진다.
+     * 잠금: challenge FOR UPDATE → 참여 행 FOR UPDATE (판정 뒤 새 기여가 끼어들지 못하게).
+     */
+    @Transactional
+    public void deleteChallenge(Long memberId, Long challengeId) {
+        memberService.getActiveMember(memberId);
+        Challenge challenge = challengeMapper.lockForUpdate(challengeId);
+        if (challenge == null) {
+            throw new BusinessException(ErrorCode.CHALLENGE_NOT_FOUND);
+        }
+        if (!challenge.getCreatorId().equals(memberId)) {
+            throw new BusinessException(ErrorCode.NOT_CHALLENGE_CREATOR);
+        }
+        if (challengeMapper.countOtherContributorsForUpdate(challengeId, memberId) > 0) {
+            throw new BusinessException(ErrorCode.CHALLENGE_HAS_CONTRIBUTIONS);
+        }
+        challengeMapper.deleteChallenge(challengeId);
     }
 
     static String displayStatus(String storedStatus, ChallengePhase phase) {
