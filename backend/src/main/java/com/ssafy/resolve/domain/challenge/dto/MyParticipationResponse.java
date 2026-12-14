@@ -1,0 +1,27 @@
+package com.ssafy.resolve.domain.challenge.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 상세의 내 참여 (설계 §4-4).
+ * rank: 랭킹 순위 (DROPPED 면 null). activityDates: 원장에 인정된 활동 날짜(출석 캘린더, 레거시 행은 날짜가 없어 빠진다).
+ * countedToday: 오늘 인정된 단위 수.
+ */
+public record MyParticipationResponse(
+        Long participantId,
+        String status,
+        String displayStatus,
+        int currentCount,
+        int targetCount,
+        BigDecimal progressRate,
+        LocalDateTime joinedAt,
+        LocalDateTime countingSince,
+        LocalDateTime completedAt,
+        Integer rank,
+        List<LocalDate> activityDates,
+        int countedToday
+) {
+}

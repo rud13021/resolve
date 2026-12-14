@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.challenge.mapper.ChallengeProgressMapper">
+
+    <!-- ① 대상 챌린지 잠금: 내가 IN_PROGRESS 로 참여 중이고, 오늘이 기간 안이고, 유형 · 영역이 맞는 챌린지.
+            하위 쿼리는 잠그지 않는다(바깥 잠금 절은 하위 쿼리 테이블에 적용되지 않음). 잠금 순서: challenge → participant -->
+    <select id="lockActiveChallenges" resultType="Challenge">
+        SELECT c.challenge_id, c.creator_id, c.title, c.category, c.goal_type, c.target_count, c.daily_min,
+               c.start_date, c.end_date, c.is_official AS official
+        FROM challenge c
+        WHERE c.challenge_id IN (SELECT cp.challenge_id FROM challenge_participant cp
+                                 WHERE cp.member_id = #{memberId} AND cp.status = 'IN_PROGRESS')
+          AND #{today} BETWEEN c.start_date AND c.end_date
+          AND c.goal_type IN
+          <foreach collection="goalTypes" item="t" open="(" separator="," close=")">#{t}</foreach>
+          AND (c.category = '전체' OR c.category = #{category})
+        ORDER BY c.challenge_id
+        FOR SHARE
+    </select>
+
+    <!-- ② 내 참여 행 잠금 (상태를 잠근 뒤 다시 확인) -->
+    <select id="lockMyParticipations" resultType="ChallengeParticipant">
+        SELECT participant_id, challenge_id, member_id, current_count, progress_rate, status,
+               joined_at, counting_since, completed_at, dropped_at
+        FROM challenge_participant
+        WHERE member_id = #{memberId} AND status = 'IN_PROGRESS'
+          AND challenge_id IN
+          <foreach collection="challengeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY challenge_id
+        FOR UPDATE
+    </select>
+
+    <!-- STUDY_DAYS: [from, to) 사이 서로 다른 문제 수 (from = max(그날 00:00, counting_since), to = 다음 날 00:00) -->
+    <select id="countDistinctProblemsOn" resultType="int">
+        SELECT COUNT(DISTINCT d.problem_id)
+        FROM study_log_detail d
+        <if test="category != null">JOIN math_problems p ON p.problem_id = d.problem_id</if>
+        WHERE d.member_id = #{memberId}
+          AND d.solved_at &gt;= #{from}
+          AND d.solved_at &lt; #{to}
+          <if test="category != null">AND p.category = #{category}</if>
+    </select>
+
+    <!-- ③ 원장: 새 단위면 1, 이미 있으면 0 (uk_progress_unit) -->
+    <insert id="insertProgressIgnore">
+        INSERT IGNORE INTO challenge_progress_log (participant_id, unit_key, activity_date, source_detail_id)
+        VALUES (#{participantId}, #{unitKey}, #{activityDate}, #{sourceDetailId})
+    </insert>
+
+    <!-- ④ 진행도 반영: 값은 잠근 행을 보고 Java 에서 계산해 넘긴다 (단일 테이블 UPDATE, P5 회피) -->
+    <update id="updateProgress">
+        UPDATE challenge_participant
+        SET current_count = #{currentCount},
+            progress_rate = #{progressRate},
+            status        = #{status},
+            completed_at  = #{completedAt}
+        WHERE participant_id = #{participantId} AND status = 'IN_PROGRESS'
+    </update>
+
+    <!-- 재동기화 SOLVE_COUNT / CORRECT_COUNT 단위: 문제별 첫 풀이. 일반 읽기(잠그지 않음)로 고른 뒤 INSERT IGNORE 한다. -->
+    <select id="findProblemUnits" resultType="ProgressUnit">
+        SELECT CONCAT('P:', d.problem_id) AS unit_key, DATE(MIN(d.solved_at)) AS activity_date,
+               MIN(d.detail_id) AS source_detail_id
+        FROM study_log_detail d
+        <if test="category != null">JOIN math_problems p ON p.problem_id = d.problem_id</if>
+        WHERE d.member_id = #{memberId}
+          AND d.solved_at &gt;= #{from} AND d.solved_at &lt; #{to}
+          <if test="correctOnly">AND d.is_correct = 1</if>
+          <if test="category != null">AND p.category = #{category}</if>
+        GROUP BY d.problem_id
+        ORDER BY MIN(d.detail_id)
+    </select>
+
+    <!-- 재동기화 STUDY_DAYS 단위: 그날 서로 다른 문제 dailyMin 개 이상 -->
+    <select id="findDayUnits" resultType="ProgressUnit">
+        SELECT CONCAT('D:', DATE(d.solved_at)) AS unit_key, DATE(d.solved_at) AS activity_date,
+               MIN(d.detail_id) AS source_detail_id
+        FROM study_log_detail d
+        <if test="category != null">JOIN math_problems p ON p.problem_id = d.problem_id</if>
+        WHERE d.member_id = #{memberId}
+          AND d.solved_at &gt;= #{from} AND d.solved_at &lt; #{to}
+          <if test="category != null">AND p.category = #{category}</if>
+        GROUP BY DATE(d.solved_at)
+        HAVING COUNT(DISTINCT d.problem_id) &gt;= #{dailyMin}
+        ORDER BY DATE(d.solved_at)
+    </select>
+
+    <insert id="insertProgressUnitsIgnore">
+        INSERT IGNORE INTO challenge_progress_log (participant_id, unit_key, activity_date, source_detail_id)
+        VALUES
+        <foreach collection="units" item="u" separator=",">
+            (#{participantId}, #{u.unitKey}, #{u.activityDate}, #{u.sourceDetailId})
+        </foreach>
+    </insert>
+
+    <!-- 잠금 읽기: 내 참여 행을 잠그기 전에 커밋된 원장 행까지 센다 (일반 읽기는 스냅샷이라 값이 줄어들 수 있다) -->
+    <select id="countProgress" resultType="int">
+        SELECT COUNT(*) FROM challenge_progress_log WHERE participant_id = #{participantId} FOR SHARE
+    </select>
+</mapper>

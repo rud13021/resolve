@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.challenge.mapper.ChallengeMapper">
+
+    <!-- 참여 인원 · 랭킹에 넣는 참여: IN_PROGRESS + COMPLETED, 탈퇴 회원(INACTIVE) 제외 (설계 §4-4, Q4) -->
+    <sql id="seatedParticipant">
+        cp.status IN ('IN_PROGRESS', 'COMPLETED')
+        AND EXISTS (SELECT 1 FROM member pm WHERE pm.member_id = cp.member_id AND pm.status &lt;&gt; 'INACTIVE')
+    </sql>
+
+    <sql id="phaseCondition">
+        <choose>
+            <when test="phase == 'UPCOMING'">AND c.start_date &gt; #{today}</when>
+            <when test="phase == 'ENDED'">AND c.end_date &lt; #{today}</when>
+            <when test="phase == 'ONGOING'">AND c.start_date &lt;= #{today} AND c.end_date &gt;= #{today}</when>
+        </choose>
+    </sql>
+
+    <sql id="searchWhere">
+        <where>
+            <include refid="phaseCondition"/>
+            <if test="category != null">AND c.category = #{category}</if>
+            <if test="goalType != null">AND c.goal_type = #{goalType}</if>
+            <if test="joinedMemberId != null">
+                AND EXISTS (SELECT 1 FROM challenge_participant jp
+                            WHERE jp.challenge_id = c.challenge_id AND jp.member_id = #{joinedMemberId}
+                            <if test="myStatus != null">AND jp.status = #{myStatus}</if>)
+            </if>
+        </where>
+    </sql>
+
+    <!-- 목록 · 상세 공통 컬럼. 개설자 닉네임은 게시글 작성자와 같은 규칙 (탈퇴 → "탈퇴한 회원") -->
+    <sql id="rowColumns">
+        c.challenge_id, c.creator_id, c.title, c.category, c.goal_type, c.target_count, c.daily_min,
+        c.max_participants, c.image_url, c.start_date, c.end_date, c.is_official AS official, c.created_at,
+        <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS creator_nickname,
+        (m.status = 'INACTIVE') AS creator_withdrawn,
+        (SELECT COUNT(*) FROM challenge_participant cp
+         WHERE cp.challenge_id = c.challenge_id AND <include refid="seatedParticipant"/>) AS participant_count,
+        <choose>
+            <when test="viewerId != null">
+                mine.participant_id AS my_participant_id, mine.status AS my_status,
+                mine.current_count AS my_current_count, mine.progress_rate AS my_progress_rate,
+                mine.joined_at AS my_joined_at, mine.counting_since AS my_counting_since,
+                mine.completed_at AS my_completed_at
+            </when>
+            <otherwise>
+                NULL AS my_participant_id
+            </otherwise>
+        </choose>
+    </sql>
+
+    <sql id="rowJoins">
+        JOIN member m ON m.member_id = c.creator_id
+        <if test="viewerId != null">
+            LEFT JOIN challenge_participant mine
+                   ON mine.challenge_id = c.challenge_id AND mine.member_id = #{viewerId}
+        </if>
+    </sql>
+
+    <!-- 공식 챌린지를 먼저, 그다음 진행 중은 종료 임박순 · 시작 전은 시작 임박순 · 끝난 것은 최근 종료순 -->
+    <select id="findAll" resultType="ChallengeRow">
+        SELECT <include refid="rowColumns"/>
+        FROM challenge c
+        <include refid="rowJoins"/>
+        <include refid="searchWhere"/>
+        ORDER BY c.is_official DESC,
+        <choose>
+            <when test="phase == 'UPCOMING'">c.start_date ASC,</when>
+            <when test="phase == 'ENDED'">c.end_date DESC,</when>
+            <when test="phase == 'ONGOING'">c.end_date ASC,</when>
+            <otherwise>
+                CASE WHEN c.start_date &gt; #{today} THEN 1 WHEN c.end_date &lt; #{today} THEN 2 ELSE 0 END ASC,
+                c.end_date ASC,
+            </otherwise>
+        </choose>
+                 c.challenge_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        FROM challenge c
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="findDetail" resultType="ChallengeRow">
+        SELECT <include refid="rowColumns"/>, c.description
+        FROM challenge c
+        <include refid="rowJoins"/>
+        WHERE c.challenge_id = #{challengeId}
+    </select>
+
+    <select id="findRanking" resultType="RankingRow">
+        SELECT ranked.*
+        FROM (
+            SELECT RANK() OVER (ORDER BY cp.current_count DESC, COALESCE(cp.completed_at, '9999-12-31') ASC) AS `rank`,
+                   cp.member_id, m.nickname, cp.current_count, cp.progress_rate, cp.status, cp.completed_at,
+                   cp.joined_at,
+                   <choose>
+                       <when test="viewerId != null">
+                           (cp.member_id &lt;&gt; #{viewerId}
+                            AND EXISTS (SELECT 1 FROM member_follow mine
+                                        WHERE mine.follower_id = #{viewerId} AND mine.following_id = cp.member_id))
+                               AS followed_by_me,
+                           (cp.member_id &lt;&gt; #{viewerId}
+                            AND EXISTS (SELECT 1 FROM member_follow theirs
+                                        WHERE theirs.follower_id = cp.member_id AND theirs.following_id = #{viewerId}))
+                               AS follows_me
+                       </when>
+                       <otherwise>FALSE AS followed_by_me, FALSE AS follows_me</otherwise>
+                   </choose>
+            FROM challenge_participant cp
+            JOIN member m ON m.member_id = cp.member_id
+            WHERE cp.challenge_id = #{challengeId}
+              AND <include refid="seatedParticipant"/>
+        ) ranked
+        ORDER BY ranked.`rank` ASC, ranked.joined_at ASC, ranked.member_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findRankOf" resultType="int">
+        SELECT COUNT(*) + 1
+        FROM challenge_participant cp
+        WHERE cp.challenge_id = #{challengeId}
+          AND <include refid="seatedParticipant"/>
+          AND (cp.current_count &gt; #{currentCount}
+               OR (cp.current_count = #{currentCount}
+                   AND COALESCE(cp.completed_at, '9999-12-31') &lt; COALESCE(#{completedAt}, '9999-12-31')))
+    </select>
+
+    <select id="findActivityDates" resultType="java.time.LocalDate">
+        SELECT DISTINCT activity_date
+        FROM challenge_progress_log
+        WHERE participant_id = #{participantId} AND activity_date IS NOT NULL
+        ORDER BY activity_date
+    </select>
+
+    <select id="countUnitsOn" resultType="int">
+        SELECT COUNT(*)
+        FROM challenge_progress_log
+        WHERE participant_id = #{participantId} AND activity_date = #{date}
+    </select>
+
+    <select id="findProblemCategories" resultType="string">
+        SELECT DISTINCT category FROM math_problems WHERE category IS NOT NULL ORDER BY category
+    </select>
+
+    <sql id="challengeColumns">
+        challenge_id, creator_id, title, description, category, goal_type, target_count, daily_min,
+        max_participants, image_url, start_date, end_date, is_official AS official, created_at
+    </sql>
+
+    <sql id="participantColumns">
+        participant_id, challenge_id, member_id, current_count, progress_rate, status,
+        joined_at, counting_since, completed_at, dropped_at
+    </sql>
+
+    <select id="findById" resultType="Challenge">
+        SELECT <include refid="challengeColumns"/> FROM challenge WHERE challenge_id = #{challengeId}
+    </select>
+
+    <select id="findParticipant" resultType="ChallengeParticipant">
+        SELECT <include refid="participantColumns"/>
+        FROM challenge_participant
+        WHERE challenge_id = #{challengeId} AND member_id = #{memberId}
+    </select>
+
+    <!-- 잠금 순서 1단계: challenge -->
+    <select id="lockForUpdate" resultType="Challenge">
+        SELECT <include refid="challengeColumns"/> FROM challenge WHERE challenge_id = #{challengeId} FOR UPDATE
+    </select>
+
+    <select id="lockForShare" resultType="Challenge">
+        SELECT <include refid="challengeColumns"/> FROM challenge WHERE challenge_id = #{challengeId} FOR SHARE
+    </select>
+
+    <!-- 잠금 순서 2단계: challenge_participant (내 행) -->
+    <select id="lockParticipant" resultType="ChallengeParticipant">
+        SELECT <include refid="participantColumns"/>
+        FROM challenge_participant
+        WHERE challenge_id = #{challengeId} AND member_id = #{memberId}
+        FOR UPDATE
+    </select>
+
+    <!-- 잠금 읽기라서 그사이 커밋된 참여까지 센다. (참여 경로는 이미 challenge 를 FOR UPDATE 로 잡아 직렬화되어 있다) -->
+    <select id="countSeatsForShare" resultType="int">
+        SELECT COUNT(*)
+        FROM challenge_participant cp
+        WHERE cp.challenge_id = #{challengeId}
+          AND <include refid="seatedParticipant"/>
+        FOR SHARE
+    </select>
+
+    <!-- 삭제 판정: 참여 행을 잠가 판정 뒤 새 기여가 끼어들지 못하게 한다 (설계 §6-4) -->
+    <select id="countOtherContributorsForUpdate" resultType="int">
+        SELECT COUNT(*)
+        FROM challenge_participant
+        WHERE challenge_id = #{challengeId} AND member_id &lt;&gt; #{creatorId} AND current_count &gt; 0
+        FOR UPDATE
+    </select>
+
+    <select id="countOpenCreatedBy" resultType="int">
+        SELECT COUNT(*) FROM challenge
+        WHERE creator_id = #{memberId} AND end_date &gt;= #{today}
+    </select>
+
+    <select id="countActiveJoins" resultType="int">
+        SELECT COUNT(*)
+        FROM challenge_participant cp
+        JOIN challenge c ON c.challenge_id = cp.challenge_id
+        WHERE cp.member_id = #{memberId} AND cp.status = 'IN_PROGRESS' AND c.end_date &gt;= #{today}
+    </select>
+
+    <insert id="insertChallenge" parameterType="Challenge" useGeneratedKeys="true" keyProperty="challengeId">
+        INSERT INTO challenge (creator_id, title, description, category, goal_type, target_count, daily_min,
+                               max_participants, image_url, start_date, end_date, is_official)
+        VALUES (#{creatorId}, #{title}, #{description}, #{category}, #{goalType}, #{targetCount}, #{dailyMin},
+                #{maxParticipants}, #{imageUrl}, #{startDate}, #{endDate}, #{official})
+    </insert>
+
+    <insert id="insertParticipant" parameterType="ChallengeParticipant"
+            useGeneratedKeys="true" keyProperty="participantId">
+        INSERT INTO challenge_participant (challenge_id, member_id, current_count, progress_rate, status,
+                                           joined_at, counting_since)
+        VALUES (#{challengeId}, #{memberId}, 0, 0.00, 'IN_PROGRESS', #{joinedAt}, #{countingSince})
+    </insert>
+
+    <update id="rejoinParticipant">
+        UPDATE challenge_participant
+        SET status = 'IN_PROGRESS', counting_since = #{now}, dropped_at = NULL
+        WHERE participant_id = #{participantId} AND status = 'DROPPED'
+    </update>
+
+    <update id="dropParticipant">
+        UPDATE challenge_participant
+        SET status = 'DROPPED', dropped_at = #{now}
+        WHERE participant_id = #{participantId} AND status = 'IN_PROGRESS'
+    </update>
+
+    <delete id="deleteChallenge">
+        DELETE FROM challenge WHERE challenge_id = #{challengeId}
+    </delete>
+</mapper>
