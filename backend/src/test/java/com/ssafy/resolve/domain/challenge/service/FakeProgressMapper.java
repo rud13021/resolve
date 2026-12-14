@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  * 원장은 (participant_id, unit_key) 유니크 → INSERT IGNORE 는 새 단위일 때만 1 을 돌려준다.
  * calls 에 호출 순서를 남겨 잠금 순서를 검사한다.
  */
-class FakeProgressMapper implements ChallengeProgressMapper {
+public class FakeProgressMapper implements ChallengeProgressMapper {
 
     record Detail(long detailId, long memberId, long problemId, String category, boolean correct,
                   LocalDateTime solvedAt) {

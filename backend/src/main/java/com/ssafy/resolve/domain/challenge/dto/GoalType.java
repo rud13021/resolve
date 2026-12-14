@@ -10,20 +10,33 @@ import java.time.LocalDate;
  * - WRONG_RESOLVE : 오답노트 쌍둥이 극복 성공                → 오답 단위   W:{detailId}
  */
 public enum GoalType {
-    SOLVE_COUNT(500),
-    CORRECT_COUNT(500),
-    STUDY_DAYS(Integer.MAX_VALUE),
-    WRONG_RESOLVE(200);
+    SOLVE_COUNT(500, false),
+    CORRECT_COUNT(500, false),
+    STUDY_DAYS(Integer.MAX_VALUE, true),
+    WRONG_RESOLVE(200, false);
 
-    /** 목표 수치 상한. STUDY_DAYS 는 기간 일수로 따로 제한한다. */
+    /** 목표 수치 상한. 날짜 단위 유형(usesDailyMin)은 기간 일수로 따로 제한한다. */
     private final int maxTarget;
+    /** 날짜 단위 유형: 하루 기준 dailyMin 을 쓰고, 목표 상한이 기간 일수다. */
+    private final boolean dayBased;
 
-    GoalType(int maxTarget) {
+    GoalType(int maxTarget, boolean dayBased) {
         this.maxTarget = maxTarget;
+        this.dayBased = dayBased;
     }
 
     public int maxTarget() {
         return maxTarget;
+    }
+
+    /** 기간 일수까지 반영한 목표 상한 */
+    public int maxTarget(long periodDays) {
+        return dayBased ? (int) Math.min(periodDays, Integer.MAX_VALUE) : maxTarget;
+    }
+
+    /** 하루 기준(dailyMin)을 쓰는 유형인가 */
+    public boolean usesDailyMin() {
+        return dayBased;
     }
 
     /** 생략하면 SOLVE_COUNT. 4종 밖의 값이면 null */

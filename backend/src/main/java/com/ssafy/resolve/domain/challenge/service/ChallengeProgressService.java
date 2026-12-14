@@ -7,11 +7,13 @@ import com.ssafy.resolve.domain.challenge.dto.ChallengePhase;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeProgressResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeUpdateResponse;
 import com.ssafy.resolve.domain.challenge.dto.DisplayStatus;
-import com.ssafy.resolve.domain.challenge.dto.GoalType;
 import com.ssafy.resolve.domain.challenge.dto.ParticipantStatus;
 import com.ssafy.resolve.domain.challenge.dto.ProgressUnit;
 import com.ssafy.resolve.domain.challenge.mapper.ChallengeProgressMapper;
 import com.ssafy.resolve.domain.challenge.service.reward.ChallengeRewardPolicy;
+import com.ssafy.resolve.domain.challenge.service.rule.GoalRule;
+import com.ssafy.resolve.domain.challenge.service.rule.GoalRules;
+import com.ssafy.resolve.domain.challenge.service.rule.ProgressEvent;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -21,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,18 +34,20 @@ import org.springframework.transaction.annotation.Transactional;
  * 영향 행 수가 1일 때만 current_count 를 올린다. 잠금 순서: challenge(FOR SHARE) → 내 참여 행(FOR UPDATE) → 원장.
  */
 @Service
-@RequiredArgsConstructor
 public class ChallengeProgressService {
-
-    private static final List<String> SUBMIT_TYPES_CORRECT = List.of(
-            GoalType.SOLVE_COUNT.name(), GoalType.CORRECT_COUNT.name(), GoalType.STUDY_DAYS.name());
-    private static final List<String> SUBMIT_TYPES_WRONG = List.of(
-            GoalType.SOLVE_COUNT.name(), GoalType.STUDY_DAYS.name());
-    private static final List<String> RESOLVE_TYPES = List.of(GoalType.WRONG_RESOLVE.name());
 
     private final ChallengeProgressMapper progressMapper;
     private final ChallengeRewardPolicy rewardPolicy;
     private final Clock clock;
+    private final GoalRules rules;
+
+    public ChallengeProgressService(ChallengeProgressMapper progressMapper, ChallengeRewardPolicy rewardPolicy,
+                                    Clock clock) {
+        this.progressMapper = progressMapper;
+        this.rewardPolicy = rewardPolicy;
+        this.clock = clock;
+        this.rules = GoalRules.defaults(progressMapper);
+    }
 
     /**
      * 문제 제출 1건 반영 (F1301 · 진단 · 쌍둥이 문제 제출).
@@ -55,15 +58,8 @@ public class ChallengeProgressService {
     @Transactional
     public List<ChallengeUpdateResponse> onProblemSubmitted(Long memberId, Long detailId, Long problemId,
                                                             String category, boolean correct) {
-        LocalDate today = ChallengeTime.today(clock);
-        return apply(memberId, today, correct ? SUBMIT_TYPES_CORRECT : SUBMIT_TYPES_WRONG, category,
-                (challenge, participant) -> switch (challenge.goalTypeEnum()) {
-                    case SOLVE_COUNT, CORRECT_COUNT -> GoalType.problemUnit(problemId);
-                    case STUDY_DAYS -> reachedDailyMin(memberId, challenge, participant, today)
-                            ? GoalType.dayUnit(today) : null;
-                    case WRONG_RESOLVE -> null;
-                },
-                detailId);
+        return apply(ProgressEvent.problemSubmitted(memberId, detailId, problemId, category, correct,
+                ChallengeTime.today(clock)));
     }
 
     /**
@@ -73,21 +69,20 @@ public class ChallengeProgressService {
     @Transactional
     public List<ChallengeUpdateResponse> onWrongNoteResolved(Long memberId, Long wrongDetailId,
                                                              String originalCategory) {
-        LocalDate today = ChallengeTime.today(clock);
-        return apply(memberId, today, RESOLVE_TYPES, originalCategory,
-                (challenge, participant) -> GoalType.wrongNoteUnit(wrongDetailId), wrongDetailId);
+        return apply(ProgressEvent.wrongNoteResolved(memberId, wrongDetailId, originalCategory,
+                ChallengeTime.today(clock)));
     }
 
-    @FunctionalInterface
-    private interface UnitResolver {
-        /** 이 챌린지에 넣을 단위 키. 인정 조건을 못 채웠으면 null */
-        String unitOf(Challenge challenge, ChallengeParticipant participant);
-    }
-
-    private List<ChallengeUpdateResponse> apply(Long memberId, LocalDate today, List<String> goalTypes,
-                                                String category, UnitResolver resolver, Long sourceDetailId) {
+    /** 사건 1건을 그 사건을 듣는 유형의 내 진행 중 챌린지에 반영한다. 유형별 차이는 GoalRule 이 정한다. */
+    private List<ChallengeUpdateResponse> apply(ProgressEvent event) {
+        List<String> goalTypes = rules.typesListeningTo(event);
+        if (goalTypes.isEmpty()) {
+            return List.of();
+        }
+        Long memberId = event.memberId();
         // ① 대상 챌린지 공유 잠금 (challenge_id 순)
-        List<Challenge> challenges = progressMapper.lockActiveChallenges(memberId, today, goalTypes, category);
+        List<Challenge> challenges = progressMapper.lockActiveChallenges(memberId, event.today(), goalTypes,
+                event.category());
         if (challenges.isEmpty()) {
             return List.of();
         }
@@ -103,32 +98,25 @@ public class ChallengeProgressService {
             if (participant == null) {
                 continue;
             }
-            String unitKey = resolver.unitOf(challenge, participant);
+            GoalRule rule = rules.of(challenge.goalTypeEnum());
+            String unitKey = rule.unitOf(event, challenge, participant);
             if (unitKey == null) {
                 continue;
             }
             // ③ 원장: 새 단위일 때만 1
             int inserted = progressMapper.insertProgressIgnore(
-                    participant.getParticipantId(), unitKey, today, sourceDetailId);
+                    participant.getParticipantId(), unitKey, event.today(), event.sourceDetailId());
             if (inserted != 1) {
                 continue;
             }
-            // ④ 진행도 +1 (목표에서 멈춤)
-            updates.add(advance(challenge, participant,
-                    Math.min(participant.getCurrentCount() + 1, challenge.getTargetCount())));
+            // ④ 진행도 반영 (목표에서 멈춤, 줄지 않음)
+            int next = Math.min(rule.countAfterInsert(challenge, participant), challenge.getTargetCount());
+            if (next <= participant.getCurrentCount()) {
+                continue;
+            }
+            updates.add(advance(challenge, participant, next));
         }
         return updates;
-    }
-
-    /** STUDY_DAYS: 오늘 [max(00:00, counting_since), 내일 00:00) 사이 서로 다른 문제 수가 dailyMin 이상인가 */
-    private boolean reachedDailyMin(Long memberId, Challenge challenge, ChallengeParticipant participant,
-                                    LocalDate today) {
-        LocalDateTime dayStart = today.atStartOfDay();
-        LocalDateTime from = later(dayStart, participant.getCountingSince());
-        int distinct = progressMapper.countDistinctProblemsOn(memberId, from, today.plusDays(1).atStartOfDay(),
-                challenge.categoryFilter());
-        int dailyMin = challenge.getDailyMin() == null ? 1 : challenge.getDailyMin();
-        return distinct >= dailyMin;
     }
 
     /** 진행도 UPDATE. 이번에 목표에 닿으면 COMPLETED + completed_at, 보상 훅 1번. */
@@ -163,20 +151,16 @@ public class ChallengeProgressService {
         LocalDateTime to = now.isBefore(periodEnd) ? now.plusSeconds(1) : periodEnd;
 
         int added = 0;
-        GoalType type = challenge.goalTypeEnum();
-        if (from.isBefore(to) && type != GoalType.WRONG_RESOLVE) {
-            List<ProgressUnit> units = type == GoalType.STUDY_DAYS
-                    ? progressMapper.findDayUnits(participant.getMemberId(), from, to, challenge.categoryFilter(),
-                            challenge.getDailyMin() == null ? 1 : challenge.getDailyMin())
-                    : progressMapper.findProblemUnits(participant.getMemberId(), from, to,
-                            type == GoalType.CORRECT_COUNT, challenge.categoryFilter());
+        GoalRule rule = rules.of(challenge.goalTypeEnum());
+        if (from.isBefore(to)) {
+            List<ProgressUnit> units = rule.resyncUnits(challenge, participant, from, to);
             if (!units.isEmpty()) {
                 added = progressMapper.insertProgressUnitsIgnore(participant.getParticipantId(), units);
             }
         }
 
         int target = challenge.getTargetCount();
-        int nextCount = Math.min(progressMapper.countProgress(participant.getParticipantId()), target);
+        int nextCount = Math.min(rule.measure(challenge, participant), target);
         ChallengePhase phase = challenge.phase(today);
         if (nextCount == participant.getCurrentCount() && nextCount < target) {
             return toProgressResponse(challenge, participant, phase, added, false);

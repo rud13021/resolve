@@ -118,7 +118,7 @@ public class ChallengeService {
                     "기간은 시작일부터 1 ~ 90일로 정해 주세요.", "endDate");
         }
 
-        int maxTarget = goalType == GoalType.STUDY_DAYS ? (int) periodDays : goalType.maxTarget();
+        int maxTarget = goalType.maxTarget(periodDays);
         int target = request.targetCount();
         if (target < 1 || target > maxTarget) {
             throw new BusinessException(ErrorCode.INVALID_CHALLENGE_TARGET,
@@ -126,7 +126,7 @@ public class ChallengeService {
         }
 
         Integer dailyMin = null;
-        if (goalType == GoalType.STUDY_DAYS) {
+        if (goalType.usesDailyMin()) {
             dailyMin = request.dailyMin() == null ? 1 : request.dailyMin();
             if (dailyMin < 1 || dailyMin > MAX_DAILY_MIN) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT,
