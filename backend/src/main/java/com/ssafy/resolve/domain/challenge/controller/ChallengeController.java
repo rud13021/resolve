@@ -37,7 +37,7 @@ public class ChallengeController {
     private final ChallengeService challengeService;
 
     @Operation(summary = "챌린지 개설",
-            description = "F1312 · 개설자는 자동으로 참여합니다. goalType(생략 시 SOLVE_COUNT) · dailyMin(STUDY_DAYS) · "
+            description = "F1312 · 개설자는 자동으로 참여합니다. goalType(생략 시 SOLVE_COUNT) · dailyMin(STUDY_DAYS · STREAK_SOLVE) · "
                     + "maxParticipants(생략 시 제한 없음)는 선택입니다. 생성된 challengeId 를 반환합니다.")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -54,7 +54,7 @@ public class ChallengeController {
     public ApiResponse<PageResponse<ChallengeSummaryResponse>> getChallenges(
             @Parameter(description = "ongoing | upcoming | ended (생략 시 전체)") @RequestParam(required = false) String status,
             @Parameter(description = "대상 영역 (전체 또는 문제 영역)") @RequestParam(required = false) String category,
-            @Parameter(description = "SOLVE_COUNT | CORRECT_COUNT | STUDY_DAYS | WRONG_RESOLVE")
+            @Parameter(description = "SOLVE_COUNT | CORRECT_COUNT | STUDY_DAYS | WRONG_RESOLVE | STREAK_SOLVE")
             @RequestParam(required = false) String goalType,
             @Parameter(description = "true: 내가 참여한 챌린지만 (로그인 필요)")
             @RequestParam(defaultValue = "false") boolean joined,

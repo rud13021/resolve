@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * 날짜 단위 D:{yyyy-MM-dd}: 그날(KST) [max(00:00, counting_since), 다음 날 00:00) 사이 서로 다른 문제가 dailyMin 개 이상이면 인정.
- * STUDY_DAYS 는 인정된 날의 수를 센다.
+ * STUDY_DAYS 는 인정된 날의 수를 세고, STREAK_SOLVE(StreakRule)는 최장 연속 일수를 잰다.
  */
 class DayRule extends CountingRule {
 

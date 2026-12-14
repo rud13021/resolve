@@ -62,6 +62,9 @@ public interface ChallengeProgressMapper {
 
     int countProgress(@Param("participantId") Long participantId);
 
+    /** 연속형: 원장의 인정 날짜 (중복 없이, 날짜 순). 레거시 행(날짜 없음)은 빠진다 */
+    List<LocalDate> findLedgerDates(@Param("participantId") Long participantId);
+
     /** ⑤ 등급 도달 1행 (§14-3). 처음 닿은 단계면 1, 이미 있으면 0 */
     int insertTierIgnore(@Param("participantId") Long participantId,
                          @Param("tier") String tier,

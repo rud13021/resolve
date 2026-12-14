@@ -1628,7 +1628,7 @@ interface GoalRule {
 | 대상 | 변경 |
 | :-- | :-- |
 | `POST /api/challenges` | `goalType`에 `STREAK_SOLVE` · `STREAK_LECTURE` 허용, 두 유형은 `dailyMin` 사용 · 목표 ≤ 기간 일수 |
-| 목록 · 상세 | `tierThresholds`, `myParticipation.tier`, 연속형이면 `currentStreak` · `bestStreak` · `streakAlive`, 랭킹 행 `tier` |
+| 목록 · 상세 | `tierThresholds`, `myParticipation.tier`, 연속형이면 `currentStreak` · `bestStreak` · `streakAlive`, 랭킹 행 `tier` (구현: 연속 3필드와 `tierHistory`는 **상세에만** 싣는다. 목록 카드는 `tier`만 — 목록에서 행마다 원장 날짜를 읽지 않기 위해) |
 | `challengeUpdates[]` | `tier`, `newTier` |
 | 신규 (Q24) | `POST /api/concepts/{conceptId}/video-views` → `{ counted, challengeUpdates }` |
 | 프론트 | `utils/challenge.js` 유형 2개 · 등급 표, `GoalTypeBadge` · 개설 폼 카드 2개, 상세 등급 사다리 · 🔥 현재 연속 표시 · 달력에서 연속 구간 강조, 카드 · 랭킹 등급 아이콘, 등급 토스트 |
@@ -1661,7 +1661,7 @@ interface GoalRule {
 | T-K2 | 오늘 아직 안 함, 어제까지 연속 | `streakAlive = true`, 현재 연속 = 어제까지 |
 | T-K3 | `dailyMin` 3에서 2문제만 | 그날 단위 없음 |
 | T-K4 | 같은 날 여러 번 제출 | 원장 `D:` 1행, 값 1회만 계산 |
-| T-K5 | 취소 → 다음 날 재참여 | 취소 기간은 빈 날 → 연속 끊김 |
+| T-K5 | 취소 → 하루 이상 비우고 재참여 | 취소 기간의 빈 날 → 연속 끊김 (같은 날 · 다음 날 재참여로 빈 날이 없으면 이어짐) |
 | T-K6 | KST 자정 경계 (23:59 / 00:00 제출) | 다른 날짜로 인정 |
 | T-K7 | 재동기화 | 원장 날짜에서 최장 연속 다시 계산, 값은 줄지 않음 |
 | T-K8 | `STREAK_LECTURE` 같은 개념 하루 2회 | 시청 기록 1행 |

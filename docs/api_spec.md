@@ -185,15 +185,17 @@
 > | `CORRECT_COUNT` | 대상 영역 문제 정답 제출 | 문제 |
 > | `STUDY_DAYS` | 그날(KST) 서로 다른 문제 `dailyMin`개 이상 제출 | 날짜 |
 > | `WRONG_RESOLVE` | 오답노트 쌍둥이 극복 성공 | 오답 |
+> | `STREAK_SOLVE` | 그날(KST) 서로 다른 문제 `dailyMin`개 이상 제출한 날이 **하루도 빠지지 않고 이어진 최장 일수** | 날짜 |
 >
-> - 개설 추가 필드: `goalType`, `dailyMin`(`STUDY_DAYS`만, 기본 1), `maxParticipants`(생략 시 제한 없음). 응답 `201` `{ challengeId }`, 개설자는 자동으로 참여합니다.
+> - 개설 추가 필드: `goalType`, `dailyMin`(`STUDY_DAYS` · `STREAK_SOLVE`만, 기본 1, 1 ~ 20), `maxParticipants`(생략 시 제한 없음). 응답 `201` `{ challengeId }`, 개설자는 자동으로 참여합니다.
 > - `category`는 대상 영역 필터입니다. 생략 · 빈 값 · `"전체"`는 전체 영역입니다.
 > - 집계 기간은 `max(startDate, 참여 · 재참여 시점)` ~ `endDate`(KST)이며, 참여를 취소한 동안의 풀이는 세지 않습니다.
 > - `currentCount`는 `targetCount`를 넘지 않고, 도달하면 `COMPLETED`가 됩니다. 저장 상태는 `IN_PROGRESS` / `COMPLETED` / `DROPPED`이며, 기간이 끝났는데 `IN_PROGRESS`이면 응답의 `displayStatus`가 `FAILED`입니다.
 > - 목록 추가 파라미터: `goalType`, `joined=true`(내가 참여한 챌린지, 로그인 필요), `myStatus=COMPLETED`, `page`, `size`. 공식 챌린지가 먼저 나옵니다.
 > - 참여(`join`)는 `200` `{ participantId, status, currentCount, progressRate, rejoined }`입니다. 참여 취소(`leave`)는 진행도를 남기며(`{ status: "DROPPED", currentCount, progressRate }`), 종료 전이면 다시 참여할 수 있습니다(정원 재확인). 완주한 챌린지는 취소할 수 없습니다.
 > - 삭제(`DELETE`)는 개설자만 할 수 있고, 다른 참여자의 기록이 있으면 `409` + `data.code = "CHALLENGE_HAS_CONTRIBUTIONS"`입니다.
-> - 상한: 종료 전 챌린지는 3개까지 열 수 있고, 동시에 10개까지 참여할 수 있습니다(`409`). 기간은 최대 90일, 목표는 500(`WRONG_RESOLVE` 200, `STUDY_DAYS`는 기간 일수)까지입니다.
+> - 상한: 종료 전 챌린지는 3개까지 열 수 있고, 동시에 10개까지 참여할 수 있습니다(`409`). 기간은 최대 90일, 목표는 500(`WRONG_RESOLVE` 200, `STUDY_DAYS` · `STREAK_SOLVE`는 기간 일수)까지입니다.
+> - **연속형 (`STREAK_SOLVE`)** (설계 §14-4): `currentCount`는 기간 안 최장 연속 일수라 끊겨도 줄지 않습니다. 상세 `myParticipation`에 `currentStreak`(오늘 또는 어제부터 거꾸로 이어진 일수, 오늘 아직 안 했다고 끊지 않음) · `bestStreak` · `streakAlive`(진행 중이고 이어지는 중)가 붙습니다. 다른 유형은 세 필드가 `null`입니다. 하루가 통째로 비면(참여 취소 기간 포함) 연속이 끊깁니다.
 > - F1301 제출 · 쌍둥이 극복 인증 응답에 `challengeUpdates`(이번 요청으로 반영된 챌린지 목록: `challengeId`, `title`, `goalType`, `currentCount`, `targetCount`, `progressRate`, `newlyCompleted`, `tier`, `newTier`)가 추가됩니다.
 > - **등급** (설계 §14-3): 목표 대비 브론즈 25% · 실버 50% · 골드 75% · 마스터 100%(= 완주). 기준값은 `CEIL(목표 × 비율)`(최소 1)이고, 앞 단계와 같으면 높은 단계만 남습니다. 등급은 내려가지 않습니다. 목록 · 상세에 `tierThresholds: [{ tier, count }]`, 내 참여에 `tier`(브론즈 전이면 `null`), 상세 내 참여에 `tierHistory: [{ tier, reachedAt }]`(`reachedAt` `null` = 이전 기록), 랭킹 행에 `tier`가 붙습니다. `challengeUpdates[]` · PATCH 응답의 `newTier`는 이번 요청으로 처음 닿은 가장 높은 등급입니다(없으면 `null`).
 

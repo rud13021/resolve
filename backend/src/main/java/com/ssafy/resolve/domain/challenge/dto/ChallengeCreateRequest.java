@@ -32,10 +32,10 @@ public record ChallengeCreateRequest(
         @NotNull(message = "종료일을 입력해 주세요.")
         LocalDate endDate,
 
-        /** SOLVE_COUNT / CORRECT_COUNT / STUDY_DAYS / WRONG_RESOLVE. 생략하면 SOLVE_COUNT */
+        /** SOLVE_COUNT / CORRECT_COUNT / STUDY_DAYS / WRONG_RESOLVE / STREAK_SOLVE. 생략하면 SOLVE_COUNT */
         String goalType,
 
-        /** STUDY_DAYS 만: 하루 인정 기준 (서로 다른 문제 수). 생략하면 1 */
+        /** STUDY_DAYS · STREAK_SOLVE 만: 하루 인정 기준 (서로 다른 문제 수). 생략하면 1 */
         Integer dailyMin,
 
         /** 정원. 생략하면 제한 없음 */

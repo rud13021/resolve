@@ -47,6 +47,14 @@
         VALUES (#{participantId}, #{unitKey}, #{activityDate}, #{sourceDetailId})
     </insert>
 
+    <!-- 연속형 (STREAK_SOLVE): 원장 인정 날짜. 최장 연속은 Java(ChallengeStreak)에서 잰다 -->
+    <select id="findLedgerDates" resultType="java.time.LocalDate">
+        SELECT DISTINCT activity_date
+        FROM challenge_progress_log
+        WHERE participant_id = #{participantId} AND activity_date IS NOT NULL
+        ORDER BY activity_date
+    </select>
+
     <!-- ⑤ 등급 도달: 단계당 1행 (UNIQUE participant_id, tier). 영향 행 1일 때만 알림 · 훅 (§14-3) -->
     <insert id="insertTierIgnore">
         INSERT IGNORE INTO challenge_tier_log (participant_id, tier, reached_at)

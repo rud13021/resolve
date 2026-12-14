@@ -8,12 +8,14 @@ import java.time.LocalDate;
  * - CORRECT_COUNT : 대상 영역 문제 정답 제출                 → 문제 단위   P:{problemId}
  * - STUDY_DAYS    : 그날(KST) 서로 다른 문제 dailyMin 개 이상 → 날짜 단위   D:{yyyy-MM-dd}
  * - WRONG_RESOLVE : 오답노트 쌍둥이 극복 성공                → 오답 단위   W:{detailId}
+ * - STREAK_SOLVE  : 그날(KST) 서로 다른 문제 dailyMin 개 이상 → 날짜 단위   D:{yyyy-MM-dd}, 진행 값은 최장 연속 일수 (§14-4)
  */
 public enum GoalType {
     SOLVE_COUNT(500, false),
     CORRECT_COUNT(500, false),
     STUDY_DAYS(Integer.MAX_VALUE, true),
-    WRONG_RESOLVE(200, false);
+    WRONG_RESOLVE(200, false),
+    STREAK_SOLVE(Integer.MAX_VALUE, true);
 
     /** 목표 수치 상한. 날짜 단위 유형(usesDailyMin)은 기간 일수로 따로 제한한다. */
     private final int maxTarget;
@@ -34,12 +36,17 @@ public enum GoalType {
         return dayBased ? (int) Math.min(periodDays, Integer.MAX_VALUE) : maxTarget;
     }
 
+    /** 진행 값이 최장 연속 일수인 유형인가 */
+    public boolean isStreak() {
+        return this == STREAK_SOLVE;
+    }
+
     /** 하루 기준(dailyMin)을 쓰는 유형인가 */
     public boolean usesDailyMin() {
         return dayBased;
     }
 
-    /** 생략하면 SOLVE_COUNT. 4종 밖의 값이면 null */
+    /** 생략하면 SOLVE_COUNT. 정의된 유형 밖의 값이면 null */
     public static GoalType parseOrDefault(String value) {
         if (value == null || value.isBlank()) {
             return SOLVE_COUNT;
@@ -47,7 +54,7 @@ public enum GoalType {
         return parse(value);
     }
 
-    /** 4종 밖의 값이면 null */
+    /** 정의된 유형 밖의 값이면 null */
     public static GoalType parse(String value) {
         if (value == null) {
             return null;

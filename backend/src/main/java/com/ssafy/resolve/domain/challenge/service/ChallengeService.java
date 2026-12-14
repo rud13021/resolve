@@ -20,6 +20,7 @@ import com.ssafy.resolve.domain.challenge.dto.ParticipantStatus;
 import com.ssafy.resolve.domain.challenge.dto.RankingItemResponse;
 import com.ssafy.resolve.domain.challenge.dto.RankingRow;
 import com.ssafy.resolve.domain.challenge.mapper.ChallengeMapper;
+import com.ssafy.resolve.domain.challenge.service.rule.ChallengeStreak;
 import com.ssafy.resolve.domain.member.service.MemberService;
 import com.ssafy.resolve.global.common.PageResponse;
 import com.ssafy.resolve.global.exception.BusinessException;
@@ -285,15 +286,29 @@ public class ChallengeService {
                     .orElseGet(() -> challengeMapper.findRankOf(
                             row.getChallengeId(), row.getMyCurrentCount(), row.getMyCompletedAt()));
         }
+        List<LocalDate> activityDates = challengeMapper.findActivityDates(row.getMyParticipantId());
+        Integer currentStreak = null;
+        Integer bestStreak = null;
+        Boolean streakAlive = null;
+        GoalType goalType = GoalType.parse(row.getGoalType());
+        if (goalType != null && goalType.isStreak()) {
+            // 끝난 챌린지는 종료일 기준 (그 뒤 날짜는 원장에 없다)
+            LocalDate reference = today.isAfter(row.getEndDate()) ? row.getEndDate() : today;
+            currentStreak = ChallengeStreak.current(activityDates, reference);
+            bestStreak = ChallengeStreak.longest(activityDates);
+            streakAlive = phase == ChallengePhase.ONGOING
+                    && ParticipantStatus.IN_PROGRESS.name().equals(row.getMyStatus()) && currentStreak > 0;
+        }
         return new MyParticipationResponse(
                 row.getMyParticipantId(), row.getMyStatus(), displayStatus(row.getMyStatus(), phase),
                 row.getMyCurrentCount(), row.getTargetCount(), row.getMyProgressRate(),
                 row.getMyJoinedAt(), row.getMyCountingSince(), row.getMyCompletedAt(), rank,
-                challengeMapper.findActivityDates(row.getMyParticipantId()),
+                activityDates,
                 challengeMapper.countUnitsOn(row.getMyParticipantId(), today),
                 challengeMapper.countLegacyUnits(row.getMyParticipantId()),
                 ChallengeTier.of(row.getMyCurrentCount(), row.getTargetCount()),
-                challengeMapper.findTierHistory(row.getMyParticipantId()));
+                challengeMapper.findTierHistory(row.getMyParticipantId()),
+                currentStreak, bestStreak, streakAlive);
     }
 
     private ChallengeSummaryResponse toSummary(ChallengeRow row, LocalDate today) {

@@ -516,6 +516,87 @@ class ChallengeProgressServiceTest {
         verify(reward, never()).onTierReached(any());
     }
 
+    private Challenge streak(long id, int target, int dailyMin) {
+        return fake.challenge(id, "STREAK_SOLVE", "전체", target, dailyMin, TODAY.minusDays(10), TODAY.plusDays(10));
+    }
+
+    private List<ChallengeUpdateResponse> submitAt(LocalDateTime at, long problemId) {
+        clock.set(at);
+        return submit(problemId, "기하", true);
+    }
+
+    // T-K1: 3일 연속 → 이틀 빠짐 → 2일. 진행 값(최장)은 3 유지
+    @Test
+    void 연속형은_최장_연속을_진행_값으로_쓰고_줄지_않는다() {
+        fake.join(10, streak(1, 10, 1), ME, TODAY.minusDays(10).atStartOfDay());
+        assertThat(submitAt(TODAY.minusDays(6).atTime(9, 0), 1).get(0).currentCount()).isEqualTo(1);
+        assertThat(submitAt(TODAY.minusDays(5).atTime(9, 0), 2).get(0).currentCount()).isEqualTo(2);
+        assertThat(submitAt(TODAY.minusDays(4).atTime(9, 0), 3).get(0).currentCount()).isEqualTo(3);
+        // 끊긴 뒤 새 연속 1 · 2 → 최장 3 그대로라 진행 값이 오르지 않는다 (응답에도 없음)
+        assertThat(submitAt(TODAY.minusDays(1).atTime(9, 0), 4)).isEmpty();
+        assertThat(submitAt(TODAY.atTime(9, 0), 5)).isEmpty();
+        assertThat(p(10).getCurrentCount()).isEqualTo(3);
+        assertThat(fake.ledgerSize(10)).isEqualTo(5);
+        // 빈 날(D-3 · D-2)이 채워지면 D-6 ~ 내일 8일 연속
+        fake.ledger.get(10L).put("D:" + TODAY.minusDays(2), new ProgressUnit("D:" + TODAY.minusDays(2),
+                TODAY.minusDays(2), null));
+        fake.ledger.get(10L).put("D:" + TODAY.minusDays(3), new ProgressUnit("D:" + TODAY.minusDays(3),
+                TODAY.minusDays(3), null));
+        assertThat(submitAt(TODAY.plusDays(1).atTime(9, 0), 6).get(0).currentCount()).isEqualTo(8);
+    }
+
+    // T-K3: dailyMin 3 에서 2문제만 → 그날 단위 없음
+    @Test
+    void 연속형도_하루_기준을_못_채우면_세지_않는다() {
+        fake.join(10, streak(1, 5, 3), ME, JOINED);
+        assertThat(submitAt(NOON, 1)).isEmpty();
+        assertThat(submitAt(NOON.plusMinutes(1), 2)).isEmpty();
+        assertThat(fake.ledgerSize(10)).isZero();
+        assertThat(submitAt(NOON.plusMinutes(2), 3).get(0).currentCount()).isEqualTo(1);
+    }
+
+    // T-K4: 같은 날 여러 번 → D: 1행, 값 1번만
+    @Test
+    void 연속형은_같은_날_여러_번_내도_한_번() {
+        fake.join(10, streak(1, 5, 1), ME, JOINED);
+        assertThat(submitAt(NOON, 1)).hasSize(1);
+        assertThat(submitAt(NOON.plusMinutes(1), 2)).isEmpty();
+        assertThat(fake.units(10)).containsExactly("D:" + TODAY);
+        assertThat(p(10).getCurrentCount()).isEqualTo(1);
+    }
+
+    // T-K6: KST 자정 경계: 23:59 · 00:00 은 다른 날 → 2일 연속
+    @Test
+    void 연속형은_KST_자정으로_날을_나눈다() {
+        fake.join(10, streak(1, 5, 1), ME, TODAY.minusDays(2).atStartOfDay());
+        submitAt(TODAY.minusDays(1).atTime(23, 59), 1);
+        List<ChallengeUpdateResponse> next = submitAt(TODAY.atStartOfDay(), 2);
+        assertThat(fake.units(10)).containsExactly("D:" + TODAY.minusDays(1), "D:" + TODAY);
+        assertThat(next.get(0).currentCount()).isEqualTo(2);
+    }
+
+    // T-K7: 재동기화는 원장 날짜에서 최장 연속을 다시 잰다 (값은 줄지 않음), 연속 목표 달성 시 완주
+    @Test
+    void 연속형_재동기화() {
+        Challenge c = streak(1, 3, 1);
+        fake.join(10, c, ME, TODAY.minusDays(10).atStartOfDay());
+        fake.solve(ME, 1, "기하", true, TODAY.minusDays(5).atTime(10, 0));
+        fake.solve(ME, 2, "기하", true, TODAY.minusDays(3).atTime(10, 0));
+        fake.solve(ME, 3, "기하", true, TODAY.minusDays(2).atTime(10, 0));
+        ChallengeService challengeService = syncService(mapperFor(c, 10));
+
+        ChallengeProgressResponse first = challengeService.syncProgress(ME, 1L);
+        assertThat(first.addedCount()).isEqualTo(3);
+        assertThat(first.currentCount()).isEqualTo(2);
+
+        fake.solve(ME, 4, "기하", true, TODAY.minusDays(1).atTime(10, 0));
+        ChallengeProgressResponse second = challengeService.syncProgress(ME, 1L);
+        assertThat(second.currentCount()).isEqualTo(3);
+        assertThat(second.newlyCompleted()).isTrue();
+        assertThat(second.tier()).isEqualTo("MASTER");
+        verify(reward, times(1)).onChallengeCompleted(any());
+    }
+
     private ErrorCode codeOf(Runnable action) {
         try {
             action.run();

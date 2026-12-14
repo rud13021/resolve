@@ -188,6 +188,13 @@ public class FakeProgressMapper implements ChallengeProgressMapper {
     }
 
     @Override
+    public List<LocalDate> findLedgerDates(Long participantId) {
+        calls.add("findLedgerDates");
+        return ledger.getOrDefault(participantId, new LinkedHashMap<>()).values().stream()
+                .map(ProgressUnit::getActivityDate).filter(java.util.Objects::nonNull).distinct().sorted().toList();
+    }
+
+    @Override
     public int insertTierIgnore(Long participantId, String tier, LocalDateTime reachedAt) {
         calls.add("insertTierIgnore");
         LinkedHashMap<String, LocalDateTime> rows = tierLog.computeIfAbsent(participantId, k -> new LinkedHashMap<>());

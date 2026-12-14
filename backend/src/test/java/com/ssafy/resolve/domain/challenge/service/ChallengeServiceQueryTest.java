@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.ssafy.resolve.domain.challenge.dto.Challenge;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeCreateRequest;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeDetailResponse;
+import com.ssafy.resolve.domain.challenge.dto.MyParticipationResponse;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeParticipant;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeRow;
 import com.ssafy.resolve.domain.challenge.dto.ChallengeSearchCondition;
@@ -300,6 +301,53 @@ class ChallengeServiceQueryTest {
         assertThat(detail.myParticipation().activityDates()).containsExactly(TODAY.minusDays(1));
         assertThat(detail.myParticipation().countedToday()).isZero();
         assertThat(detail.myParticipation().legacyCount()).isEqualTo(7);
+    }
+
+    // T-G5 · T-K2: 상세 등급 · 연속 표시 (연속형만 streak 필드, 끝난 챌린지는 등급 유지 · streakAlive false)
+    @Test
+    void 연속형_상세는_현재_최장_연속과_등급을_담는다() {
+        ChallengeRow mine = row(TODAY.minusDays(10), TODAY.plusDays(10));
+        mine.setGoalType("STREAK_SOLVE");
+        mine.setTargetCount(7);
+        mine.setMyParticipantId(1L);
+        mine.setMyStatus("IN_PROGRESS");
+        mine.setMyCurrentCount(3);
+        when(mapper.findDetail(5L, ME)).thenReturn(mine);
+        when(mapper.findActivityDates(1L)).thenReturn(List.of(TODAY.minusDays(6), TODAY.minusDays(5),
+                TODAY.minusDays(4), TODAY.minusDays(2), TODAY.minusDays(1)));
+
+        MyParticipationResponse my = service.getChallenge(5L, ME).myParticipation();
+        assertThat(my.currentStreak()).isEqualTo(2);
+        assertThat(my.bestStreak()).isEqualTo(3);
+        assertThat(my.streakAlive()).isTrue();
+        assertThat(my.tier()).isEqualTo("BRONZE");          // 7 의 25% → 2, 50% → 4
+
+        ChallengeRow ended = row(TODAY.minusDays(10), TODAY.minusDays(1));
+        ended.setGoalType("STREAK_SOLVE");
+        ended.setTargetCount(7);
+        ended.setMyParticipantId(1L);
+        ended.setMyStatus("IN_PROGRESS");
+        ended.setMyCurrentCount(3);
+        when(mapper.findDetail(5L, ME)).thenReturn(ended);
+        ChallengeDetailResponse endedDetail = service.getChallenge(5L, ME);
+        assertThat(endedDetail.myParticipation().displayStatus()).isEqualTo("FAILED");
+        assertThat(endedDetail.myParticipation().tier()).isEqualTo("BRONZE");
+        assertThat(endedDetail.myParticipation().currentStreak()).isEqualTo(2);
+        assertThat(endedDetail.myParticipation().streakAlive()).isFalse();
+        assertThat(endedDetail.tierThresholds()).extracting(t -> t.count()).containsExactly(2, 4, 6, 7);
+    }
+
+    @Test
+    void 수량형_상세는_연속_필드가_null() {
+        ChallengeRow mine = row(TODAY, TODAY.plusDays(10));
+        mine.setMyParticipantId(1L);
+        mine.setMyStatus("IN_PROGRESS");
+        mine.setMyCurrentCount(10);
+        when(mapper.findDetail(5L, ME)).thenReturn(mine);
+        MyParticipationResponse my = service.getChallenge(5L, ME).myParticipation();
+        assertThat(my.currentStreak()).isNull();
+        assertThat(my.streakAlive()).isNull();
+        assertThat(my.tier()).isEqualTo("SILVER");          // 20 의 50% = 10
     }
 
     @Test

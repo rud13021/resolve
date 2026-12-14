@@ -21,19 +21,20 @@ class GoalRulesTest {
         }
     }
 
-    // T-R1: 정답 제출 → SOLVE · CORRECT · STUDY_DAYS (리팩터링 전 SUBMIT_TYPES_CORRECT 와 같음)
+    // T-R1: 정답 제출 → SOLVE · CORRECT · STUDY_DAYS (리팩터링 전 SUBMIT_TYPES_CORRECT) + STREAK_SOLVE (§14-4)
     @Test
     void 정답_제출을_듣는_유형() {
         ProgressEvent event = ProgressEvent.problemSubmitted(1L, 10L, 100L, "기하", true, today);
         assertThat(rules.typesListeningTo(event))
-                .containsExactlyInAnyOrder("SOLVE_COUNT", "CORRECT_COUNT", "STUDY_DAYS");
+                .containsExactlyInAnyOrder("SOLVE_COUNT", "CORRECT_COUNT", "STUDY_DAYS", "STREAK_SOLVE");
     }
 
-    // T-R1: 오답 제출 → SOLVE · STUDY_DAYS (SUBMIT_TYPES_WRONG)
+    // T-R1: 오답 제출 → SOLVE · STUDY_DAYS (SUBMIT_TYPES_WRONG) + STREAK_SOLVE
     @Test
     void 오답_제출을_듣는_유형() {
         ProgressEvent event = ProgressEvent.problemSubmitted(1L, 10L, 100L, "기하", false, today);
-        assertThat(rules.typesListeningTo(event)).containsExactlyInAnyOrder("SOLVE_COUNT", "STUDY_DAYS");
+        assertThat(rules.typesListeningTo(event))
+                .containsExactlyInAnyOrder("SOLVE_COUNT", "STUDY_DAYS", "STREAK_SOLVE");
     }
 
     // T-R1: 오답 극복 → WRONG_RESOLVE (RESOLVE_TYPES)
@@ -51,5 +52,9 @@ class GoalRulesTest {
         assertThat(GoalType.STUDY_DAYS.maxTarget(14)).isEqualTo(14);
         assertThat(GoalType.STUDY_DAYS.usesDailyMin()).isTrue();
         assertThat(GoalType.CORRECT_COUNT.usesDailyMin()).isFalse();
+        assertThat(GoalType.STREAK_SOLVE.maxTarget(30)).isEqualTo(30);
+        assertThat(GoalType.STREAK_SOLVE.usesDailyMin()).isTrue();
+        assertThat(GoalType.STREAK_SOLVE.isStreak()).isTrue();
+        assertThat(GoalType.STUDY_DAYS.isStreak()).isFalse();
     }
 }

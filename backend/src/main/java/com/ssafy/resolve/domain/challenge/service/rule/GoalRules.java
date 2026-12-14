@@ -27,7 +27,8 @@ public final class GoalRules {
                 new ProblemRule(progressMapper, GoalType.SOLVE_COUNT, false),
                 new ProblemRule(progressMapper, GoalType.CORRECT_COUNT, true),
                 new DayRule(progressMapper, GoalType.STUDY_DAYS),
-                new WrongResolveRule(progressMapper)));
+                new WrongResolveRule(progressMapper),
+                new StreakRule(progressMapper)));
     }
 
     public GoalRule of(GoalType type) {
