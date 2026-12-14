@@ -41,7 +41,7 @@
   ```
 
   - `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
-  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`, `AI_QUOTA_EXCEEDED`입니다.
+  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`, `AI_QUOTA_EXCEEDED`, `CHALLENGE_HAS_CONTRIBUTIONS`입니다.
   - `data.reason`은 오류에 덧붙이는 사유입니다. 현재는 `SUSPENDED_ACCOUNT`의 정지 사유뿐이며, 로그인 · 계정 복구에서 비밀번호가 맞았거나 Google이 본인을 확인한 뒤에만 들어갑니다. JWT 필터가 내는 `SUSPENDED_ACCOUNT`에는 없습니다.
   - `field`, `code`, `reason`이 모두 없으면 `data`는 `null`입니다.
   - 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
@@ -132,7 +132,7 @@
 | F1301   | `POST`   | `/api/study-logs`                   |  O   | 일일 학습 세션 생성 (`studyDate`, `title`, `memo`) → `{ logId }`                                                                                                                                                                                                                                                                                                                                                 |
 | F1303   | `PUT`    | `/api/study-logs/{logId}`           |  O   | 학습 세션 수정 (`studyDate`, `title`, `memo` 모두 수정 허용)                                                                                                                                                                                                                                                                                                                                                     |
 | F1304   | `DELETE` | `/api/study-logs/{logId}`           |  O   | 학습 세션 삭제 (`CASCADE`로 하위 풀이 내역 함께 삭제)                                                                                                                                                                                                                                                                                                                                                            |
-| F1301   | `POST`   | `/api/study-logs/submit`            |  O   | **문제 답안 제출 & 자동 채점**<br>Body: `{ "logId": null, "problemId": 2, "submittedAnswer": "④", "solvedSeconds": 45, "addToWrongNote": true }`<br>• `logId` 생략 시 오늘 날짜 **일반 학습 세션** 자동 생성·연결 (`3분 개념 진단` 세션과 분리 유지)<br>• **오답일 때만** 오답노트 자동 등록 (`addToWrongNote=false`이면 미등록)<br>• 진행 중인 관련 챌린지 달성 수치(`current_count`/`progress_rate`) 자동 증가 |
+| F1301   | `POST`   | `/api/study-logs/submit`            |  O   | **문제 답안 제출 & 자동 채점**<br>Body: `{ "logId": null, "problemId": 2, "submittedAnswer": "④", "solvedSeconds": 45, "addToWrongNote": true }`<br>• `logId` 생략 시 오늘 날짜 **일반 학습 세션** 자동 생성·연결 (`3분 개념 진단` 세션과 분리 유지)<br>• **오답일 때만** 오답노트 자동 등록 (`addToWrongNote=false`이면 미등록)<br>• 진행 중인 관련 챌린지 달성 수치(`current_count`/`progress_rate`) 자동 증가 — 이번 제출로 반영된 챌린지는 응답 `challengeUpdates`에 담김 (§5) |
 | F1301   | `POST`   | `/api/study-logs/diagnostic-submit` |  O   | **3분 개념 진단 일괄 제출**<br>Body: `{ "items": [{ "problemId": 1, "submittedAnswer": "②", "solvedSeconds": 30 }, ...] }`<br>→ 5문항 일괄 채점, 독립 진단 세션 생성, 영역별 정답률 및 `weakestCategory` 반환                                                                                                                                                                                                    |
 
 > **자동 채점 정규화 규칙 (`AnswerGrader`)**:
@@ -161,7 +161,7 @@
 | F1305   | `GET`  | `/api/dashboard/category-balance` |  O   | 수학 영역별 밸런스 및 진단 태그 (`개념 이해 양호 · 계산 실수 교정 우선` 등)                                                                    |
 | F1305   | `GET`  | `/api/dashboard/weak-concepts`    |  O   | 반복 오답 개념 TOP 5 및 각 개념의 뿌리 선수 개념 요약                                                                                          |
 
-> **대시보드 학습 잔디 & 38종 성취 뱃지 집계**: 프론트엔드 대시보드(`DashboardView.vue`)는 `GET /api/dashboard/overview`, `GET /api/study-logs?fromDate=&toDate=`, `GET /api/trails`, `GET /api/ai/coaching-logs?coachingType=RAG_TUTOR`, `GET /api/ai/reports/weekly`, `GET /api/payments/membership` 실데이터를 조합해 최근 16주 학습 잔디와 38종 성취·영역 마스터 뱃지(`Re:Solve PRO` 스페셜 뱃지 포함) 및 학습자 칭호를 실시간 산출합니다.
+> **대시보드 학습 잔디 & 42종 성취 뱃지 집계**: 프론트엔드 대시보드(`DashboardView.vue`)는 `GET /api/dashboard/overview`, `GET /api/study-logs?fromDate=&toDate=`, `GET /api/trails`, `GET /api/ai/coaching-logs?coachingType=RAG_TUTOR`, `GET /api/ai/reports/weekly`, `GET /api/payments/membership`, `GET /api/challenges?joined=true&myStatus=COMPLETED` 실데이터를 조합해 최근 16주 학습 잔디와 42종 성취·영역 마스터 뱃지(`Re:Solve PRO` 스페셜 뱃지 포함) 및 학습자 칭호를 실시간 산출합니다.
 
 ---
 
@@ -174,8 +174,27 @@
 | F1312   | `GET`    | `/api/challenges/{challengeId}`          |  X   | 챌린지 상세 및 참여자 랭킹/달성률 목록 조회                                                         |
 | F1312   | `DELETE` | `/api/challenges/{challengeId}`          |  O   | 챌린지 삭제 (개설자 본인만 가능)                                                                    |
 | F1313   | `POST`   | `/api/challenges/{challengeId}/join`     |  O   | 챌린지 참여 신청                                                                                    |
-| F1313   | `PATCH`  | `/api/challenges/{challengeId}/progress` |  O   | 챌린지 달성 수치 갱신 (`currentCount` 증가, `progressRate` 자동 계산, 목표 도달 시 `COMPLETED`)     |
+| F1313   | `PATCH`  | `/api/challenges/{challengeId}/progress` |  O   | 챌린지 달성 수치 갱신 (`currentCount` 증가, `progressRate` 자동 계산, 목표 도달 시 `COMPLETED`). **요청 본문 없음 — 서버가 내 풀이 기록으로 다시 계산(멱등, 값은 줄지 않음)** → `{ challengeId, currentCount, targetCount, progressRate, status, displayStatus, completedAt, addedCount, newlyCompleted }`. 참여하지 않았으면 `404`, 취소(`DROPPED`)했으면 `409` |
 | F1313   | `DELETE` | `/api/challenges/{challengeId}/leave`    |  O   | 챌린지 참여 취소                                                                                    |
+
+> **목표 유형 (`goalType`)**: 생략하면 `SOLVE_COUNT`.
+>
+> | goalType | 인정 조건 | 같은 것을 두 번 세지 않는 단위 |
+> | --- | --- | --- |
+> | `SOLVE_COUNT` | 대상 영역 문제 제출 | 문제 |
+> | `CORRECT_COUNT` | 대상 영역 문제 정답 제출 | 문제 |
+> | `STUDY_DAYS` | 그날(KST) 서로 다른 문제 `dailyMin`개 이상 제출 | 날짜 |
+> | `WRONG_RESOLVE` | 오답노트 쌍둥이 극복 성공 | 오답 |
+>
+> - 개설 추가 필드: `goalType`, `dailyMin`(`STUDY_DAYS`만, 기본 1), `maxParticipants`(생략 시 제한 없음). 응답 `201` `{ challengeId }`, 개설자는 자동으로 참여합니다.
+> - `category`는 대상 영역 필터입니다. 생략 · 빈 값 · `"전체"`는 전체 영역입니다.
+> - 집계 기간은 `max(startDate, 참여 · 재참여 시점)` ~ `endDate`(KST)이며, 참여를 취소한 동안의 풀이는 세지 않습니다.
+> - `currentCount`는 `targetCount`를 넘지 않고, 도달하면 `COMPLETED`가 됩니다. 저장 상태는 `IN_PROGRESS` / `COMPLETED` / `DROPPED`이며, 기간이 끝났는데 `IN_PROGRESS`이면 응답의 `displayStatus`가 `FAILED`입니다.
+> - 목록 추가 파라미터: `goalType`, `joined=true`(내가 참여한 챌린지, 로그인 필요), `myStatus=COMPLETED`, `page`, `size`. 공식 챌린지가 먼저 나옵니다.
+> - 참여(`join`)는 `200` `{ participantId, status, currentCount, progressRate, rejoined }`입니다. 참여 취소(`leave`)는 진행도를 남기며(`{ status: "DROPPED", currentCount, progressRate }`), 종료 전이면 다시 참여할 수 있습니다(정원 재확인). 완주한 챌린지는 취소할 수 없습니다.
+> - 삭제(`DELETE`)는 개설자만 할 수 있고, 다른 참여자의 기록이 있으면 `409` + `data.code = "CHALLENGE_HAS_CONTRIBUTIONS"`입니다.
+> - 상한: 종료 전 챌린지는 3개까지 열 수 있고, 동시에 10개까지 참여할 수 있습니다(`409`). 기간은 최대 90일, 목표는 500(`WRONG_RESOLVE` 200, `STUDY_DAYS`는 기간 일수)까지입니다.
+> - F1301 제출 · 쌍둥이 극복 인증 응답에 `challengeUpdates`(이번 요청으로 반영된 챌린지 목록: `challengeId`, `title`, `goalType`, `currentCount`, `targetCount`, `progressRate`, `newlyCompleted`)가 추가됩니다.
 
 ---
 

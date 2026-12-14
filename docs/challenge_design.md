@@ -1466,7 +1466,7 @@ Q1 ~ Q15 모두 위 권장안으로 확정했다. 덧붙인 결정: Q2 → §4-5
 - [x] **C6 `refactor(study)`: 챌린지 자동 반영을 ChallengeProgressService 로 교체** — `StudyLogService`, `WrongNoteService`, `markResolved` 조건, 응답 `challengeUpdates`, `incrementActiveChallengeProgress` 삭제 (최경환 리뷰)
 - [x] **C7 `test`: 챌린지 동시성 · API 호출 검증** — 스크립트 결과를 `todoList.md`에 기록 (T-C1 ~ T-C5)
   - 결과 (2026-12-14, 로컬 DB · 실제 HTTP 동시 호출): T-C1 원장 1행 · +1, T-C2 +20, T-C3 1명 성공 · 9명 409, T-C4 · T-C5 순서를 바꿔 6회씩 모두 허용 결과 중 하나, 새 교착 없음. API 호출 점검 58/58 통과. 자세한 기록은 `todoList.md` Step 5 (`.gitignore` 대상이라 저장소에는 없음)
-- [ ] **C8 `docs`: 챌린지 명세 · 더미 데이터 갱신** — `api_spec.md`(§4-5 초안), `dummy_data.sql`(§3-6)
+- [x] **C8 `docs`: 챌린지 명세 · 더미 데이터 갱신** — `api_spec.md`(§4-5 초안), `dummy_data.sql`(§3-6)
 - [ ] **C9 `feat(frontend)`: 공통 토스트와 챌린지 API 모듈** — `stores/toast.js`, `AppToast.vue`, `api/challenge.js`, `utils/challenge.js`
 - [ ] **C10 `feat(frontend)`: 챌린지 목록 · 상세 · 개설 화면** — 라우트 · 가드, 컴포넌트 5개 (T-F2, T-F3)
 - [ ] **C11 `feat(frontend)`: 제출 토스트 · 홈 배너 · 대시보드 챌린지 뱃지** — `badges.js`, "38종" → "42종" (§7-4) (최경환 리뷰)
