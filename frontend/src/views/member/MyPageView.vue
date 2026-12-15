@@ -401,12 +401,17 @@ async function onWithdraw() {
             <span v-if="member.targetLevel"> · 목표: {{ member.targetLevel }}</span>
             · 하루 {{ member.dailyGoalCount }}문항
           </p>
-          <p v-if="followCounts" class="follow-counts">
-            <RouterLink :to="{ name: 'my-follows', query: { type: 'follower' } }">
-              <strong>{{ followCounts.follower }}</strong> 팔로워
-            </RouterLink>
-            <RouterLink :to="{ name: 'my-follows', query: { type: 'following' } }">
-              <strong>{{ followCounts.following }}</strong> 팔로잉
+          <p class="follow-counts">
+            <template v-if="followCounts">
+              <RouterLink :to="{ name: 'my-follows', query: { type: 'follower' } }">
+                <strong>{{ followCounts.follower }}</strong> 팔로워
+              </RouterLink>
+              <RouterLink :to="{ name: 'my-follows', query: { type: 'following' } }">
+                <strong>{{ followCounts.following }}</strong> 팔로잉
+              </RouterLink>
+            </template>
+            <RouterLink :to="{ name: 'my-likes' }" class="likes-link">
+              <span aria-hidden="true">♥</span> 좋아요한 글
             </RouterLink>
           </p>
         </div>
@@ -706,6 +711,10 @@ async function onWithdraw() {
 
 .follow-counts a:hover {
   color: var(--color-primary);
+}
+
+.likes-link span {
+  color: var(--color-danger);
 }
 
 .follow-counts strong {

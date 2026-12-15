@@ -2,14 +2,19 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { getBoards } from '@/api/board'
-import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
+import BoardListItem from '@/components/board/BoardListItem.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
 import { BOARD_TYPES } from '@/constants/board'
 import { useAuthStore } from '@/stores/auth'
-import { formatRelative } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
 
 const PAGE_SIZE = 20
+
+/** 정렬 (URL 쿼리 sort). 최신순은 기본값이라 주소에 남기지 않는다. */
+const SORTS = [
+  { value: 'latest', label: '최신순' },
+  { value: 'likes', label: '인기순' },
+]
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -24,6 +29,8 @@ const filters = computed(() => ({
   problemId: /^\d+$/.test(route.query.problemId ?? '') ? Number(route.query.problemId) : undefined,
   // 팔로잉 피드는 로그인했을 때만 (비로그인으로 주소에 남아 있으면 무시해 401 을 피한다)
   following: route.query.following === 'true' && auth.isLoggedIn ? true : undefined,
+  // 인기순(likes)만 보낸다. 생략하면 서버가 최신순으로 본다. (모르는 값은 무시해 400 을 피한다)
+  sort: route.query.sort === 'likes' ? 'likes' : undefined,
   page: /^\d+$/.test(route.query.page ?? '') ? Number(route.query.page) : 0,
 }))
 
@@ -83,8 +90,14 @@ function toggleFollowing() {
   updateQuery({ following: filters.value.following ? undefined : 'true', page: undefined })
 }
 
+function selectSort(sort) {
+  if ((filters.value.sort ?? 'latest') === sort) return
+  updateQuery({ sort: sort === 'latest' ? undefined : sort, page: undefined })
+}
+
+/** 정렬은 조건이 아니므로 초기화해도 그대로 둔다. */
 function clearFilters() {
-  router.push({ query: {} })
+  router.push({ query: filters.value.sort ? { sort: filters.value.sort } : {} })
 }
 
 function changePage(page) {
@@ -187,6 +200,20 @@ const hasFilter = computed(
 
     <p v-if="notice" class="alert alert-success notice" role="status">{{ notice }}</p>
 
+    <div class="sort-bar" role="group" aria-label="정렬">
+      <button
+        v-for="option in SORTS"
+        :key="option.value"
+        type="button"
+        class="sort-btn"
+        :class="{ active: (filters.sort ?? 'latest') === option.value }"
+        :aria-pressed="(filters.sort ?? 'latest') === option.value"
+        @click="selectSort(option.value)"
+      >
+        {{ option.label }}
+      </button>
+    </div>
+
     <div class="card list-card">
       <div v-if="loading" class="state-box">게시글을 불러오는 중…</div>
 
@@ -211,26 +238,7 @@ const hasFilter = computed(
       </div>
 
       <ul v-else class="board-list">
-        <li v-for="board in result.content" :key="board.boardId" class="board-item">
-          <RouterLink
-            :to="{ name: 'board-detail', params: { boardId: board.boardId } }"
-            class="board-link"
-          >
-            <span class="title-row">
-              <BoardTypeBadge :type="board.boardType" />
-              <span class="title">{{ board.title }}</span>
-              <span v-if="board.commentCount > 0" class="comment-count">
-                [{{ board.commentCount }}]
-              </span>
-            </span>
-            <span class="meta">
-              <span>{{ board.writer.nickname }}</span>
-              <span>{{ formatRelative(board.createdAt) }}</span>
-              <span>조회 {{ board.viewCount }}</span>
-              <span v-if="board.problemId" class="problem-tag">문제 #{{ board.problemId }}</span>
-            </span>
-          </RouterLink>
-        </li>
+        <BoardListItem v-for="board in result.content" :key="board.boardId" :board="board" />
       </ul>
     </div>
 
@@ -320,6 +328,30 @@ const hasFilter = computed(
   cursor: pointer;
 }
 
+.sort-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.sort-btn {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sort-btn.active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
 .list-card {
   padding: 0;
 }
@@ -328,54 +360,6 @@ const hasFilter = computed(
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.board-item + .board-item {
-  border-top: 1px solid var(--color-border);
-}
-
-.board-link {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px 20px;
-}
-
-.board-link:hover {
-  background: var(--color-bg);
-}
-
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.title {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.comment-count {
-  flex-shrink: 0;
-  color: var(--color-primary);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--color-text-sub);
-}
-
-.problem-tag {
-  color: var(--color-primary);
 }
 
 @media (max-width: 600px) {

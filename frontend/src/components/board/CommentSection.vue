@@ -1,10 +1,12 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { deleteCommentByAdmin, setCommentHidden } from '@/api/admin'
 import { createComment, deleteComment, getComments, updateComment } from '@/api/board'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
+import MathToolbar from '@/components/common/MathToolbar.vue'
+import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
 import WriterLink from '@/components/board/WriterLink.vue'
 import FollowButton from '@/components/member/FollowButton.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -34,6 +36,43 @@ const errorMessage = ref('')
 const editingId = ref(null)
 const editContent = ref('')
 const savingId = ref(null)
+
+// 수식 툴바: 새 댓글 · 댓글 수정 textarea 에서 Tab / Shift+Tab 으로 빈칸(□)을 오간다.
+const newTextarea = ref(null)
+const editTextarea = ref(null)
+const newMath = useMathInsert(newTextarea)
+const editMath = useMathInsert(editTextarea)
+// v-for 안의 수정 textarea 는 한 번에 하나만 보이므로 함수 ref 로 그 요소만 잡는다.
+const setEditTextarea = (element) => {
+  editTextarea.value = element
+}
+
+// 채우지 않은 빈칸이 남은 채 등록 · 저장하면 한 번 묻는다. (막지는 않는다) 확인하면 pendingSlotAction 을 실행한다.
+const pendingSlotAction = ref(null)
+const slotConfirmOpen = computed({
+  get: () => pendingSlotAction.value !== null,
+  set: (value) => {
+    if (!value) pendingSlotAction.value = null
+  },
+})
+
+function confirmSlots(content, action, math) {
+  if (!hasEmptySlot(content)) return action()
+  pendingSlotAction.value = { action, math }
+}
+
+function fillSlots() {
+  const { math } = pendingSlotAction.value
+  pendingSlotAction.value = null
+  // 창이 닫히며 포커스를 되돌린 뒤에 빈칸을 선택한다.
+  nextTick(math.focusNextSlot)
+}
+
+function saveAnyway() {
+  const { action } = pendingSlotAction.value
+  pendingSlotAction.value = null
+  action()
+}
 
 const isMine = (comment) => auth.memberId !== null && comment.writer.memberId === auth.memberId
 // 작성자 옆 팔로우 버튼: 로그인했고, 내 댓글이 아니고, 탈퇴한 작성자가 아닐 때만
@@ -101,13 +140,17 @@ async function removeByAdmin() {
   }
 }
 
-async function submit() {
+function submit() {
   errorMessage.value = ''
   const content = newContent.value.trim()
   if (!content) {
     errorMessage.value = '댓글 내용을 입력해 주세요.'
     return
   }
+  confirmSlots(content, () => postComment(content), newMath)
+}
+
+async function postComment(content) {
   submitting.value = true
   try {
     const { data } = await createComment(props.boardId, content)
@@ -132,13 +175,17 @@ function cancelEdit() {
   editContent.value = ''
 }
 
-async function saveEdit(comment) {
+function saveEdit(comment) {
   errorMessage.value = ''
   const content = editContent.value.trim()
   if (!content) {
     errorMessage.value = '댓글 내용을 입력해 주세요.'
     return
   }
+  confirmSlots(content, () => putComment(comment, content), editMath)
+}
+
+async function putComment(comment, content) {
   savingId.value = comment.commentId
   try {
     const { data } = await updateComment(comment.commentId, content)
@@ -239,13 +286,19 @@ async function remove(comment) {
           class="edit-form"
           @submit.prevent="saveEdit(comment)"
         >
+          <MathToolbar :target="editTextarea" compact />
           <textarea
+            :ref="setEditTextarea"
             v-model="editContent"
             class="input textarea"
             rows="3"
             :maxlength="MAX_LENGTH"
             aria-label="댓글 수정"
+            @keydown="editMath.onKeydown"
           ></textarea>
+          <div v-if="editContent.includes('$')" class="mini-preview" aria-label="수식 미리보기">
+            <MathContent :content="editContent" />
+          </div>
           <div class="form-actions">
             <button type="button" class="btn btn-secondary btn-sm" @click="cancelEdit">취소</button>
             <button
@@ -264,14 +317,20 @@ async function remove(comment) {
     <p v-if="errorMessage" class="alert alert-error" role="alert">{{ errorMessage }}</p>
 
     <form v-if="auth.isLoggedIn" class="write-form" @submit.prevent="submit">
+      <MathToolbar :target="newTextarea" compact />
       <textarea
+        ref="newTextarea"
         v-model="newContent"
         class="input textarea"
         rows="3"
         :maxlength="MAX_LENGTH"
         placeholder="댓글을 입력하세요. 수식은 $x^2$ 처럼 $ 로 감싸면 돼요."
         aria-label="댓글 작성"
+        @keydown="newMath.onKeydown"
       ></textarea>
+      <div v-if="newContent.includes('$')" class="mini-preview" aria-label="수식 미리보기">
+        <MathContent :content="newContent" />
+      </div>
       <div class="form-actions">
         <span class="length">{{ newContent.length }} / {{ MAX_LENGTH }}</span>
         <button type="submit" class="btn btn-primary btn-sm" :disabled="submitting">
@@ -285,6 +344,14 @@ async function remove(comment) {
       </RouterLink>
       하고 댓글을 남겨 보세요.
     </p>
+
+    <AppModal v-model:open="slotConfirmOpen" title="빈칸 확인">
+      <p class="confirm-message">채우지 않은 빈칸(□)이 있어요. 그대로 등록할까요?</p>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="fillSlots">빈칸 채우기</button>
+        <button type="button" class="btn btn-primary" @click="saveAnyway">그대로 등록</button>
+      </template>
+    </AppModal>
 
     <AppModal v-model:open="deleteOpen" title="댓글 삭제 (관리자)">
       <p class="confirm-message">이 댓글을 삭제할까요? 되돌릴 수 없어요.</p>
@@ -390,6 +457,21 @@ async function remove(comment) {
   color: var(--color-danger);
 }
 
+.write-form,
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mini-preview {
+  padding: 8px 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: 14px;
+}
+
 .textarea {
   height: auto;
   padding: 10px 12px;
@@ -402,7 +484,7 @@ async function remove(comment) {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .length {
