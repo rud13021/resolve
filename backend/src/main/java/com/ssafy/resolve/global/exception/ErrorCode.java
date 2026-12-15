@@ -97,6 +97,24 @@ public enum ErrorCode {
     NOT_COMMENT_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 댓글만 수정 · 삭제할 수 있습니다."),
     HIDDEN_COMMENT_LOCKED(HttpStatus.FORBIDDEN, "관리자가 숨긴 댓글은 수정할 수 없습니다."),
 
+    // 챌린지 (F1312 ~ F1313)
+    CHALLENGE_NOT_FOUND(HttpStatus.NOT_FOUND, "챌린지를 찾을 수 없어요."),
+    NOT_CHALLENGE_CREATOR(HttpStatus.FORBIDDEN, "본인이 연 챌린지만 삭제할 수 있어요."),
+    /** 개설자 삭제 거절. 같은 409 인 다른 챌린지 오류와 구분해 "관리자에게 문의" 안내를 보여 주도록 data.code 를 내려 준다. */
+    CHALLENGE_HAS_CONTRIBUTIONS(HttpStatus.CONFLICT,
+            "다른 참여자의 기록이 있는 챌린지는 삭제할 수 없어요.", null, true),
+    CHALLENGE_PARTICIPANT_NOT_FOUND(HttpStatus.NOT_FOUND, "참여하지 않은 챌린지예요."),
+    ALREADY_JOINED_CHALLENGE(HttpStatus.CONFLICT, "이미 참여 중인 챌린지예요."),
+    CHALLENGE_ENDED(HttpStatus.CONFLICT, "이미 끝난 챌린지예요."),
+    CHALLENGE_FULL(HttpStatus.CONFLICT, "정원이 다 찼어요."),
+    CHALLENGE_ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 완주한 챌린지는 참여를 취소할 수 없어요."),
+    CHALLENGE_NOT_IN_PROGRESS(HttpStatus.CONFLICT, "참여를 취소한 챌린지예요. 다시 참여해 주세요."),
+    CHALLENGE_CREATE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "진행 중이거나 시작 전인 챌린지는 3개까지 열 수 있어요."),
+    CHALLENGE_JOIN_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "챌린지는 동시에 10개까지 참여할 수 있어요."),
+    INVALID_CHALLENGE_CATEGORY(HttpStatus.BAD_REQUEST, "대상 영역을 목록에서 골라 주세요.", "category"),
+    INVALID_CHALLENGE_PERIOD(HttpStatus.BAD_REQUEST, "기간을 다시 확인해 주세요.", "endDate"),
+    INVALID_CHALLENGE_TARGET(HttpStatus.BAD_REQUEST, "목표 수치를 다시 확인해 주세요.", "targetCount"),
+
 	// 문제 · 개념
     CONCEPT_NOT_FOUND(HttpStatus.NOT_FOUND, "수학 개념을 찾을 수 없습니다."),
 

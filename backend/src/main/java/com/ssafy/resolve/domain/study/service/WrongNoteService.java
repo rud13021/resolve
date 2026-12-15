@@ -1,5 +1,7 @@
 package com.ssafy.resolve.domain.study.service;
 
+import com.ssafy.resolve.domain.challenge.dto.ChallengeUpdateResponse;
+import com.ssafy.resolve.domain.challenge.service.ChallengeProgressService;
 import com.ssafy.resolve.domain.problem.dto.ProblemDetailResponse;
 import com.ssafy.resolve.domain.problem.dto.ProblemRecommendResponse;
 import com.ssafy.resolve.domain.problem.mapper.ProblemMapper;
@@ -12,12 +14,13 @@ import com.ssafy.resolve.domain.study.dto.WrongNoteItemResponse;
 import com.ssafy.resolve.domain.study.dto.WrongNoteUpdateRequest;
 import com.ssafy.resolve.domain.study.dto.WrongNoteVerifyRequest;
 import com.ssafy.resolve.domain.study.dto.WrongNoteVerifyResponse;
-import com.ssafy.resolve.domain.study.mapper.StudyLogMapper;
 import com.ssafy.resolve.domain.study.mapper.WrongNoteMapper;
 import com.ssafy.resolve.global.common.PageResponse;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,10 +34,10 @@ public class WrongNoteService {
     private static final Set<String> VALID_REASONS = Set.of("개념부족", "계산실수", "문제오독", "시간부족");
 
     private final WrongNoteMapper wrongNoteMapper;
-    private final StudyLogMapper studyLogMapper;
     private final ProblemMapper problemMapper;
     private final ProblemService problemService;
     private final StudyLogService studyLogService;
+    private final ChallengeProgressService challengeProgressService;
 
     public PageResponse<WrongNoteItemResponse> getWrongNotes(
             Long memberId, String category, String wrongReason, Boolean resolved, int page, int size) {
@@ -103,9 +106,17 @@ public class WrongNoteService {
 
         boolean resolved = wrongDetail.isResolved();
         String message;
+        // 챌린지 반영: 쌍둥이 문제 제출분 + 극복분을 챌린지별로 합친다 (같은 챌린지는 마지막 값만)
+        Map<Long, ChallengeUpdateResponse> challengeUpdates = new LinkedHashMap<>();
+        submitResult.challengeUpdates().forEach(update -> challengeUpdates.put(update.challengeId(), update));
         if (submitResult.correct()) {
-            wrongNoteMapper.markResolved(wrongDetail.getDetailId());
-            studyLogMapper.incrementActiveChallengeProgress(memberId, "오답격파");
+            // 이번에 처음 극복했을 때(is_resolved 0 → 1)만 오답 격파 챌린지에 반영한다. (이미 극복한 오답 재인증은 반영 안 함)
+            boolean newlyResolved = wrongNoteMapper.markResolved(wrongDetail.getDetailId()) == 1;
+            if (newlyResolved) {
+                challengeProgressService.onWrongNoteResolved(memberId, wrongDetail.getDetailId(),
+                                originalProblem.category())
+                        .forEach(update -> challengeUpdates.put(update.challengeId(), update));
+            }
             resolved = true;
             message = "쌍둥이 문제를 정확히 해결하여 오답 극복 인증이 완료되었습니다!";
         } else {
@@ -121,7 +132,8 @@ public class WrongNoteService {
                 submitResult.correct(),
                 resolved,
                 submitResult.solution(),
-                message
+                message,
+                List.copyOf(challengeUpdates.values())
         );
     }
 

@@ -1,6 +1,6 @@
 /**
  * Re:Solve 성취 뱃지 & 학습자 등급 계산 엔진
- * - 일반 성취 뱃지 24종 (풀이/습관 · 오답/Vision · AI/트레일 · 정확도)
+ * - 일반 성취 뱃지 31종 (풀이/습관 · 오답/Vision · AI/트레일 · 정확도 · 챌린지)
  * - 수학 영역·개념별 승급형 마스터 뱃지 (trails + categoryBalances 동적 결합)
  */
 
@@ -16,6 +16,7 @@ export const BADGE_CATEGORIES = [
   { key: 'HABIT', label: '풀이·습관' },
   { key: 'CLINIC', label: '오답·Vision' },
   { key: 'AI_TRAIL', label: 'AI·트레일' },
+  { key: 'CHALLENGE', label: '챌린지' },
   { key: 'DOMAIN', label: '영역·개념 마스터' },
 ]
 
@@ -191,6 +192,8 @@ export function computeBadgeSystem({
   reports = [],
   ragTutorCount = 0,
   isPro = false,
+  // 챌린지 완주 수 (GET /api/challenges?joined=true&myStatus=COMPLETED, 생략해도 동작)
+  challengeStats = { completedCount: 0, officialCompletedCount: 0 },
 }) {
   const s = overview?.summary || {}
   const categoryBalances = overview?.categoryBalances || []
@@ -212,6 +215,8 @@ export function computeBadgeSystem({
   const tutorCount = Number(ragTutorCount || 0)
   const touchedDomains = categoryBalances.filter((c) => Number(c?.solvedCount || 0) > 0).length
   const diagnosticCount = studyLogs.filter((l) => String(l?.title || '').includes('진단')).length
+  const challengeDone = Number(challengeStats?.completedCount || 0)
+  const officialDone = Number(challengeStats?.officialCompletedCount || 0)
   const memoCount = studyLogs.filter((l) => String(l?.memo || '').trim().length > 0).length
 
   const generalBadges = [
@@ -633,6 +638,66 @@ export function computeBadgeSystem({
       progressText: isPro ? 'PRO 멤버십 활성 중' : 'PRO 패스 구독 시 해금',
       to: { name: 'pricing' },
       cta: isPro ? '멤버십 관리' : 'PRO 알아보기',
+    },
+    {
+      id: 'challenge-1',
+      group: 'CHALLENGE',
+      icon: '🏁',
+      tone: 'emerald',
+      tier: 'BRONZE',
+      title: '첫 완주',
+      shortTitle: '첫 완주',
+      desc: '학습 챌린지 1개 완주하기',
+      unlocked: challengeDone >= 1,
+      progressPct: pct(challengeDone, 1),
+      progressText: `${Math.min(challengeDone, 1)} / 1개`,
+      to: { name: 'challenges' },
+      cta: '챌린지 둘러보기',
+    },
+    {
+      id: 'challenge-3',
+      group: 'CHALLENGE',
+      icon: '🔥',
+      tone: 'amber',
+      tier: 'SILVER',
+      title: '꾸준함의 증명',
+      shortTitle: '꾸준함의 증명',
+      desc: '학습 챌린지 3개 완주하기',
+      unlocked: challengeDone >= 3,
+      progressPct: pct(challengeDone, 3),
+      progressText: `${Math.min(challengeDone, 3)} / 3개`,
+      to: { name: 'challenges' },
+      cta: '챌린지 둘러보기',
+    },
+    {
+      id: 'challenge-10',
+      group: 'CHALLENGE',
+      icon: '🏆',
+      tone: 'violet',
+      tier: 'GOLD',
+      title: '챌린지 마스터',
+      shortTitle: '챌린지 마스터',
+      desc: '학습 챌린지 10개 완주하기',
+      unlocked: challengeDone >= 10,
+      progressPct: pct(challengeDone, 10),
+      progressText: `${Math.min(challengeDone, 10)} / 10개`,
+      to: { name: 'challenges' },
+      cta: '챌린지 둘러보기',
+    },
+    {
+      id: 'challenge-official',
+      group: 'CHALLENGE',
+      icon: '★',
+      tone: 'blue',
+      tier: 'GOLD',
+      title: '공식 챌린지 완주자',
+      shortTitle: '공식 챌린지 완주자',
+      desc: '공식 챌린지 1개 완주하기',
+      unlocked: officialDone >= 1,
+      progressPct: pct(officialDone, 1),
+      progressText: `${Math.min(officialDone, 1)} / 1개`,
+      to: { name: 'challenges' },
+      cta: '공식 챌린지 보기',
     },
   ]
 
