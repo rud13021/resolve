@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -106,6 +107,34 @@ class ChallengeServiceQueryTest {
         verify(memberService).getActiveMember(ME);
     }
 
+    // T-FB3-2: 프론트 추천 템플릿 6개 (frontend/src/utils/challengeTemplates.js, 설계 §15-4) 를 그대로 보내면 모두 개설된다.
+    // 시작일은 오늘(Q35), 종료일은 오늘 + days - 1. 템플릿을 바꾸면 여기도 함께 고친다.
+    @Test
+    void 추천_템플릿은_모두_서버_검증을_통과한다() {
+        record Template(String title, String description, String goalType, String category, int target,
+                        Integer dailyMin, int days) {
+        }
+        List<Template> templates = List.of(
+                new Template("7일 연속 문제 풀기", "하루 한 문제라도 7일 동안 이어 가요.", "STREAK_SOLVE", "전체", 7, 1, 7),
+                new Template("오답 5개 졸업하기", "오답노트에서 쌍둥이 문제로 5개를 극복해요.", "WRONG_RESOLVE", "전체", 5, null, 14),
+                new Template("확률과 통계 20문항 풀기", "확률과 통계 문제 20개를 풀어 봐요.", "SOLVE_COUNT", "확률과 통계", 20, null, 14),
+                new Template("매일 3문제 2주 출석", "하루에 서로 다른 문제 3개 이상 풀면 출석이에요.", "STUDY_DAYS", "전체", 14, 3, 14),
+                new Template("기하 정답 10개 모으기", "기하 문제를 10개 맞혀 봐요.", "CORRECT_COUNT", "기하", 10, null, 14),
+                new Template("한 달 100문제 도전", "30일 동안 서로 다른 문제 100개를 풀어요.", "SOLVE_COUNT", "전체", 100, null, 30));
+        when(mapper.insertChallenge(any())).thenAnswer(inv -> {
+            ((Challenge) inv.getArgument(0)).setChallengeId(9L);
+            return 1;
+        });
+
+        for (Template t : templates) {
+            assertThat(t.title().length()).as(t.title()).isBetween(2, 60);
+            Long id = service.createChallenge(ME, new ChallengeCreateRequest(t.title(), t.description(), t.category(),
+                    t.target(), null, TODAY, TODAY.plusDays(t.days() - 1), t.goalType(), t.dailyMin(), null));
+            assertThat(id).as(t.title()).isEqualTo(9L);
+        }
+        verify(mapper, times(templates.size())).insertChallenge(any());
+    }
+
     @Test
     void 개설_입력_검증표() {
         LocalDate end = TODAY.plusDays(9);
@@ -148,7 +177,7 @@ class ChallengeServiceQueryTest {
         service.createChallenge(ME, new ChallengeCreateRequest("정답 챌린지", null, "전체", 10,
                 "https://img.example/a.png", TODAY, TODAY.plusDays(9), "CORRECT_COUNT", 5, 30));
         ArgumentCaptor<Challenge> captor = ArgumentCaptor.forClass(Challenge.class);
-        verify(mapper, org.mockito.Mockito.times(2)).insertChallenge(captor.capture());
+        verify(mapper, times(2)).insertChallenge(captor.capture());
         assertThat(captor.getAllValues().get(0).getDailyMin()).isEqualTo(1);
         assertThat(captor.getAllValues().get(0).getCategory()).isEqualTo("기하");
         assertThat(captor.getAllValues().get(1).getDailyMin()).isNull();
