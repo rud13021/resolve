@@ -6,6 +6,7 @@ import { getWrongNoteDetail, updateWrongNote, verifyWrongNote } from '@/api/wron
 import MathContent from '@/components/common/MathContent.vue'
 import ConceptTreePanel from '@/components/study/ConceptTreePanel.vue'
 import HandwritingPad from '@/components/study/HandwritingPad.vue'
+import { notifyChallengeUpdates } from '@/utils/challenge'
 import { getErrorMessage } from '@/utils/error'
 
 const REASONS = ['개념부족', '계산실수', '문제오독', '시간부족']
@@ -168,6 +169,7 @@ async function handleVerify() {
       solvedSeconds: elapsedSeconds,
     })
     verifyResult.value = data
+    notifyChallengeUpdates(data.challengeUpdates)
     if (data.resolved) {
       clinic.value.wrongNote.resolved = true
       editForm.resolved = true

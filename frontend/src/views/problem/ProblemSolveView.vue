@@ -10,6 +10,7 @@ import HandwritingPad from '@/components/study/HandwritingPad.vue'
 import MarkdownMath from '@/components/study/MarkdownMath.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMembershipStore } from '@/stores/membership'
+import { notifyChallengeUpdates } from '@/utils/challenge'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
 
@@ -232,6 +233,7 @@ async function handleSubmit() {
       addToWrongNote: addToWrongNote.value,
     })
     submitResult.value = data
+    notifyChallengeUpdates(data.challengeUpdates)
     stopTimer()
     const conceptRes = await getProblemConcepts(problemId.value)
     concepts.value = conceptRes.data ?? []

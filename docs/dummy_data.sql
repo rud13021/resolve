@@ -30,16 +30,89 @@ VALUES
 ON DUPLICATE KEY UPDATE wrong_memo = VALUES(wrong_memo);
 
 -- 4. 학습 챌린지 & 커뮤니티 샘플 (F1312~F1315 테스트용)
-INSERT INTO challenge (challenge_id, creator_id, title, description, category, target_count, start_date, end_date)
+--    목표 유형별 예시 (설계 docs/challenge_design.md §3-6, §12-2 ③).
+--    진행도는 원장(challenge_progress_log)과 맞는 값만 넣는다: 원장은 위 3절의 실제 풀이 기록에서 만들고,
+--    current_count · progress_rate 는 원장 행 수로 다시 계산한다.
+--    챌린지 1(WRONG_RESOLVE)은 극복한 오답이 없어 진행도 0 이다.
+INSERT INTO challenge (challenge_id, creator_id, title, description, category, goal_type, target_count,
+                       daily_min, max_participants, start_date, end_date, is_official)
 VALUES
-  (1, 1, '7일 연속 오답 3문제 격파 챌린지', '매일 틀린 문제 3개씩 선수 개념까지 완벽 복습하기!', '전체', 21, DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_ADD(CURDATE(), INTERVAL 10 DAY))
-ON DUPLICATE KEY UPDATE title = VALUES(title);
+  (1, 1, '7일 연속 오답 3문제 격파 챌린지', '매일 틀린 문제 3개씩 선수 개념까지 완벽 복습하기!', '전체',
+   'WRONG_RESOLVE', 21, NULL, NULL, DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_ADD(CURDATE(), INTERVAL 10 DAY), 0),
+  (2, 1, '12월 공식 100문제 챌린지', '서로 다른 문제 100개를 풀어 봐요.', '전체',
+   'SOLVE_COUNT', 100, NULL, NULL, DATE_SUB(CURDATE(), INTERVAL 5 DAY), DATE_ADD(CURDATE(), INTERVAL 25 DAY), 1),
+  (3, 2, '기하 정답 20개 모으기', '기하 문제를 20개 맞혀 봐요.', '기하',
+   'CORRECT_COUNT', 20, NULL, NULL, CURDATE(), DATE_ADD(CURDATE(), INTERVAL 14 DAY), 0),
+  (4, 1, '매일 3문제 출석 14일', '하루에 서로 다른 문제 3개 이상 풀면 출석이에요.', '전체',
+   'STUDY_DAYS', 14, 3, NULL, DATE_SUB(CURDATE(), INTERVAL 2 DAY), DATE_ADD(CURDATE(), INTERVAL 12 DAY), 0),
+  (5, 2, '다음 주 확률과 통계 30문제', '다음 주에 확률과 통계 문제 30개를 풀어 봐요.', '확률과 통계',
+   'SOLVE_COUNT', 30, NULL, 10, DATE_ADD(CURDATE(), INTERVAL 7 DAY), DATE_ADD(CURDATE(), INTERVAL 21 DAY), 0),
+  (6, 1, '지난달 함수 정답 10개', '함수 문제를 10개 맞혀 봐요.', '함수',
+   'CORRECT_COUNT', 10, NULL, NULL, DATE_SUB(CURDATE(), INTERVAL 40 DAY), DATE_SUB(CURDATE(), INTERVAL 10 DAY), 0)
+ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), category = VALUES(category),
+                        goal_type = VALUES(goal_type), target_count = VALUES(target_count),
+                        daily_min = VALUES(daily_min), max_participants = VALUES(max_participants),
+                        start_date = VALUES(start_date), end_date = VALUES(end_date),
+                        is_official = VALUES(is_official);
 
-INSERT INTO challenge_participant (participant_id, challenge_id, member_id, current_count, progress_rate, status)
+-- 참여자 (개설자는 자동 참여). 집계 시작 시각 counting_since 는 챌린지 시작일 0시.
+INSERT INTO challenge_participant (participant_id, challenge_id, member_id, current_count, progress_rate, status,
+                                   joined_at, counting_since)
 VALUES
-  (1, 1, 1, 8, 38.10, 'IN_PROGRESS'),
-  (2, 1, 2, 5, 23.81, 'IN_PROGRESS')
-ON DUPLICATE KEY UPDATE current_count = VALUES(current_count);
+  (1, 1, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_SUB(CURDATE(), INTERVAL 3 DAY)),
+  (2, 1, 2, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_SUB(CURDATE(), INTERVAL 3 DAY)),
+  (3, 2, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 5 DAY), DATE_SUB(CURDATE(), INTERVAL 5 DAY)),
+  (4, 2, 2, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 5 DAY), DATE_SUB(CURDATE(), INTERVAL 5 DAY)),
+  (5, 3, 2, 0, 0.00, 'IN_PROGRESS', CURDATE(), CURDATE()),
+  (6, 4, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 2 DAY), DATE_SUB(CURDATE(), INTERVAL 2 DAY)),
+  (7, 5, 2, 0, 0.00, 'IN_PROGRESS', CURDATE(), CURDATE()),
+  (8, 6, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 40 DAY), DATE_SUB(CURDATE(), INTERVAL 40 DAY))
+ON DUPLICATE KEY UPDATE current_count = VALUES(current_count), progress_rate = VALUES(progress_rate),
+                        status = VALUES(status), joined_at = VALUES(joined_at),
+                        counting_since = VALUES(counting_since), completed_at = NULL, dropped_at = NULL;
+
+-- 원장을 다시 만든다 (다시 실행해도 같은 결과). 이전 레거시(L:n) 행도 지운다.
+DELETE FROM challenge_progress_log WHERE participant_id BETWEEN 1 AND 8;
+
+-- 챌린지 2 (SOLVE_COUNT, 전체): 회원 1 이 기간 안에 푼 서로 다른 문제 → P:문제ID (8개)
+INSERT IGNORE INTO challenge_progress_log (participant_id, unit_key, activity_date, source_detail_id)
+SELECT 3, CONCAT('P:', d.problem_id), DATE(MIN(d.solved_at)), MIN(d.detail_id)
+FROM study_log_detail d
+WHERE d.member_id = 1 AND d.solved_at >= DATE_SUB(CURDATE(), INTERVAL 5 DAY)
+GROUP BY d.problem_id;
+
+-- 챌린지 4 (STUDY_DAYS, 하루 3문제): 회원 1 이 서로 다른 문제 3개 이상 푼 날 → D:날짜 (2일 전 1일)
+INSERT IGNORE INTO challenge_progress_log (participant_id, unit_key, activity_date, source_detail_id)
+SELECT 6, CONCAT('D:', x.day), x.day, x.source_detail_id
+FROM (SELECT DATE(d.solved_at) AS day, MIN(d.detail_id) AS source_detail_id
+      FROM study_log_detail d
+      WHERE d.member_id = 1 AND d.solved_at >= DATE_SUB(CURDATE(), INTERVAL 2 DAY)
+      GROUP BY DATE(d.solved_at)
+      HAVING COUNT(DISTINCT d.problem_id) >= 3) x;
+
+-- current_count · progress_rate 를 원장 행 수로 맞춘다 (목표를 넘지 않음)
+UPDATE challenge_participant cp
+JOIN challenge c ON c.challenge_id = cp.challenge_id
+SET cp.current_count = LEAST((SELECT COUNT(*) FROM challenge_progress_log l WHERE l.participant_id = cp.participant_id),
+                             c.target_count),
+    cp.progress_rate = ROUND(LEAST((SELECT COUNT(*) FROM challenge_progress_log l WHERE l.participant_id = cp.participant_id),
+                                   c.target_count) * 100 / c.target_count, 2)
+WHERE cp.participant_id BETWEEN 1 AND 8;
+
+-- 등급 도달 기록을 위 진행도에 맞춘다 (§14-3, 007 이관과 같은 식, 시각은 모르므로 NULL)
+DELETE FROM challenge_tier_log WHERE participant_id BETWEEN 1 AND 8;
+INSERT IGNORE INTO challenge_tier_log (participant_id, tier, reached_at)
+SELECT cp.participant_id, t.tier, NULL
+FROM challenge_participant cp
+JOIN challenge c ON c.challenge_id = cp.challenge_id
+JOIN (SELECT 'BRONZE' AS tier, 25 AS pct, 50 AS next_pct
+      UNION ALL SELECT 'SILVER', 50, 75
+      UNION ALL SELECT 'GOLD', 75, 100
+      UNION ALL SELECT 'MASTER', 100, NULL) t
+WHERE cp.participant_id BETWEEN 1 AND 8
+  AND cp.current_count >= GREATEST(1, CEIL(c.target_count * t.pct / 100))
+  AND (t.next_pct IS NULL
+       OR GREATEST(1, CEIL(c.target_count * t.next_pct / 100)) <> GREATEST(1, CEIL(c.target_count * t.pct / 100)));
 
 INSERT INTO board (board_id, member_id, problem_id, board_type, title, content)
 VALUES

@@ -89,25 +89,4 @@
         )
     </insert>
 
-	<!-- 진행 중인 관련 챌린지 달성 수치 및 진행률 자동 반영 -->
-    <update id="incrementActiveChallengeProgress">
-        UPDATE challenge_participant cp
-        JOIN challenge c ON c.challenge_id = cp.challenge_id
-        SET cp.progress_rate = ROUND(LEAST(cp.current_count + 1, c.target_count) * 100.0 / c.target_count, 2),
-            cp.status = CASE
-                WHEN LEAST(cp.current_count + 1, c.target_count) &gt;= c.target_count THEN 'COMPLETED'
-                ELSE cp.status
-            END,
-            cp.current_count = LEAST(cp.current_count + 1, c.target_count)
-        WHERE cp.member_id = #{memberId}
-          AND cp.status = 'IN_PROGRESS'
-          AND c.target_count &gt; 0
-          AND CURDATE() BETWEEN c.start_date AND c.end_date
-          AND (
-              c.category IS NULL
-              OR c.category = ''
-              OR c.category = '전체'
-              OR c.category = #{category}
-          )
-    </update>
 </mapper>
