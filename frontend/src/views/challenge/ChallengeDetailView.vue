@@ -28,6 +28,8 @@ import {
   goalSentence,
   goalTypeOf,
   isStreakType,
+  shortDate,
+  studyLinkOf,
   tierOf,
 } from '@/utils/challenge'
 import { formatDate } from '@/utils/date'
@@ -82,6 +84,21 @@ const unitWord = computed(() => (goalTypeOf(challenge.value?.goalType).unit === 
 const countedTodayText = computed(() =>
   (mine.value?.countedToday ?? 0) > 0 ? '오늘도 이어갔어요' : '오늘 풀면 이어져요',
 )
+
+/** 바로 학습하러 가기 (§15-2). 노출: 진행 중 IN_PROGRESS = 주 버튼, 시작 전 IN_PROGRESS · 진행 중 COMPLETED = 보조 버튼 (Q28) */
+const studyLink = computed(() => (challenge.value ? studyLinkOf(challenge.value) : null))
+const studyMode = computed(() => {
+  if (!auth.isLoggedIn || !mine.value || ended.value) return null
+  if (mine.value.status === 'IN_PROGRESS') return phase.value === 'ongoing' ? 'primary' : 'upcoming'
+  if (mine.value.status === 'COMPLETED' && phase.value === 'ongoing') return 'completed'
+  return null
+})
+const studyHint = computed(() => {
+  if (studyMode.value === 'upcoming')
+    return `시작일(${shortDate(challenge.value.startDate)})부터 반영돼요.`
+  if (studyMode.value === 'completed') return '완주했어요. 더 풀어도 진행도는 그대로예요.'
+  return studyLink.value?.hint ?? ''
+})
 
 const statusInfo = computed(() => (mine.value ? DISPLAY_STATUS[mine.value.displayStatus] : null))
 
@@ -330,6 +347,18 @@ async function runPending() {
             </p>
 
             <div class="actions">
+              <!-- 바로 학습하러 가기 (§15-2, T-FB1-2 ~ 7). 링크라 busy 와 상관없이 누를 수 있다 -->
+              <template v-if="studyMode">
+                <RouterLink
+                  :to="studyLink.to"
+                  class="btn btn-block study-btn"
+                  :class="studyMode === 'primary' ? 'btn-primary' : 'btn-secondary'"
+                >
+                  <span aria-hidden="true">{{ studyLink.icon }}</span>
+                  {{ studyMode === 'completed' ? '계속 학습하기' : studyLink.label }}
+                </RouterLink>
+                <p class="hint study-hint">{{ studyHint }}</p>
+              </template>
               <template v-if="!ended">
                 <button
                   v-if="!auth.isLoggedIn"
@@ -363,7 +392,7 @@ async function runPending() {
                   </button>
                   <button
                     type="button"
-                    class="btn btn-secondary btn-block leave-btn"
+                    class="btn btn-link leave-btn"
                     :disabled="!!busy"
                     @click="askLeave"
                   >
@@ -633,8 +662,27 @@ async function runPending() {
   display: none;
 }
 
+.study-btn {
+  gap: 6px;
+  min-height: 48px;
+  font-size: 15.5px;
+}
+
+.hint.study-hint {
+  margin: -2px 0 4px;
+}
+
+/* 참여 취소는 위험 동작이 아닌 보조 행동이라 글자 링크 모양으로 낮춘다 (Q29, 동작 · 확인 모달은 그대로) */
 .leave-btn {
+  align-self: center;
+  min-height: 36px;
   color: var(--color-text-sub);
+  font-weight: 500;
+}
+
+.leave-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .hint {

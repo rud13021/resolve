@@ -1694,7 +1694,7 @@ interface GoalRule {
 
 ## 15. 시연 피드백 반영
 
-> **상태**: 설계안 (승인 전, 2026-12-15). 기준은 `origin/main` `2bb923e` (`feat/challenge-tier-streak` 병합)이고, 브랜치는 `feat/challenge-feedback`이다.
+> **상태**: ✅ **승인됨 (구현 중, 2026-12-15)** — Q27 ~ Q35 모두 권장안으로 확정 (사용자: "권장안대로 구현"). 설계 작성일 2026-12-15. 기준은 `origin/main` `2bb923e` (`feat/challenge-tier-streak` 병합)이고, 브랜치는 `feat/challenge-feedback`이다.
 > 승인 전에는 `backend/` · `frontend/` · `docs/schema.sql` · `docs/api_spec.md` · `docs/dummy_data.sql` · `docs/migrations/`를 바꾸지 않는다. 아래 코드는 모두 **변경 예정 스니펫**이다. §1 ~ §14 승인 내용은 바꾸지 않는다.
 > 보완 (2026-12-15, 수정 지시서 대조): 최소 검증 5가지 표, 읽을 자료(README · todoList · `application.yml` · `WebConfig` · `api_spec.md` §5 · §8-3) 근거, FB2 비교 기준(저장 · 정리 부담 · 관리자 수정 API 일관성)과 업로드 명세 초안, FB3 서버 · 클라이언트 검증표, FB5 전달 방법 3안, 필수 테스트 케이스, 체크리스트 구체화.
 > 표기는 앞 절과 같다: ✅ 근거 확인 · ⚠️ 추측 · 📝 결정(제안) · ❓ 사용자 확인 필요. 시간은 KST, 새 문구는 해요체(Q9).
@@ -2131,5 +2131,13 @@ cd frontend && npx vite build && npx oxlint . && npx eslint .   # npm run lint �
 3. `mysql --default-character-set=utf8mb4 resolve_db < docs/dummy_data.sql` **두 번** 실행 → 두 번째 뒤 행 수 · 값 비교 (T-FB4-3).
 4. 진행도 ↔ 원장 검증 SQL (T-FB4-5), 목록 API `GET /api/challenges?status=ongoing&size=12` 첫 5개 유형 확인 (T-FB4-1).
 5. 007 미적용 동작(T-FB4-4)은 실제 DB 대신 빈 임시 스키마에 `schema.sql` 이전 버전 + 가드 줄로 확인하고 임시 스키마를 지운다.
+
+**진행 기록** (커밋마다 갱신)
+
+- [x] ① 상세 "바로 학습하러 가기" — `studyLinkOf`, 노출(진행 중 `IN_PROGRESS` 주 버튼 · 시작 전 `IN_PROGRESS` / 진행 중 `COMPLETED` 보조 버튼), [참여 취소] 글자 링크(Q29). `./gradlew test` 366/366, `vite build` · `oxlint` · `eslint` 통과
+- [ ] ② 추천 템플릿 칩
+- [ ] ③ 배너 이미지 미리보기 · 기본 배너
+- [ ] ④ 더미 `STREAK_SOLVE` 공식 챌린지 (DB 적재는 승인 후)
+- [ ] ⑤ 완주 인증글 공유
 
 **마무리**: `todoList.md` · `challenge_design.md` §15에 결과(테스트 ID별 PASS/FAIL) 기록, 시연 계정 · 테스트 데이터 정리, 8080 · 5173(사용자 서버)은 건드리지 않음.

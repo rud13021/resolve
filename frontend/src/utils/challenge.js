@@ -172,6 +172,43 @@ export function dDayText({ status, daysLeft }) {
   return daysLeft <= 0 ? '오늘 마감' : `D-${daysLeft}`
 }
 
+/**
+ * 상세 "바로 학습하러 가기" 대상 (설계 §15-2, T-FB1-1).
+ * 문제형 · 날짜형 유형은 문제 은행(/problems)으로, 영역이 있으면 ?category= 로 걸러서 연다.
+ * 오답 극복은 오답 클리닉(/wrong-notes)으로 보낸다 (오답 목록에는 영역 필터가 없다).
+ * @returns {{ to: object, icon: string, label: string, hint: string }}
+ */
+export function studyLinkOf(challenge) {
+  const area =
+    challenge.category && challenge.category !== ALL_CATEGORY ? challenge.category : null
+  if (challenge.goalType === 'WRONG_RESOLVE') {
+    return {
+      to: { name: 'wrong-notes' },
+      icon: '🔁',
+      label: '오답 클리닉 열기',
+      hint: `${area ? `‘${area}’ 오답만 세요. ` : ''}쌍둥이 문제로 극복하면 1개씩 올라가요.`,
+    }
+  }
+  const daily = challenge.dailyMin ?? 1
+  const byType = {
+    SOLVE_COUNT: ['📝', '문제 풀러 가기', '아직 안 푼 문제를 풀 때마다 1개씩 올라가요.'],
+    CORRECT_COUNT: ['✅', '정답 맞히러 가기', '처음 맞힌 문제만 세요.'],
+    STUDY_DAYS: ['📅', '오늘 출석하러 가기', `오늘 서로 다른 문제 ${daily}개를 풀면 출석이에요.`],
+    STREAK_SOLVE: [
+      '🔥',
+      '오늘 연속 이어가기',
+      `오늘 서로 다른 문제 ${daily}개를 풀면 연속이 이어져요.`,
+    ],
+  }
+  const [icon, label, base] = byType[challenge.goalType] ?? byType.SOLVE_COUNT
+  return {
+    to: area ? { name: 'problems', query: { category: area } } : { name: 'problems' },
+    icon,
+    label,
+    hint: `${area ? `‘${area}’ 문제만 세요. ` : ''}${base}`,
+  }
+}
+
 /** 목표 수치 단위 */
 export const targetText = (challenge) =>
   `${challenge.targetCount}${goalTypeOf(challenge.goalType).unit === '일' ? '일' : '개'}`
