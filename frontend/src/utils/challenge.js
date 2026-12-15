@@ -251,6 +251,28 @@ export function goalSentence(challenge) {
   }
 }
 
+/**
+ * 완주 인증글 초안 (설계 §15-6, FB5). 게시판 작성 화면이 ?fromChallenge= 로 받은 챌린지에서 만든다.
+ * 글 본문은 게시글 화면에서 MathContent text 모드(HTML 이스케이프)로 그려지므로 제목에 특수문자가 있어도 안전하다.
+ * @param {object} challenge 상세 응답 (myParticipation 포함)
+ * @param {string} origin 링크 앞부분 (window.location.origin)
+ */
+export function completionShareDraft(challenge, origin = '') {
+  const mine = challenge.myParticipation ?? {}
+  const tier = tierOf(mine.tier)
+  const lines = [
+    `‘${challenge.title}’ 챌린지를 완주했어요! 🎉`,
+    '',
+    `- 목표: ${goalSummary(challenge)}${
+      challenge.category && challenge.category !== ALL_CATEGORY ? ` (${challenge.category})` : ''
+    }`,
+  ]
+  if (mine.completedAt) lines.push(`- 완주일: ${String(mine.completedAt).slice(0, 10).replaceAll('-', '.')}`)
+  if (tier) lines.push(`- 등급: ${tier.icon} ${tier.label}`)
+  lines.push(`- 챌린지 보기: ${origin}/challenges/${challenge.challengeId}`)
+  return { boardType: 'FREE', title: `[챌린지 완주] ${challenge.title}`, content: lines.join('\n') }
+}
+
 /** 진행률 숫자 → "8%" (소수점은 필요할 때만) */
 export const percentText = (rate) => `${Number(rate ?? 0).toFixed(rate % 1 === 0 ? 0 : 1)}%`
 

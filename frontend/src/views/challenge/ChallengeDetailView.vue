@@ -343,6 +343,14 @@ async function runPending() {
             </p>
 
             <div class="actions">
+              <!-- 완주 인증하기 (§15-6, T-FB5-0 · 1): 내 참여가 완주일 때만, 끝난 뒤에도 보인다. 중복 공유는 막지 않는다 -->
+              <RouterLink
+                v-if="auth.isLoggedIn && mine?.status === 'COMPLETED'"
+                :to="{ name: 'board-new', query: { fromChallenge: challenge.challengeId } }"
+                class="btn btn-secondary btn-block"
+              >
+                <span aria-hidden="true">🎉</span> 완주 인증하기
+              </RouterLink>
               <!-- 바로 학습하러 가기 (§15-2, T-FB1-2 ~ 7). 링크라 busy 와 상관없이 누를 수 있다 -->
               <template v-if="studyMode">
                 <RouterLink
