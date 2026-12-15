@@ -1,9 +1,12 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
 import { getChallenge } from '@/api/challenge'
+import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
+import MathToolbar from '@/components/common/MathToolbar.vue'
+import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
 import { BOARD_TYPES } from '@/constants/board'
 import { useAuthStore } from '@/stores/auth'
 import { completionShareDraft } from '@/utils/challenge'
@@ -28,6 +31,12 @@ const submitting = ref(false)
 const submitError = ref('')
 const showPreview = ref(false)
 let saved = false
+
+// 수식 툴바: 본문 textarea 에서 Tab / Shift+Tab 으로 빈칸(□)을 오간다.
+const contentEl = ref(null)
+const { onKeydown: onContentKeydown, focusNextSlot } = useMathInsert(contentEl)
+// 채우지 않은 빈칸이 남은 채 제출하면 한 번 묻는다. (막지는 않는다)
+const slotConfirmOpen = ref(false)
 
 const snapshot = () => JSON.stringify(form)
 // 폼이 실제로 보이고 초기값이 잡힌 경우에만 변경 여부를 본다. (로딩 중 · 불러오기 실패 화면에서는 확인창을 띄우지 않음)
@@ -60,7 +69,8 @@ async function init() {
     if (/^\d+$/.test(route.query.problemId ?? '')) form.problemId = route.query.problemId
     // 챌린지 상세의 [완주 인증하기]로 들어오면 (?fromChallenge=) 내가 완주한 챌린지일 때만 초안을 채운다 (§15-6).
     // 주소에는 챌린지 번호만 싣고 초안은 상세 API 로 다시 만든다 (새로고침해도 같은 초안, 개인 정보 없음).
-    if (/^\d+$/.test(route.query.fromChallenge ?? '')) await fillChallengeDraft(route.query.fromChallenge)
+    if (/^\d+$/.test(route.query.fromChallenge ?? ''))
+      await fillChallengeDraft(route.query.fromChallenge)
     initialSnapshot.value = snapshot()
     return
   }
@@ -108,10 +118,29 @@ function validate() {
   return Object.keys(errors).length === 0
 }
 
-async function submit() {
+function submit() {
   submitError.value = ''
   if (!validate()) return
+  if (hasEmptySlot(form.content)) {
+    slotConfirmOpen.value = true
+    return
+  }
+  save()
+}
 
+/** 빈칸 확인 창에서 "빈칸 채우기" → 창을 닫고 첫 빈칸으로 간다. */
+function fillSlots() {
+  slotConfirmOpen.value = false
+  // 창이 닫히며 포커스를 되돌린 뒤에 빈칸을 선택한다.
+  nextTick(focusNextSlot)
+}
+
+function saveAnyway() {
+  slotConfirmOpen.value = false
+  save()
+}
+
+async function save() {
   const payload = {
     boardType: form.boardType,
     title: form.title.trim(),
@@ -153,7 +182,8 @@ onBeforeRouteLeave(() => {
   <section class="form-page">
     <h1 class="page-title">{{ isEdit ? '게시글 수정' : '글쓰기' }}</h1>
     <p class="page-desc">
-      수식은 <code>$x^2$</code> 처럼 $ 로, 한 줄 수식은 <code>$$...$$</code> 로 감싸 주세요.
+      수식은 <code>$x^2$</code> 처럼 $ 로, 한 줄 수식은 <code>$$...$$</code> 로 감싸 주세요. 아래
+      버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요.
     </p>
 
     <div v-if="loading" class="card state-box">게시글을 불러오는 중…</div>
@@ -216,14 +246,17 @@ onBeforeRouteLeave(() => {
             {{ showPreview ? '미리보기 닫기' : '수식 미리보기' }}
           </button>
         </div>
+        <MathToolbar target="content" class="content-toolbar" />
         <textarea
           id="content"
+          ref="contentEl"
           v-model="form.content"
           class="input textarea"
           :class="{ invalid: errors.content }"
           rows="14"
           :maxlength="CONTENT_MAX"
           placeholder="내용을 입력하세요"
+          @keydown="onContentKeydown"
         ></textarea>
         <span v-if="errors.content" class="field-error">{{ errors.content }}</span>
         <div v-if="showPreview" class="preview">
@@ -241,6 +274,16 @@ onBeforeRouteLeave(() => {
         </button>
       </div>
     </form>
+
+    <AppModal v-model:open="slotConfirmOpen" title="빈칸 확인">
+      <p class="confirm-message">채우지 않은 빈칸(□)이 있어요. 그대로 등록할까요?</p>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="fillSlots">빈칸 채우기</button>
+        <button type="button" class="btn btn-primary" :disabled="submitting" @click="saveAnyway">
+          그대로 등록
+        </button>
+      </template>
+    </AppModal>
   </section>
 </template>
 
@@ -313,6 +356,15 @@ onBeforeRouteLeave(() => {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.content-toolbar {
+  margin-bottom: -2px;
+}
+
+.confirm-message {
+  margin: 0;
+  line-height: 1.6;
 }
 
 .textarea {
