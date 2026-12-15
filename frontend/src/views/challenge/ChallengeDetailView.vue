@@ -9,6 +9,7 @@ import {
   syncChallengeProgress,
 } from '@/api/challenge'
 import WriterLink from '@/components/board/WriterLink.vue'
+import ChallengeBanner from '@/components/challenge/ChallengeBanner.vue'
 import ChallengeAttendanceCalendar from '@/components/challenge/ChallengeAttendanceCalendar.vue'
 import ChallengeProgressBar from '@/components/challenge/ChallengeProgressBar.vue'
 import ChallengeRanking from '@/components/challenge/ChallengeRanking.vue'
@@ -231,13 +232,8 @@ async function runPending() {
 
     <template v-else-if="challenge">
       <header class="hero card" :class="`hero-${challenge.goalType.toLowerCase()}`">
-        <img
-          v-if="challenge.imageUrl"
-          :src="challenge.imageUrl"
-          alt=""
-          class="hero-image"
-          referrerpolicy="no-referrer"
-        />
+        <!-- 이미지가 없거나 불러오지 못하면 유형별 기본 배너 (§15-3, T-FB2-1) -->
+        <ChallengeBanner :image-url="challenge.imageUrl ?? ''" :goal-type="challenge.goalType" />
         <div class="hero-body">
           <div class="badges">
             <span v-if="challenge.official" class="official-badge">★ 공식</span>
@@ -483,13 +479,6 @@ async function runPending() {
 
 .hero-wrong_resolve {
   background: linear-gradient(120deg, var(--color-ai-soft), var(--color-surface));
-}
-
-.hero-image {
-  display: block;
-  width: 100%;
-  max-height: 220px;
-  object-fit: cover;
 }
 
 .hero-body {

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRouter } from 'vue-router'
 import { createChallenge } from '@/api/challenge'
+import ChallengeBanner from '@/components/challenge/ChallengeBanner.vue'
 import ChallengeCard from '@/components/challenge/ChallengeCard.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import FormField from '@/components/common/FormField.vue'
@@ -81,6 +82,16 @@ function confirmTemplate() {
   pendingTemplate.value = null
   templateConfirmOpen.value = false
 }
+
+// 배너 이미지 미리보기 (§15-3, T-FB2-0 · 1). 형식이 맞는 주소만 그려 본다 (javascript: · data: 는 그리지 않음).
+const imagePreviewUrl = computed(() => {
+  const url = form.imageUrl.trim()
+  return /^https?:\/\/\S+$/i.test(url) && url.length <= L.imageUrlMax ? url : ''
+})
+const imageState = ref('') // '' · 'loaded' · 'failed'
+watch(imagePreviewUrl, () => {
+  imageState.value = ''
+})
 
 const goal = computed(() => goalTypeOf(form.goalType))
 const days = computed(() => periodDays(form.startDate, form.endDate))
@@ -412,6 +423,20 @@ onBeforeRouteLeave(() => {
             placeholder="https://"
           />
         </FormField>
+        <p class="image-hint">
+          가로로 긴 이미지(약 3:1)가 잘 어울려요. https 주소를 권장해요. 비워 두면 유형별 기본 배너가 보여요.
+        </p>
+        <div v-if="imagePreviewUrl" class="image-preview">
+          <ChallengeBanner
+            :image-url="imagePreviewUrl"
+            :goal-type="form.goalType"
+            @load-error="imageState = 'failed'"
+            @loaded="imageState = 'loaded'"
+          />
+          <p v-if="imageState === 'failed'" class="image-failed" role="status">
+            이미지를 불러오지 못했어요. 주소를 확인해 주세요. 그래도 저장할 수 있고, 화면에는 기본 배너가 보여요.
+          </p>
+        </div>
 
         <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
 
@@ -608,6 +633,28 @@ onBeforeRouteLeave(() => {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
   color: var(--color-primary);
+}
+
+.image-hint {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-sub);
+}
+
+.image-preview {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.image-failed {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-warn);
+  background: var(--color-warn-bg);
 }
 
 .confirm-message {
