@@ -10,7 +10,8 @@
     "lint": "run-s \"lint:*\"",
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
-    "format": "prettier --write --experimental-cli src/"
+    "format": "prettier --write --experimental-cli src/",
+    "check:math": "node scripts/check-math-templates.mjs"
   },
   "dependencies": {
     "@tosspayments/tosspayments-sdk": "^2.11.0",

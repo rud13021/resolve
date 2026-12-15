@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import DOMPurify from 'dompurify'
 import renderMathInElement from 'katex/contrib/auto-render'
 import 'katex/dist/katex.min.css'
+import { KATEX_MACROS } from '@/constants/katex'
 
 /**
  * 수학 콘텐츠 공통 렌더러 — LaTeX 수식($...$, $$...$$, \(...\), \[...\])과 HTML <table> 을 안전하게 보여준다.
@@ -25,10 +26,6 @@ const MATH_DELIMITERS = [
   { left: '\\(', right: '\\)', display: false },
   { left: '$', right: '$', display: false },
 ]
-
-const KATEX_MACROS = {
-  '\\differentialD': '\\mathrm{d}',
-}
 
 function escapeHtml(text) {
   return text
