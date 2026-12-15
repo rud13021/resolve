@@ -175,6 +175,12 @@ const router = createRouter({
       name: 'payment-fail',
       component: () => import('@/views/payment/PaymentFailView.vue'),
     },
+    // 아케이드 (최경환)
+    {
+      path: '/arcade',
+      name: 'arcade',
+      component: () => import('@/views/arcade/ArcadeView.vue'),
+    },
 
     {
       path: '/:pathMatch(.*)*',

@@ -8,6 +8,8 @@ import ConceptTreePanel from '@/components/study/ConceptTreePanel.vue'
 import HandwritingPad from '@/components/study/HandwritingPad.vue'
 import { notifyChallengeUpdates } from '@/utils/challenge'
 import { getErrorMessage } from '@/utils/error'
+import { useMembershipStore } from '@/stores/membership'
+import { useToastStore } from '@/stores/toast'
 
 const REASONS = ['개념부족', '계산실수', '문제오독', '시간부족']
 const NUM_TO_CIRCLE = { '1': '①', '2': '②', '3': '③', '4': '④', '5': '⑤' }
@@ -18,6 +20,8 @@ const detailId = computed(() => Number(route.params.detailId))
 const clinic = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
+const membership = useMembershipStore()
+const toast = useToastStore()
 
 // 원인/메모 수정 상태
 const editForm = reactive({
@@ -170,6 +174,20 @@ async function handleVerify() {
     })
     verifyResult.value = data
     notifyChallengeUpdates(data.challengeUpdates)
+    const hasMilestone = (data?.challengeUpdates ?? []).some(
+      (u) => u.newlyCompleted || u.newTier === 'GOLD',
+    )
+    if (hasMilestone) {
+      const wasLoaded = membership.loaded
+      const prevCredits = membership.aiCredits
+      const updated = await membership.fetchStatus()
+      const gained = wasLoaded && updated ? updated.aiCredits - prevCredits : 0
+      if (gained > 0) {
+        toast.show(`공식 챌린지 달성 보상으로 AI 크레딧 +${gained}회가 적립되었어요! 🪙`, {
+          type: 'celebrate',
+        })
+      }
+    }
     if (data.resolved) {
       clinic.value.wrongNote.resolved = true
       editForm.resolved = true

@@ -14,6 +14,18 @@ _gms_client: AsyncOpenAI | None = (
 _gms_http_client: httpx.AsyncClient | None = (
     httpx.AsyncClient(timeout=90.0) if settings.GMS_API_KEY else None
 )
+_gateway_http_client: httpx.AsyncClient | None = (
+    httpx.AsyncClient(
+        timeout=90.0,
+        headers={
+            "Authorization": f"Bearer {settings.GEMINI_GATEWAY_KEY}",
+            "Content-Type": "application/json",
+            "User-Agent": "resolve-ai-server/0.2.3",
+        },
+    )
+    if settings.GEMINI_GATEWAY_KEY
+    else None
+)
 _gemini_client: AsyncOpenAI | None = (
     AsyncOpenAI(api_key=settings.GEMINI_API_KEY, base_url=settings.GEMINI_BASE_URL, timeout=90.0)
     if settings.GEMINI_API_KEY
@@ -28,6 +40,8 @@ async def close_llm_clients() -> None:
         await _gms_client.close()
     if _gms_http_client is not None:
         await _gms_http_client.aclose()
+    if _gateway_http_client is not None:
+        await _gateway_http_client.aclose()
     if _gemini_client is not None:
         await _gemini_client.close()
 
@@ -35,6 +49,15 @@ async def close_llm_clients() -> None:
 def _is_reasoning_openai_model(model: str) -> bool:
     low = model.lower()
     return low.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
+
+
+def _normalize_image_mime(mime: str) -> str:
+    low = (mime or "image/png").strip().lower()
+    if low == "image/jpg":
+        return "image/jpeg"
+    if low in ("image/png", "image/jpeg", "image/webp", "image/gif"):
+        return low
+    return "image/png"
 
 
 def _convert_messages_to_gemini_payload(
@@ -78,7 +101,7 @@ def _convert_messages_to_gemini_payload(
                         parts.append(
                             {
                                 "inline_data": {
-                                    "mime_type": match.group(1),
+                                    "mime_type": _normalize_image_mime(match.group(1)),
                                     "data": match.group(2),
                                 }
                             }
@@ -137,6 +160,72 @@ async def _call_gms_gemini(
     return text
 
 
+async def _call_gemini_gateway(messages: list[dict], use_vision: bool) -> str:
+    """SSAFY 공용 gemini-gateway 네이티브 REST API 호출 (/v1/generate 또는 /v1/generate/vision)."""
+    if _gateway_http_client is None:
+        raise RuntimeError("Gemini Gateway 클라이언트가 초기화되지 않았습니다.")
+
+    system_texts: list[str] = []
+    user_texts: list[str] = []
+    images: list[dict] = []
+
+    for msg in messages:
+        role = msg.get("role", "user")
+        content = msg.get("content", "")
+
+        if role in ("system", "developer"):
+            if isinstance(content, str) and content.strip():
+                system_texts.append(content.strip())
+            elif isinstance(content, list):
+                for item in content:
+                    if isinstance(item, dict) and item.get("type") == "text":
+                        txt = item.get("text", "").strip()
+                        if txt:
+                            system_texts.append(txt)
+            continue
+
+        if isinstance(content, str) and content.strip():
+            user_texts.append(content.strip())
+        elif isinstance(content, list):
+            for item in content:
+                if not isinstance(item, dict):
+                    continue
+                item_type = item.get("type")
+                if item_type == "text":
+                    txt = item.get("text", "").strip()
+                    if txt:
+                        user_texts.append(txt)
+                elif item_type == "image_url":
+                    url = item.get("image_url", {}).get("url", "")
+                    match = _DATA_URL_RE.match(url)
+                    if match:
+                        images.append(
+                            {
+                                "data": match.group(2),
+                                "mime": _normalize_image_mime(match.group(1)),
+                            }
+                        )
+
+    base = settings.GEMINI_GATEWAY_BASE_URL.rstrip("/")
+    payload: dict = {"user": "\n\n".join(user_texts)}
+    if system_texts:
+        payload["system"] = "\n\n".join(system_texts)
+
+    if use_vision and images:
+        url = f"{base}/v1/generate/vision"
+        payload["images"] = images
+    else:
+        url = f"{base}/v1/generate"
+
+    resp = await _gateway_http_client.post(url, json=payload)
+    resp.raise_for_status()
+    data = resp.json()
+    content = data.get("content", "")
+    if not content:
+        raise RuntimeError(f"Gemini Gateway 빈 응답: {data}")
+    return content
+
+
 async def call_llm(
     messages: list[dict],
     use_vision: bool = False,
@@ -144,9 +233,10 @@ async def call_llm(
     temperature: float | None = None,
 ) -> tuple[str, str]:
     """
-    GMS 키가 있으면 GMS 최우선 비동기 호출, 없거나 실패 시 Gemini API로 자동 폴백.
-    - Vision 채점은 기본 temperature=0.0으로 일관된 OCR·검산 보장
-    - 모델명이 'gemini-'로 시작하면 GMS generateContent REST 경로로 자동 호출
+    3중 프로바이더 자동 폴백:
+      1순위: SSAFY GMS (텍스트: gpt-5-mini / Vision: gemini-3.5-flash)
+      2순위: SSAFY 공용 gemini-gateway (/v1/generate, /v1/generate/vision)
+      3순위: 개인 Gemini API (OpenAI 호환 엔드포인트)
     """
     resolved_temp = (0.0 if use_vision else 0.2) if temperature is None else temperature
     extra_kwargs = {"response_format": {"type": "json_object"}} if json_mode else {}
@@ -170,11 +260,21 @@ async def call_llm(
             res = await _gms_client.chat.completions.create(**req_kwargs)
             return res.choices[0].message.content, f"gms/{model}"
         except Exception as e:
-            logger.warning("GMS(%s) 호출 실패 (%s) -> Gemini API로 폴백합니다.", model, e)
+            logger.warning("1순위 GMS(%s) 호출 실패 (%s) -> 다음 폴백으로 전환합니다.", model, e)
 
-    # 2순위: 개인 Gemini API (OpenAI 호환 엔드포인트)
+    # 2순위: SSAFY 공용 Gemini Gateway (네이티브 REST API)
+    if _gateway_http_client is not None:
+        try:
+            content = await _call_gemini_gateway(messages, use_vision=use_vision)
+            return content, "gateway/gemini-web"
+        except Exception as e:
+            logger.warning("2순위 Gemini Gateway 호출 실패 (%s) -> 3순위 개인 Gemini API로 폴백합니다.", e)
+
+    # 3순위: 개인 Gemini API (OpenAI 호환 엔드포인트)
     if _gemini_client is None:
-        raise RuntimeError("GMS_API_KEY와 GEMINI_API_KEY가 모두 비어 있습니다. .env를 확인하세요.")
+        raise RuntimeError(
+            "사용 가능한 AI 키(GMS_API_KEY, GEMINI_GATEWAY_KEY, GEMINI_API_KEY)가 없습니다. .env를 확인하세요."
+        )
 
     model = settings.GEMINI_VISION_MODEL if use_vision else settings.GEMINI_TEXT_MODEL
     res = await _gemini_client.chat.completions.create(

@@ -276,6 +276,21 @@ public class PaymentService {
         long total = paymentMapper.countOrdersByMember(memberId);
         return PageResponse.of(content, safePage, safeSize, total);
     }
+    
+    /**
+     * 챌린지 완주 · 등급 달성 보상으로 영구 AI 크레딧을 적립한다.
+     * 호출부 트랜잭션(REQUIRED)에 참여하므로, 상위 트랜잭션 롤백 시 함께 롤백된다.
+     */
+    @Transactional
+    public void grantAiCredits(Long memberId, int credits) {
+        if (memberId == null || credits <= 0) {
+            return;
+        }
+        paymentMapper.insertMembershipIfAbsent(memberId);
+        MemberMembership membership = paymentMapper.findMembershipForUpdate(memberId);
+        membership.setAiCredits(membership.getAiCredits() + credits);
+        paymentMapper.updateMembership(membership);
+    }
 
     private boolean isProActive(MemberMembership m, LocalDateTime now) {
         return m != null
@@ -354,4 +369,6 @@ public class PaymentService {
             return "resolve_u_" + memberId + "_fallback";
         }
     }
+    
+    
 }

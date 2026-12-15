@@ -7,6 +7,8 @@ import MathContent from '@/components/common/MathContent.vue'
 import { useAuthStore } from '@/stores/auth'
 import { notifyChallengeUpdates } from '@/utils/challenge'
 import { getErrorMessage } from '@/utils/error'
+import { useMembershipStore } from '@/stores/membership'
+import { useToastStore } from '@/stores/toast'
 
 const SCHOOLS = [
   { value: '', label: '내 프로필 학교급 자동' },
@@ -17,12 +19,15 @@ const SCHOOLS = [
 
 const auth = useAuthStore()
 const route = useRoute()
+const membership = useMembershipStore()
+const toast = useToastStore()
 
 const stage = ref('intro')
 const selectedSchool = ref('')
 const loading = ref(false)
 const submitting = ref(false)
 const errorMessage = ref('')
+
 
 const pastDiagnostics = ref([])
 const loadingHistory = ref(false)
@@ -221,6 +226,18 @@ async function handleSubmit() {
       (data.results ?? []).flatMap((r) => r.challengeUpdates ?? []),
       { oneUnit: false },
     )
+    const allUpdates = (data.results ?? []).flatMap((r) => r.challengeUpdates ?? [])
+    if (allUpdates.some((u) => u.newlyCompleted || u.newTier === 'GOLD')) {
+      const wasLoaded = membership.loaded
+      const prevCredits = membership.aiCredits
+      const updated = await membership.fetchStatus()
+      const gained = wasLoaded && updated ? updated.aiCredits - prevCredits : 0
+      if (gained > 0) {
+        toast.show(`공식 챌린지 달성 보상으로 AI 크레딧 +${gained}회가 적립되었어요! 🪙`, {
+          type: 'celebrate',
+        })
+      }
+    }
     fetchPastDiagnostics()
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '진단 채점에 실패했어요.')

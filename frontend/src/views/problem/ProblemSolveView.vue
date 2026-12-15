@@ -13,10 +13,12 @@ import { useMembershipStore } from '@/stores/membership'
 import { notifyChallengeUpdates } from '@/utils/challenge'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
+import { useToastStore } from '@/stores/toast'
 
 const route = useRoute()
 const auth = useAuthStore()
 const membership = useMembershipStore()
+const toast = useToastStore()
 
 const problemId = computed(() => Number(route.params.problemId))
 const clinicCardRef = ref(null)
@@ -234,6 +236,20 @@ async function handleSubmit() {
     })
     submitResult.value = data
     notifyChallengeUpdates(data.challengeUpdates)
+
+    const hasChallengeMilestone = (data?.challengeUpdates ?? []).some(
+      (u) => u.newlyCompleted || u.newTier === 'GOLD',
+    )
+    if (hasChallengeMilestone) {
+      const wasLoaded = membership.loaded
+      const prevCredits = membership.aiCredits
+      const updated = await membership.fetchStatus()
+      const gained = wasLoaded && updated ? updated.aiCredits - prevCredits : 0
+      if (gained > 0) {
+        toast.success(`공식 챌린지 달성 보상으로 AI 크레딧 +${gained}회가 적립되었어요! 🪙`)
+      }
+    }
+
     stopTimer()
     const conceptRes = await getProblemConcepts(problemId.value)
     concepts.value = conceptRes.data ?? []

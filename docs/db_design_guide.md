@@ -1,8 +1,8 @@
-# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (for 팀원 & AI)
+# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.4`)
 
-> **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD, 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
-> **관련 파일**: `docs/schema.sql`, `docs/migrations/004_admin.sql`, `docs/migrations/005_payment.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
-> **최종 데이터 버전**: `v2.3` (2026-12-10 5차 정밀 QA SQL 일괄 정제 완료 — **1,951문항** · 2026-12-11 결제/멤버십 마이그레이션 `005_payment.sql` 추가)
+> **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD(17개 테이블), 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
+> **관련 파일**: `docs/schema.sql`, `docs/migrations/004_admin.sql`, `docs/migrations/005_payment.sql`, `docs/migrations/006_challenge.sql`, `docs/migrations/007_challenge_tier_streak.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
+> **최종 데이터 버전**: `v2.3` (2026-12-10 5차 정밀 QA SQL 일괄 정제 완료 — **1,951문항** · 2026-12-11 `005_payment.sql` · 2026-12-14 `006_challenge.sql` & `007_challenge_tier_streak.sql` 반영)
 
 ---
 
@@ -20,7 +20,7 @@
 
 ## 🚨 2. 개발자 & AI 필독 핵심 규칙 (주의사항)
 
-백엔드(Spring Boot/MyBatis), 프론트엔드(Vue 3), AI 서버(FastAPI) 구현 시 아래 5가지를 반드시 준수해야 합니다.
+백엔드(Spring Boot/MyBatis), 프론트엔드(Vue 3), AI 서버(FastAPI) 구현 시 아래 6가지를 반드시 준수해야 합니다.
 
 1. **`math_concept_edges` 방향성 주의 (가장 중요)**
    - **`from_concept_id` = 상위(후속) 개념**, **`to_concept_id` = 하위(선수) 개념**입니다.
@@ -36,12 +36,15 @@
    - `category`는 총 11개 정제 영역으로 통일되어 있습니다. (`문자와 식`, `확률과 통계`, `고등심화(대수/미적분)`, `문자와 식(대수)`, `수와 연산`, `대학수학(미적분/선형대수)`, `대학수학(현대대수)`, `함수와 수열`, `기하`, `함수`, `미적분`)
    - 슬래시(`/`)가 포함된 영역명(`고등심화(대수/미적분)`, `대학수학(미적분/선형대수)`) 조회 시 URL Path 인코딩 차단을 피하기 위해 쿼리 파라미터 엔드포인트(`GET /api/trails/detail?category=...`)를 사용합니다.
    - `study_log_detail` 테이블은 오답노트 및 영역별 취약점 대시보드 조회 성능(`JOIN` 최소화)을 위해 `member_id` 컬럼을 의도적으로 포함(역정규화)했습니다.
-5. **스키마 변경 시 데이터 보존 주의**
-   - `docs/schema.sql` 상단에는 기본 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장(관리자, 토스페이먼츠 결제 등) 시에는 `docs/migrations/004_admin.sql`, `005_payment.sql`처럼 별도 마이그레이션 파일로 점진 적용하며, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 4단계(DDL → Python CSV 적재 → `clean_math_problems.sql` → `005_payment.sql`)를 순서대로 수행합니다.
+5. **챌린지 진행 원장 · 등급 불변식 및 잠금 순서**
+   - `challenge_progress_log`(`UNIQUE(participant_id, unit_key)`)과 `challenge_tier_log`(`UNIQUE(participant_id, tier)`)는 `INSERT IGNORE` 영향 행 수(1)일 때만 진행도·등급·공식 챌린지 크레딧 보상을 반영합니다.
+   - 쓰기 경로의 행 잠금 순서는 교착 방지를 위해 항상 `challenge → challenge_participant → challenge_progress_log → challenge_tier_log` 순을 유지합니다.
+6. **스키마 변경 시 데이터 보존 주의**
+   - `docs/schema.sql` 상단에는 기본 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장 시에는 `docs/migrations/004_admin.sql ~ 007_challenge_tier_streak.sql` 멱등 마이그레이션 파일로 점진 적용하며, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 순서(DDL → `005_payment.sql` → Python CSV 적재 → `clean_math_problems.sql`)를 지켜 수행합니다.
 
 ---
 
-## 🗺️ 3. 전체 ERD (기본 13개 + 결제/멤버십 2개)
+## 🗺️ 3. 전체 ERD (기본 13개 + 결제 2개 + 챌린지 원장·등급 2개 = 총 17개 테이블)
 
 ```mermaid
 erDiagram
@@ -75,29 +78,31 @@ erDiagram
     board ||--o{ comment : "has"
 ```
 
+_(참고: 이메일 인증번호 SHA-256 해시 저장용 `email_verification` 테이블은 비회원 가입·계정 복구 단계에서도 동작하는 독립 보조 테이블로 함께 운영됩니다.)_
+
 ---
 
 ## 📋 4. 도메인별 테이블 요약
 
-| 도메인          | 테이블명                | 주요 역할 및 핵심 컬럼                                                                                                                                                                                                   | 대응 요구사항             |
-| :-------------- | :---------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------ |
-| **수학 마스터** | `math_concepts`         | 초·중·고 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`)                                                                                                                                          | 지식 그래프 노드          |
-| **수학 마스터** | `math_concept_edges`    | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                                                                                                           | 지식 그래프 엣지          |
-| **수학 마스터** | `math_problems`         | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`)                                                                                                                 | 문제 풀이 / 추천 / 트레일 |
-| **회원/소셜**   | `member`                | 회원 정보 (`email` 로그인 ID, `password` BCrypt, `school_level`, `daily_goal_count`, `role`, `status`: `ACTIVE`/`INACTIVE`(탈퇴)/`SUSPENDED`(관리자 정지), `suspended_reason` · `suspended_at` · `suspended_by`)         | F1306~F1310               |
-| **회원/소셜**   | `member_follow`         | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                                                                                                                       | F1311                     |
-| **학습/오답**   | `study_log`             | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                                                                                                               | F1301~F1304               |
-| **학습/오답**   | `study_log_detail`      | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                                                                                                                   | F1301~F1305               |
-| **챌린지**      | `challenge`             | 학습 챌린지 (`creator_id`, `category` 영역 필터, `goal_type`: `SOLVE_COUNT`/`CORRECT_COUNT`/`STUDY_DAYS`/`WRONG_RESOLVE`/`STREAK_SOLVE`(007), `target_count`, `daily_min`, `max_participants`, `start_date`, `end_date`, `is_official` 공식) — `006_challenge.sql`                                                                                                                                         | F1312                     |
-| **챌린지**      | `challenge_participant` | 참여자 및 달성률 (`current_count`, `progress_rate`, `status`: `IN_PROGRESS`/`COMPLETED`/`DROPPED`, `counting_since`, `completed_at`, `dropped_at`)                                                                                                                                                            | F1313                     |
-| **챌린지**      | `challenge_progress_log` | 챌린지 진행 원장 (`participant_id` + `unit_key` 유니크로 같은 단위 중복 집계 방지, `activity_date` 출석 캘린더) — `006_challenge.sql` | F1313 |
-| **챌린지**      | `challenge_tier_log` | 챌린지 등급 도달 기록 (`participant_id` + `tier` 유니크, BRONZE/SILVER/GOLD/MASTER, `reached_at` NULL = 이관분) — `007_challenge_tier_streak.sql` | F1313 |
-| **커뮤니티**    | `board`                 | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그, `is_hidden` 관리자 숨김, `is_notice` 공지)                                                                                         | F1314, F1319              |
-| **커뮤니티**    | `comment`               | 게시글 댓글 (`board_id`, `member_id`, `content`, `is_hidden` 관리자 숨김)                                                                                                                                                | F1315, F1319              |
-| **AI 심화**     | `ai_coaching_log`       | RAG 튜터 & Vision 손글씨 채점 로그 (`coaching_type`: `RAG_TUTOR`/`VISION_GRADING`, `traced_concept_ids` JSON, `partial_score`)                                                                                           | F1316~F1317               |
-| **AI 심화**     | `ai_weekly_report`      | 주간 메타인지 리포트 (`weak_category`, `root_concept_id`, `summary_json` JSON, `ai_report_content`)                                                                                                                      | 주간 AI 리포트            |
-| **결제/멤버십** | `member_membership`     | 회원별 멤버십 · AI 쿼터 (`member_id` PK/FK, `plan_type`: `FREE`/`PRO`, `pro_expires_at`, `ai_credits`, `daily_free_used`, `daily_usage_date`) — `005_payment.sql`                                                        | 토스페이먼츠 PRO · 쿼터   |
-| **결제/멤버십** | `payment_order`         | 토스페이먼츠 주문·승인·취소 이력 (`order_id` UNIQUE, `payment_key` UNIQUE, `plan_code`, `amount`, `granted_days`, `granted_credit`, `status`, `method`, `receipt_url`, `approved_at`, `canceled_at`) — `005_payment.sql` | 토스페이먼츠 결제 · 환불  |
+| 도메인          | 테이블명                 | 주요 역할 및 핵심 컬럼                                                                                                                                                                                                                                     | 대응 요구사항                         |
+| :-------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------ |
+| **수학 마스터** | `math_concepts`          | 초·중·고 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`)                                                                                                                                                                            | 지식 그래프 노드                      |
+| **수학 마스터** | `math_concept_edges`     | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                                                                                                                                             | 지식 그래프 엣지                      |
+| **수학 마스터** | `math_problems`          | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`)                                                                                                                                                   | 문제 풀이 / 추천 / 트레일             |
+| **회원/소셜**   | `member`                 | 회원 정보 (`email`, `login_id`, `password` BCrypt, `provider`, `school_level`, `daily_goal_count`, `role`, `status`: `ACTIVE`/`INACTIVE`(탈퇴)/`SUSPENDED`(관리자 정지), `suspended_reason` · `suspended_at` · `suspended_by`)                             | F1306~F1310, F1318                    |
+| **회원/소셜**   | `member_follow`          | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                                                                                                                                                         | F1311                                 |
+| **학습/오답**   | `study_log`              | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                                                                                                                                                 | F1301~F1304                           |
+| **학습/오답**   | `study_log_detail`       | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                                                                                                                                                     | F1301~F1305                           |
+| **챌린지**      | `challenge`              | 학습 챌린지 (`creator_id`, `category` 영역 필터, `goal_type`: `SOLVE_COUNT`/`CORRECT_COUNT`/`STUDY_DAYS`/`WRONG_RESOLVE`/`STREAK_SOLVE`(007), `target_count`, `daily_min`, `max_participants`, `start_date`, `end_date`, `is_official` 공식) — `006`·`007` | F1312                                 |
+| **챌린지**      | `challenge_participant`  | 참여자 및 달성률 (`current_count`, `progress_rate`, `status`: `IN_PROGRESS`/`COMPLETED`/`DROPPED`, `counting_since`, `completed_at`, `dropped_at`) — `006`                                                                                                 | F1313                                 |
+| **챌린지**      | `challenge_progress_log` | 챌린지 진행 원장 (`participant_id` + `unit_key` 유니크로 같은 단위 중복 집계 방지, `activity_date` 출석 캘린더, `source_detail_id`) — `006_challenge.sql`                                                                                                  | F1313                                 |
+| **챌린지**      | `challenge_tier_log`     | 챌린지 등급 도달 기록 (`participant_id` + `tier` 유니크, `BRONZE`/`SILVER`/`GOLD`/`MASTER`, `reached_at` NULL = 이관분, 알림·보상 훅 1회 보장) — `007_challenge_tier_streak.sql`                                                                           | F1313                                 |
+| **커뮤니티**    | `board`                  | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그, `is_hidden` 관리자 숨김, `is_notice` 공지)                                                                                                                           | F1314, F1319                          |
+| **커뮤니티**    | `comment`                | 게시글 댓글 (`board_id`, `member_id`, `content`, `is_hidden` 관리자 숨김)                                                                                                                                                                                  | F1315, F1319                          |
+| **AI 심화**     | `ai_coaching_log`        | RAG 튜터 & Vision 손글씨 채점 로그 (`coaching_type`: `RAG_TUTOR`/`VISION_GRADING`, `traced_concept_ids` JSON, `partial_score`)                                                                                                                             | F1316~F1317                           |
+| **AI 심화**     | `ai_weekly_report`       | 주간 메타인지 리포트 (`weak_category`, `root_concept_id`, `summary_json` JSON, `ai_report_content`)                                                                                                                                                        | 주간 AI 리포트                        |
+| **결제/멤버십** | `member_membership`      | 회원별 멤버십 · AI 쿼터 (`member_id` PK/FK, `plan_type`: `FREE`/`PRO`, `pro_expires_at`, `ai_credits`, `daily_free_used`, `daily_usage_date`) — `005_payment.sql`                                                                                          | 토스페이먼츠 PRO · 공식 챌린지 크레딧 |
+| **결제/멤버십** | `payment_order`          | 토스페이먼츠 주문·승인·취소 이력 (`order_id` UNIQUE, `payment_key` UNIQUE, `plan_code`, `amount`, `granted_days`, `granted_credit`, `status`, `method`, `receipt_url`, `approved_at`, `canceled_at`) — `005_payment.sql`                                   | 토스페이먼츠 결제 · 환불              |
 
 ---
 
@@ -132,12 +137,12 @@ ORDER BY depth ASC, concept_id ASC;
 
 ## 🚀 6. 팀원용 로컬 DB 세팅 & 업데이트 가이드
 
-> **안내**: 2차 보정이 완료된 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`build_math_dataset.ipynb`나 `fix_data_bugs.py`는 다시 실행할 필요가 없습니다.** 적재 후 `data_pipeline/sql/clean_math_problems.sql`과 `docs/migrations/005_payment.sql`을 실행하면 최신 상태가 됩니다.
+> **안내**: 2차 보정이 완료된 CSV(`v2.0`, 1,976문항)가 이미 `data_pipeline/output_csv/`에 반영되어 있으므로 **`build_math_dataset.ipynb`나 `fix_data_bugs.py`는 다시 실행할 필요가 없습니다.** 적재 후 `data_pipeline/sql/clean_math_problems.sql`과 마이그레이션 SQL을 실행하면 최신 상태가 됩니다.
 
 ### Case A. 로컬 DB를 처음 세팅하거나 `schema.sql`을 재실행하는 경우 (3분 완료)
 
 1. **최신 코드 받기**: `git pull origin main`
-2. **스키마 및 테이블 생성**: MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 기본 테이블 생성)
+2. **스키마 및 테이블 생성**: MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 기본·챌린지 원장·등급 테이블 생성)
 3. **결제·멤버십 테이블 생성**: MySQL Workbench에서 `docs/migrations/005_payment.sql` 전체 실행 (`CREATE TABLE IF NOT EXISTS` 멱등 실행)
 4. **Python 패키지 설치**:
    ```bash
@@ -150,30 +155,36 @@ ORDER BY depth ASC, concept_id ASC;
    # python load_csv_to_mysql.py        # PowerShell / CMD / macOS
    ```
 6. **3~5차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행
+7. _(선택)_ 시연용 챌린지·커뮤니티·팔로우 샘플 데이터가 필요하면 `docs/dummy_data.sql` 실행
 
 ### Case B. 기존 `v2.0` ~ `v2.3` DB를 이미 적재해 둔 경우 (10초 갱신 — 권장)
 
-기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 최신 정제와 결제 테이블만 안전하게 추가합니다(`TRUNCATE` 불필요).
+기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 최신 정제와 마이그레이션만 안전하게 추가합니다(`TRUNCATE` 불필요).
 
 1. **최신 코드 받기**: `git pull origin main`
 2. **SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(멱등 스크립트로 여러 번 실행해도 안전)_
-3. **결제 마이그레이션 실행**: MySQL Workbench에서 `docs/migrations/005_payment.sql` 전체 실행 _(미적용 시 `004_admin.sql`도 1회 실행)_
+3. **마이그레이션 순서대로 실행** (미적용 파일만 실행, 모두 멱등 SQL):
+   - `docs/migrations/004_admin.sql`
+   - `docs/migrations/005_payment.sql`
+   - `docs/migrations/006_challenge.sql`
+   - `docs/migrations/007_challenge_tier_streak.sql`
 
 ### ✅ 최종 정상 적재 확인 (공통)
 
 ```text
-=== DB 적재 최종 검증 (v2.3) ===
+=== DB 적재 최종 검증 (v2.4) ===
  - math_concepts: 1,631건
  - math_concept_edges: 3,446건
  - math_problems: 1,951건 (중학교 800 / 고등학교 950 / 대학교 201)
  - 결제/멤버십 테이블: member_membership, payment_order 생성 확인
+ - 챌린지 확장 테이블: challenge_progress_log, challenge_tier_log 및 006/007 컬럼 확인
 ```
 
 > _(참고: 기존 로컬 DB에 삭제 대상 문항의 테스트 풀이·AI 로그가 남아 있으면 FK 보호로 해당 문항만 삭제가 보류될 수 있으며, 해당 테스트 로그를 정리한 뒤 재실행하면 정확히 1,951건이 됩니다.)_
 
 ---
 
-## 📝 7. 데이터 변경 이력 (Changelog)
+## 📝 7. 데이터 및 스키마 변경 이력 (Changelog)
 
 - **`v2.0` (2026-12-01)**: 전수 무결성 2차 보정 (`data_pipeline/fix_data_bugs.py`)
   - HTML 표 OCR 숫자 손상(30건) 및 수식 누락(4건) 총 34문항 제거 (`2,010건 → 1,976건`)
@@ -200,3 +211,10 @@ ORDER BY depth ASC, concept_id ASC;
   - 객관식 보기(`choices`) 22건 및 `S3_` 본문(`question_text`) 소수점 뒤 OCR 공백(`9. 8` → `9.8`) 일괄 제거 (총 문항 수 **1,951건** 유지, 0건 회귀 검증 통과)
 - **`005_payment` (2026-12-11)**: 토스페이먼츠 결제 · PRO 멤버십 · AI 쿼터 독립 테이블 추가 (`docs/migrations/005_payment.sql`)
   - 기존 `member` 테이블을 수정하지 않고 `member_membership`과 `payment_order` 2개 테이블 분리 생성 (`order_id`/`payment_key` UNIQUE, `granted_days`/`granted_credit` 취소 회수 지원)
+- **`006_challenge` (2026-12-14)**: 학습 습관 챌린지 고도화 및 진행 원장 추가 (`docs/migrations/006_challenge.sql`)
+  - `challenge`에 `goal_type`, `daily_min`, `max_participants`, `is_official` 추가 및 `'오답격파'` 이관
+  - `challenge_participant`에 `counting_since`, `completed_at`, `dropped_at` 추가 및 `idx_cp_member_status` 교체
+  - 중복 집계 방지용 `challenge_progress_log` 진행 원장 신설 및 기존 레거시 진행도(`L:n`) 보존
+- **`007_challenge_tier_streak` (2026-12-14)**: 챌린지 등급 · 연속 풀기 확장 (`docs/migrations/007_challenge_tier_streak.sql`)
+  - `chk_challenge_goal_type` CHECK 제약에 `STREAK_SOLVE`(N일 연속 문제 풀기) 추가
+  - 등급 도달 기록 `challenge_tier_log`(`BRONZE`/`SILVER`/`GOLD`/`MASTER`, `UNIQUE(participant_id, tier)`) 신설 및 기존 참여 등급 이관

@@ -1,6 +1,6 @@
 /**
  * Re:Solve 성취 뱃지 & 학습자 등급 계산 엔진
- * - 일반 성취 뱃지 31종 (풀이/습관 · 오답/Vision · AI/트레일 · 정확도 · 챌린지)
+ * - 일반 성취 뱃지 34종 (풀이/습관 · 오답/Vision · AI/트레일 · 정확도 · 챌린지 · 아케이드)
  * - 수학 영역·개념별 승급형 마스터 뱃지 (trails + categoryBalances 동적 결합)
  */
 
@@ -18,6 +18,7 @@ export const BADGE_CATEGORIES = [
   { key: 'AI_TRAIL', label: 'AI·트레일' },
   { key: 'CHALLENGE', label: '챌린지' },
   { key: 'DOMAIN', label: '영역·개념 마스터' },
+  { key: 'ARCADE', label: '아케이드' },
 ]
 
 const RANK_LEVELS = [
@@ -186,6 +187,7 @@ function buildDomainBadges(categoryBalances = [], trails = []) {
 }
 
 export function computeBadgeSystem({
+  arcadeStats = null,
   overview,
   studyLogs = [],
   trails = [],
@@ -218,7 +220,19 @@ export function computeBadgeSystem({
   const challengeDone = Number(challengeStats?.completedCount || 0)
   const officialDone = Number(challengeStats?.officialCompletedCount || 0)
   const memoCount = studyLogs.filter((l) => String(l?.memo || '').trim().length > 0).length
-
+  const arc = arcadeStats || {}
+  const arcModesCleared = [
+    Number(arc.mathleWins || 0) > 0,
+    Number(arc.graphClears || 0) > 0,
+    Number(arc.geoClears || 0) > 0,
+    Number(arc.statsClears || 0) > 0,
+    Number(arc.sprintBestScore || 0) >= 50,
+  ].filter(Boolean).length
+  const arcTotalClears =
+    Number(arc.mathleWins || 0) +
+    Number(arc.graphClears || 0) +
+    Number(arc.geoClears || 0) +
+    Number(arc.statsClears || 0)
   const generalBadges = [
     // ── 풀이 · 습관 ──
     {
@@ -698,6 +712,52 @@ export function computeBadgeSystem({
       progressText: `${Math.min(officialDone, 1)} / 1개`,
       to: { name: 'challenges' },
       cta: '공식 챌린지 보기',
+    },
+    // 아케이드
+    {
+      id: 'arcade-1',
+      group: 'ARCADE',
+      icon: '🎮',
+      tone: 'blue',
+      tier: 'BRONZE',
+      title: '아케이드 워밍업',
+      shortTitle: '아케이드 입문',
+      desc: '수학 사고력 아케이드 1회 이상 플레이',
+      unlocked: Number(arc.totalPlayed || 0) >= 1,
+      progressPct: pct(Number(arc.totalPlayed || 0), 1),
+      progressText: `${Math.min(Number(arc.totalPlayed || 0), 1)} / 1회`,
+      to: { name: 'arcade' },
+      cta: '아케이드 열기',
+    },
+    {
+      id: 'arcade-multi',
+      group: 'ARCADE',
+      icon: '🧩',
+      tone: 'violet',
+      tier: 'SILVER',
+      title: '멀티 사고력 탐험가',
+      shortTitle: '멀티 사고력',
+      desc: '아케이드 5종 중 3종 이상 클리어(스프린트 50점+)',
+      unlocked: arcModesCleared >= 3,
+      progressPct: pct(arcModesCleared, 3),
+      progressText: `${arcModesCleared} / 3종 달성`,
+      to: { name: 'arcade' },
+      cta: '다른 게임 도전',
+    },
+    {
+      id: 'arcade-master',
+      group: 'ARCADE',
+      icon: '🕹️',
+      tone: 'amber',
+      tier: 'GOLD',
+      title: '수학 아케이드 마스터',
+      shortTitle: '아케이드 마스터',
+      desc: '워들·그래프·도형·통계 누적 5회 클리어 또는 스프린트 100점+',
+      unlocked: arcTotalClears >= 5 || Number(arc.sprintBestScore || 0) >= 100,
+      progressPct: Math.max(pct(arcTotalClears, 5), pct(Number(arc.sprintBestScore || 0), 100)),
+      progressText: `클리어 ${arcTotalClears}/5 · 스프린트 ${Number(arc.sprintBestScore || 0)}점`,
+      to: { name: 'arcade' },
+      cta: '기록 경신하기',
     },
   ]
 

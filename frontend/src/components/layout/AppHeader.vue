@@ -20,6 +20,7 @@ const menus = [
   { name: 'dashboard', label: '대시보드' },
   { name: 'boards', label: '커뮤니티' },
   { name: 'challenges', label: '챌린지' },
+  { name: 'arcade', label: '아케이드' }
 ]
 
 // 모바일 하단 고정 탭바 (핵심 5개 동선)
@@ -36,6 +37,7 @@ const drawerExtraMenus = [
   { name: 'problems', label: '문제은행', desc: '중·고·대학 1,951문항 필터 검색' },
   { name: 'boards', label: '수학 질문방', desc: '문제 태그 질문 · 풀이 공유' },
   { name: 'challenges', label: '학습 챌린지', desc: '매일 꾸준히 목표 달성하기' },
+  { name: 'arcade', label: '수학 아케이드', desc: '트레일 연계 수식·그래프·기하·통계 워밍업' },
   { name: 'member-search', label: '회원 찾기', desc: '닉네임으로 친구를 찾아 팔로우하기' },
   { name: 'pricing', label: '멤버십 · AI 크레딧', desc: 'PRO 무제한 패스 · 결제 내역 관리' },
 ]
@@ -91,12 +93,7 @@ watch(() => route.fullPath, closeDrawer)
 
       <!-- 데스크톱 우측 액션 -->
       <div class="actions">
-        <RouterLink
-          :to="{ name: 'member-search' }"
-          class="icon-link"
-          aria-label="회원 찾기"
-          title="회원 찾기"
-        >
+        <RouterLink :to="{ name: 'member-search' }" class="icon-link" aria-label="회원 찾기" title="회원 찾기">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="10" cy="8" r="4" />
             <path d="M3 20c.8-3.6 3.6-6 7-6 1.3 0 2.5.3 3.5.9" stroke-linecap="round" />
