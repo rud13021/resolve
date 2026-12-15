@@ -1,4 +1,4 @@
-# 📅 Re:Solve WBS & Gantt Chart
+# 📅 Re:Solve WBS & Gantt Chart (`v1.1`)
 
 > **프로젝트명**: Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼  
 > **전체 수행 기간**: `2026-11-24` ~ `2026-12-24` (사전 데이터·아키텍처 구축 + 공식 관통 기간 `12/11 ~ 12/24`, 최종 발표 `12/24` 10~15분)  
@@ -36,13 +36,14 @@ gantt
     오답 시험지 PDF · 대시보드 잔디/뱃지:done, p4_1, 2026-12-10, 2d
     웹 손글씨 연습장 · 오답 처방전 개선 :done, p4_2, 2026-12-11, 1d
     토스페이먼츠 결제 · PRO · AI 5회쿼터:done, p4_3, 2026-12-11, 2d
-    AI 3중 폴백(gemini-gateway) · 문서화:active, p4_4, 2026-12-14, 2d
-    수학 사고력 아케이드(게임 3종) 구현 :p4_5, 2026-12-15, 2d
-    학습 습관 챌린지 구현 및 풀이 연동  :active, p4_6, 2026-12-14, 4d
+    챌린지(5종·등급·연속) · 회원검색    :done, p4_4, 2026-12-13, 2d
+    AI 3중 폴백 · 공식챌린지 크레딧보상 :done, p4_5, 2026-12-14, 2d
+    수학 아케이드 5종 · 설계문서 6종    :active, p4_6, 2026-12-15, 2d
 
     section Phase 5. 배포 · 통합 QA (공식 2주차)
-    클라우드 배포(FE/BE/AI/DB) · HTTPS  :p5_1, 2026-12-17, 3d
-    전 기능 E2E 회귀 테스트 · 버그 수정 :p5_2, 2026-12-19, 2d
+    챌린지 UX 보강 · E2E 통합 검증 증빙 :p5_1, 2026-12-16, 2d
+    클라우드 배포(FE/BE/AI/DB) · HTTPS  :p5_2, 2026-12-17, 3d
+    배포 환경 전 기능 회귀 테스트       :p5_3, 2026-12-19, 2d
 
     section Phase 6. 발표 준비 · 최종 제출
     발표 자료(10~15분 PPT/PDF) 제작     :p6_1, 2026-12-20, 3d
@@ -54,28 +55,29 @@ gantt
 
 ## 2. 상세 WBS (Work Breakdown Structure)
 
-| WBS 코드 | 단계 (Phase) | 세부 작업명 | 주요 산출물 | 담당 | 기간 | 상태 |
-| :---: | :--- | :--- | :--- | :---: | :---: | :---: |
-| **1.1** | 기획 · 설계 | 서비스 기획, 요구사항 정의, ERD/API 명세 초안 | `requirements_spec.md`, `api_spec.md`, `db_design_guide.md` | 공동 | 11/24 ~ 11/26 | 완료 |
-| **1.2** | 데이터 구축 | AI Hub · KMMLU · Orca-Math · MMMLU 수집 및 통합 | `jsontocsv1.ipynb`, 1차 CSV (2,010문항) | 최경환 | 11/24 ~ 11/27 | 완료 |
-| **1.3** | 데이터 보정 | HTML 표/수식 결손 제거, 2022 개정 영역 교정, 학년별 TF-IDF 재매핑 | `fix_data_bugs.py`, `build_math_dataset.ipynb` (`v2.0`) | 최경환 | 11/28 ~ 12/01 | 완료 |
-| **1.4** | DB 구축 | MySQL 8.4 DDL(`schema.sql`) 작성 및 3NF 기준 CSV 일괄 적재 | `docs/schema.sql`, `load_csv_to_mysql.py` | 최경환 | 12/01 ~ 12/02 | 완료 |
-| **2.1** | 백엔드 인증 | Spring Security, JWT, 이메일 인증번호, Google OAuth, 탈퇴 복구 | `domain/auth`, `domain/member`, 단위 테스트 | 김영효 | 12/02 ~ 12/06 | 완료 |
-| **2.2** | 백엔드 학습 | 문제은행, `WITH RECURSIVE` 구멍 지도, 3분 진단, 개념 트레일, 오답 클리닉, 대시보드 | `domain/problem`, `domain/trail`, `domain/study`, `domain/dashboard` | 최경환 | 12/02 ~ 12/06 | 완료 |
-| **2.3** | AI 서버 | FastAPI 서버 구축 (RAG 튜터 `gpt-5-mini`, Vision 채점 `gemini-3.5-flash`, 주간 리포트) | `ai-server/` (`v0.2.2`), `domain/ai` | 최경환 | 12/04 ~ 12/07 | 완료 |
-| **2.4** | 백엔드 소셜 | 커뮤니티 게시판/댓글, 팔로우/팔로잉 피드, 관리자 회원 정지·글/댓글 숨김 MVP | `domain/board`, `domain/follow`, `domain/admin`, `004_admin.sql` | 김영효 | 12/06 ~ 12/10 | 완료 |
-| **3.1** | 프론트 공통 | 디자인 시스템, `http.js`, `MathContent`, 인증/프로필/커뮤니티/관리자 화면 | `AppHeader`, `Login/Signup/MyPage`, `Board/*`, `AdminBoardListView` | 김영효 | 12/05 ~ 12/09 | 완료 |
-| **3.2** | 프론트 학습 | 3분 진단, 개념 트레일, 문제은행/풀이, 오답 클리닉, 대시보드, AI 로딩 UX | `DiagnosticView`, `Trail/*`, `Problem/*`, `WrongNote/*`, `DashboardView` | 최경환 | 12/06 ~ 12/09 | 완료 |
-| **3.3** | 데이터 정제 | 실화면·PDF QA 기반 3~5차 SQL 일괄 정제(위·아래첨자, 보기 복원, HTML 방어, 0건 검증) | `clean_math_problems.sql` (`v2.3`, 최종 1,951문항) | 최경환 | 12/08 ~ 12/10 | 완료 |
-| **3.4** | UX 고도화 | 모바일 하단 5탭, 인터랙티브 지식 그래프, 칸아카데미·YouTube 개념 영상, 카카오톡 1:1 상담 | `ConceptTreePanel`, `ConceptVideoPanel`, `KakaoChatButton` | 최경환 | 12/09 ~ 12/11 | 완료 |
-| **4.1** | 차별화 기능 | 나만의 오답 시험지 A4 PDF, 대시보드 4탭 · 16주 학습 잔디 · 37종 성취 뱃지 | `WrongNoteExamModal`, `StudyHeatmapCard`, `AchievementBadgesCard`, `badges.js` | 최경환 | 12/10 ~ 12/11 | 완료 |
-| **4.2** | 웹 연습장 | HTML5 Canvas 손글씨·수식 키패드 연습장(순백 PNG Vision 직결) & 오답 처방전 고도화 | `HandwritingPad.vue`, `ProblemSolveView`, `WrongNoteDetailView` | 최경환 | 12/11 | 완료 |
-| **4.3** | 결제 · BM | 토스페이먼츠 SDK v2 결제/승인/환불, 독립 테이블 2종, AI 무료 5회(KST) 쿼터, PRO 배지·뱃지 | `domain/payment`, `005_payment.sql`, `PricingView`, `UpgradeModal` | 최경환 | 12/11 ~ 12/12 | 완료 |
-| **4.4** | AI 안정화·문서 | `ai-server` 3중 폴백(`gemini-gateway` 네이티브 연동), 설계 문서 6종 & AI 활용 문서 작성 | `llm_client.py` (`v0.2.3`), `docs/*.md` | 최경환 | 12/14 ~ 12/15 | 진행 중 |
-| **4.5** | 수학 아케이드 | 수학 사고력 미니게임(수식 워들 · 함수 그래프 저격수 · 60초 수리 스프린트) 독립 메뉴 구현 | `frontend/src/views/arcade/*`, `badges.js` 연동 | 최경환 | 12/15 ~ 12/16 | 예정 |
-| **4.6** | 챌린지 구현 | 학습 습관 챌린지 개설·목록·상세·참여·탈퇴 API/UI 및 문제 풀이 자동 진행률 연동 | `domain/challenge`, `ChallengeListView` | 김영효 | 12/14 ~ 12/17 | 진행 중 |
-| **5.1** | 서비스 배포 | 프론트·백엔드·FastAPI·MySQL 실서버 배포, 도메인/HTTPS·CORS·OAuth·토스 콜백 점검 | 운영 배포 URL, 배포 설정 파일 | 공동 | 12/17 ~ 12/19 | 예정 |
-| **5.2** | 통합 QA | 배포 환경 기준 PC·모바일 전 기능 E2E 회귀 테스트, 결제/AI 폴백 검증 및 버그 수정 | QA 체크리스트, 최종 빌드 | 공동 | 12/19 ~ 12/20 | 예정 |
-| **6.1** | 발표 자료 | 최종 발표 자료(10~15분 분량 PPT/PDF) 제작, 시연 계정 및 대표 문제·영상 큐레이션 세팅 | `docs/presentation.pdf` (또는 `.pptx`) | 공동 | 12/20 ~ 12/22 | 예정 |
-| **6.2** | 리허설·제출 | 1차/2차 발표 리허설(1인/2인 타임체크), 라이브 시연 백업 영상 녹화, 최종 저장소 마감 | 최종 발표 자료, 시연 백업 | 공동 | 12/22 ~ 12/23 | 예정 |
-| **6.3** | 최종 발표 | SSAFY 1학기 관통 프로젝트 최종 발표(10~15분) 및 질의응답 | 발표 완료 | 공동 | 12/24 | 예정 |
+| WBS 코드 | 단계 (Phase)    | 세부 작업명                                                                                        | 주요 산출물                                                              |  담당  |     기간      |  상태   |
+| :------: | :-------------- | :------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------- | :----: | :-----------: | :-----: |
+| **1.1**  | 기획 · 설계     | 서비스 기획, 요구사항 정의, ERD/API 명세 초안                                                      | `requirements_spec.md`, `api_spec.md`, `db_design_guide.md`              |  공동  | 11/24 ~ 11/26 |  완료   |
+| **1.2**  | 데이터 구축     | AI Hub · KMMLU · Orca-Math · MMMLU 수집 및 통합                                                    | `jsontocsv1.ipynb`, 1차 CSV (2,010문항)                                  | 최경환 | 11/24 ~ 11/27 |  완료   |
+| **1.3**  | 데이터 보정     | HTML 표/수식 결손 제거, 2022 개정 영역 교정, 학년별 TF-IDF 재매핑                                  | `fix_data_bugs.py`, `build_math_dataset.ipynb` (`v2.0`)                  | 최경환 | 11/28 ~ 12/01 |  완료   |
+| **1.4**  | DB 구축         | MySQL 8.4 DDL(`schema.sql`) 작성 및 3NF 기준 CSV 일괄 적재                                         | `docs/schema.sql`, `load_csv_to_mysql.py`                                | 최경환 | 12/01 ~ 12/02 |  완료   |
+| **2.1**  | 백엔드 인증     | Spring Security, JWT, 이메일 인증번호, Google OAuth, 탈퇴 복구                                     | `domain/auth`, `domain/member`, 단위 테스트                              | 김영효 | 12/02 ~ 12/06 |  완료   |
+| **2.2**  | 백엔드 학습     | 문제은행, `WITH RECURSIVE` 구멍 지도, 3분 진단, 개념 트레일, 오답 클리닉, 대시보드                 | `domain/problem`, `domain/trail`, `domain/study`, `domain/dashboard`     | 최경환 | 12/02 ~ 12/06 |  완료   |
+| **2.3**  | AI 서버         | FastAPI 서버 구축 (RAG 튜터 `gpt-5-mini`, Vision 채점 `gemini-3.5-flash`, 주간 리포트)             | `ai-server/` (`v0.2.2`), `domain/ai`                                     | 최경환 | 12/04 ~ 12/07 |  완료   |
+| **2.4**  | 백엔드 소셜     | 커뮤니티 게시판/댓글, 팔로우/팔로잉 피드, 관리자 회원 정지·글/댓글 숨김 MVP                        | `domain/board`, `domain/follow`, `domain/admin`, `004_admin.sql`         | 김영효 | 12/06 ~ 12/10 |  완료   |
+| **3.1**  | 프론트 공통     | 디자인 시스템, `http.js`, `MathContent`, 인증/프로필/커뮤니티/관리자 화면                          | `AppHeader`, `Login/Signup/MyPage`, `Board/*`, `AdminBoardListView`      | 김영효 | 12/05 ~ 12/09 |  완료   |
+| **3.2**  | 프론트 학습     | 3분 진단, 개념 트레일, 문제은행/풀이, 오답 클리닉, 대시보드, AI 로딩 UX                            | `DiagnosticView`, `Trail/*`, `Problem/*`, `WrongNote/*`, `DashboardView` | 최경환 | 12/06 ~ 12/09 |  완료   |
+| **3.3**  | 데이터 정제     | 실화면·PDF QA 기반 3~5차 SQL 일괄 정제(위·아래첨자, 보기 복원, HTML 방어, 0건 검증)                | `clean_math_problems.sql` (`v2.3`, 최종 1,951문항)                       | 최경환 | 12/08 ~ 12/10 |  완료   |
+| **3.4**  | UX 고도화       | 모바일 하단 5탭, 인터랙티브 지식 그래프, 칸아카데미·YouTube 개념 영상, 카카오톡 1:1 상담           | `ConceptTreePanel`, `ConceptVideoPanel`, `KakaoChatButton`               | 최경환 | 12/09 ~ 12/11 |  완료   |
+| **4.1**  | 차별화 기능     | 나만의 오답 시험지 A4 PDF, 대시보드 4탭 · 16주 학습 잔디 · 성취 뱃지 시스템                        | `WrongNoteExamModal`, `StudyHeatmapCard`, `AchievementBadgesCard`        | 최경환 | 12/10 ~ 12/11 |  완료   |
+| **4.2**  | 웹 연습장       | HTML5 Canvas 손글씨·수식 키패드 연습장(순백 PNG Vision 직결) & 오답 처방전 고도화                  | `HandwritingPad.vue`, `ProblemSolveView`, `WrongNoteDetailView`          | 최경환 |     12/11     |  완료   |
+| **4.3**  | 결제 · BM       | 토스페이먼츠 SDK v2 결제/승인/환불, 독립 테이블 2종, AI 무료 5회(KST) 쿼터, PRO 배지·뱃지          | `domain/payment`, `005_payment.sql`, `PricingView`, `UpgradeModal`       | 최경환 | 12/11 ~ 12/12 |  완료   |
+| **4.4**  | 챌린지 · 소셜   | 챌린지 5종(`STREAK_SOLVE` 포함)·진행 원장·등급 사다리·출석 달력·토스트, 회원 검색·맞팔·댓글 팔로우 | `domain/challenge`, `006`·`007` SQL, `challenge_design.md`, 테스트 338건 | 김영효 | 12/13 ~ 12/14 |  완료   |
+| **4.5**  | AI 폴백 · 보상  | `ai-server` 3중 폴백(`gemini-gateway` 네이티브 연동 `v0.2.3`), 공식 챌린지 AI 크레딧 보상 연동     | `llm_client.py`, `ChallengeAiCreditRewardPolicy`, 단위 테스트            | 최경환 | 12/14 ~ 12/15 |  완료   |
+| **4.6**  | 아케이드 · 문서 | 개념 트레일 1:1 연계 수학 아케이드 5종 구현(45종 뱃지 연동), 설계 문서 6종·AI 가이드 최종 동기화   | `views/arcade/*`, `components/arcade/*`, `docs/*.md`, `README.md`        | 최경환 | 12/15 ~ 12/16 | 진행 중 |
+| **5.1**  | 챌린지 UX · E2E | 챌린지 상세 학습 직행 CTA·프리셋 보강, 문제 제출·오답 극복·진단·크레딧 보상 E2E 검증 리포트 작성   | `docs/qa_e2e_report.md`, 통합 테스트 코드                                |  공동  | 12/16 ~ 12/17 |  예정   |
+| **5.2**  | 서비스 배포     | 프론트·백엔드·FastAPI·MySQL 실서버 배포, 도메인/HTTPS·CORS·Google OAuth·토스 콜백 점검             | 운영 배포 URL, 배포 설정 파일                                            |  공동  | 12/17 ~ 12/19 |  예정   |
+| **5.3**  | 배포 QA         | 배포 환경 기준 PC·모바일 전 기능 E2E 회귀 테스트, 결제/AI 3중 폴백 검증 및 버그 수정               | 최종 QA 체크리스트, 프로덕션 빌드                                        |  공동  | 12/19 ~ 12/20 |  예정   |
+| **6.1**  | 발표 자료       | 최종 발표 자료(10~15분 분량 PPT/PDF) 제작, 시연 계정 및 대표 문제·영상 큐레이션 세팅               | `docs/presentation.pdf` (또는 `.pptx`)                                   |  공동  | 12/20 ~ 12/22 |  예정   |
+| **6.2**  | 리허설·제출     | 1차/2차 발표 리허설(1인/2인 타임체크), 라이브 시연 백업 영상 녹화, 최종 저장소 마감                | 최종 발표 자료, 시연 백업                                                |  공동  | 12/22 ~ 12/23 |  예정   |
+| **6.3**  | 최종 발표       | SSAFY 1학기 관통 프로젝트 최종 발표(10~15분) 및 질의응답                                           | 발표 완료                                                                |  공동  |     12/24     |  예정   |

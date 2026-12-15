@@ -27,6 +27,15 @@ const STATUS_LABEL = {
   UNTRIED: '미도전',
 }
 
+function arcadeGameForCategory(cat) {
+  if (!cat) return 'mathle'
+  if (cat.includes('기하')) return 'geo'
+  if (cat.includes('확률') || cat.includes('통계')) return 'stats'
+  if (cat.includes('함수') || cat.includes('미적분') || cat.includes('수열')) return 'graph'
+  if (cat.includes('대학')) return 'sprint'
+  return 'mathle'
+}
+
 async function fetchDetail() {
   loading.value = true
   errorMessage.value = ''
@@ -49,6 +58,10 @@ watch([category, school], fetchDetail, { immediate: true })
       <RouterLink :to="{ name: 'trails' }" class="back-link">
         <span aria-hidden="true">←</span>
         전체 트레일로
+      </RouterLink>
+      <RouterLink :to="{ name: 'arcade', query: { game: arcadeGameForCategory(category) } }"
+        class="btn btn-secondary btn-sm">
+        🎮 이 영역 워밍업 게임 →
       </RouterLink>
     </div>
 
@@ -408,6 +421,15 @@ watch([category, school], fetchDetail, { immediate: true })
   padding: 0 14px;
   font-size: 13.5px;
 }
+
+.top-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 
 @media (max-width: 640px) {
   .summary-card {
