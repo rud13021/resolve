@@ -3,6 +3,7 @@
  * 모든 템플릿의 latex(□ 를 x 로 바꾼 것)와 preview 를 KaTeX 로 렌더링해 보고, 실패한 항목을 출력한 뒤 exit 1 로 끝낸다.
  * 화면(MathContent)과 같은 매크로를 쓴다. 프론트 테스트 도구가 없어 node 로 직접 실행한다.
  */
+import process from 'node:process'
 import katex from 'katex'
 import { KATEX_MACROS } from '../src/constants/katex.js'
 import { COMPACT_TEMPLATE_IDS, MATH_TEMPLATE_GROUPS, SLOT } from '../src/constants/mathTemplates.js'
