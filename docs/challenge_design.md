@@ -2137,7 +2137,10 @@ cd frontend && npx vite build && npx oxlint . && npx eslint .   # npm run lint �
 - [x] ① 상세 "바로 학습하러 가기" — `studyLinkOf`, 노출(진행 중 `IN_PROGRESS` 주 버튼 · 시작 전 `IN_PROGRESS` / 진행 중 `COMPLETED` 보조 버튼), [참여 취소] 글자 링크(Q29). `./gradlew test` 366/366, `vite build` · `oxlint` · `eslint` 통과
 - [x] ② 추천 템플릿 칩 — `utils/challengeTemplates.js`, 칩 줄 · 덮어쓰기 확인 모달 · 선택 표시(폼 값이 템플릿 그대로일 때만) · 375px 가로 스크롤. T-FB3-2는 `ChallengeServiceQueryTest`에 넣었다(개설 테스트가 있는 곳, 설계의 `CommandTest`에서 바뀜). `./gradlew test` 367/367, T-FB1-1 · T-FB3-0 모듈 검사 22/22 PASS
 - [x] ③ 배너 이미지 미리보기 · 기본 배너 — `ChallengeBanner.vue`(이미지 · `@error` 시 유형별 기본 배너), 상세 헤더 교체, 폼 주소 아래 미리보기 · 실패 안내 · "https 권장" 안내 (Q31). 서버 · 명세 변경 없음
-- [ ] ④ 더미 `STREAK_SOLVE` 공식 챌린지 (DB 적재는 승인 후)
+- [x] ④ 더미 `STREAK_SOLVE` 공식 챌린지 — `dummy_data.sql` 파일만 (로컬 `resolve_db` 적재는 승인 후). 가드 줄 · 챌린지 7 · 참여 9 · 10 · 원장 · 최장 연속 UPDATE · 범위 `1 AND 10`.
+  - 설계에서 바뀐 점: 연속 시연 풀이를 **2건 → 4건**(D-3 ~ 오늘 하루 1건, 번호 `log_id` · `detail_id` 901 ~ 904)으로 했다. 3절 풀이는 다시 실행해도 `solved_at`이 바뀌지 않아(처음 적재한 날짜 고정) 오래된 DB에서는 D-2 · 오늘 풀이가 없기 때문이다. 4건만으로 어느 DB에서나 4일 연속(실버)이 된다. 4 · 5번은 로컬 DB에서 다른 회원 기록이 쓰고 있어 901번대를 쓴다.
+  - 부수 효과 (새 DB 기준): 챌린지 2 회원 1 진행 8 → 12, 챌린지 4 출석 1 → 2일(오늘 3문제가 됨), 회원 1 학습일 +2 (오래된 DB는 +4).
+  - 임시 스키마(`resolve_fb4_scratch`, 확인 후 삭제)에서 확인: T-FB4-4 가드 `1146`으로 멈추고 행 변화 0 ✅, T-FB4-3 두 번 실행 결과 동일 ✅, T-FB4-1 진행 중 정렬 7 · 2 · 1 · 4 · 3 ✅, T-FB4-5 참여 1 ~ 10 진행도 = 원장 측정값, 참여 9 = 4일 · 브론즈 · 실버 ✅
 - [ ] ⑤ 완주 인증글 공유
 
 **마무리**: `todoList.md` · `challenge_design.md` §15에 결과(테스트 ID별 PASS/FAIL) 기록, 시연 계정 · 테스트 데이터 정리, 8080 · 5173(사용자 서버)은 건드리지 않음.
