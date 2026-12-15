@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { generateWeeklyReport, getCoachingLogs, getWeeklyReports } from '@/api/ai'
+import { getChallenges } from '@/api/challenge'
 import { getDashboardOverview } from '@/api/dashboard'
 import { getStudyLogs } from '@/api/study'
 import { getTrails } from '@/api/trail'
@@ -48,6 +49,7 @@ const selectedReport = ref(null)
 const studyLogs = ref([])
 const trails = ref([])
 const ragTutorCount = ref(0)
+const challengeStats = ref({ completedCount: 0, officialCompletedCount: 0 })
 
 const loading = ref(true)
 const errorMessage = ref('')
@@ -64,6 +66,7 @@ const badgeSystem = computed(() =>
     reports: reports.value,
     ragTutorCount: ragTutorCount.value,
     isPro: membership.isPro,
+    challengeStats: challengeStats.value,
   }),
 )
 
@@ -118,12 +121,14 @@ async function fetchAll() {
   const range = getHeatmapDateRange()
 
   try {
-    const [ovRes, repRes, logsRes, trailsRes, tutorRes] = await Promise.allSettled([
+    const [ovRes, repRes, logsRes, trailsRes, tutorRes, challengeRes] = await Promise.allSettled([
       getDashboardOverview(),
       getWeeklyReports(),
       getStudyLogs(range),
       getTrails(),
       getCoachingLogs({ coachingType: 'RAG_TUTOR', page: 0, size: 1 }),
+      // 챌린지 완주 뱃지용 (실패하면 0)
+      getChallenges({ joined: true, myStatus: 'COMPLETED', size: 100 }),
     ])
 
     if (ovRes.status === 'rejected') {
@@ -145,6 +150,13 @@ async function fetchAll() {
       ragTutorCount.value = Array.isArray(td)
         ? td.length
         : Number(td?.totalElements ?? td?.content?.length ?? 0)
+    }
+    if (challengeRes.status === 'fulfilled') {
+      const completed = challengeRes.value.data
+      challengeStats.value = {
+        completedCount: Number(completed?.totalElements ?? 0),
+        officialCompletedCount: (completed?.content ?? []).filter((c) => c.official).length,
+      }
     }
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '대시보드 데이터를 불러오지 못했어요.')

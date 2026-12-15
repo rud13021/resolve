@@ -14,3 +14,11 @@ export const withdraw = () => http.delete('/api/members/me')
 
 /** 회원 공개 프로필 (팔로우 수 · 내가 팔로우 중인지 포함, 로그인 없이도 조회 가능) */
 export const getMember = (memberId) => http.get(`/api/members/${memberId}`)
+
+/**
+ * 회원 검색 (닉네임 부분 일치, 로그인 없이도 가능). 탈퇴 · 정지 회원은 나오지 않는다.
+ * @param {{ keyword: string, page?: number, size?: number }} params keyword 는 2자 이상 (아니면 400, field = keyword)
+ * @returns PageResponse<{ memberId, nickname, schoolLevel, grade, followerCount, followedByMe, followsMe }>
+ *   followedByMe · followsMe 는 로그인한 나 기준 (비로그인 · 본인이면 false)
+ */
+export const searchMembers = (params) => http.get('/api/members/search', { params })

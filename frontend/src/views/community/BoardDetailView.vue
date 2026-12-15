@@ -48,8 +48,16 @@ const canFollowWriter = computed(
   () => !!board.value && auth.isLoggedIn && !isMine.value && !board.value.writer.withdrawn,
 )
 
+const commentSection = ref(null)
+
 function onWriterFollowChange(following) {
   board.value.writerFollowedByMe = following
+  // 본문 작성자가 쓴 댓글의 팔로우 버튼도 같은 상태로 맞춘다.
+  commentSection.value?.setWriterFollowed(board.value.writer.memberId, following)
+}
+
+function onCommentFollowChange({ memberId, following }) {
+  if (memberId === board.value.writer.memberId) board.value.writerFollowedByMe = following
 }
 
 async function load() {
@@ -227,7 +235,12 @@ function goBack() {
       </article>
 
       <div class="card">
-        <CommentSection :board-id="board.boardId" :initial-comments="board.comments" />
+        <CommentSection
+          ref="commentSection"
+          :board-id="board.boardId"
+          :initial-comments="board.comments"
+          @follow-change="onCommentFollowChange"
+        />
       </div>
     </template>
 

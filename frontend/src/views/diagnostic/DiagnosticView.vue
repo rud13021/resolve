@@ -5,6 +5,7 @@ import { getDiagnosticSet } from '@/api/problem'
 import { getStudyLogDetail, getStudyLogs, submitDiagnostic } from '@/api/study'
 import MathContent from '@/components/common/MathContent.vue'
 import { useAuthStore } from '@/stores/auth'
+import { notifyChallengeUpdates } from '@/utils/challenge'
 import { getErrorMessage } from '@/utils/error'
 
 const SCHOOLS = [
@@ -215,6 +216,11 @@ async function handleSubmit() {
     viewingPastTitle.value = ''
     stopTimer()
     stage.value = 'result'
+    // 5문항 반영 결과를 챌린지별로 합쳐 한 번만 알린다.
+    notifyChallengeUpdates(
+      (data.results ?? []).flatMap((r) => r.challengeUpdates ?? []),
+      { oneUnit: false },
+    )
     fetchPastDiagnostics()
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '진단 채점에 실패했어요.')

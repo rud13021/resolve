@@ -8,11 +8,29 @@
             <arg column="board_id" javaType="java.lang.Long"/>
             <arg column="content" javaType="java.lang.String"/>
             <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="writer_followed_by_me" javaType="_boolean"/>
             <arg column="created_at" javaType="java.time.LocalDateTime"/>
             <arg column="updated_at" javaType="java.time.LocalDateTime"/>
             <arg column="hidden" javaType="_boolean"/>
         </constructor>
     </resultMap>
+
+    <!--
+        로그인한 회원(viewerId)이 댓글 작성자를 팔로우 중인지. 목록 쿼리 안에서 EXISTS 로 함께 계산한다. (N+1 없음)
+        비로그인(null) · 내 댓글 · 탈퇴한 작성자면 FALSE
+    -->
+    <sql id="writerFollowedByViewer">
+        <choose>
+            <when test="viewerId != null">
+                (m.member_id &lt;&gt; #{viewerId}
+                 AND m.status &lt;&gt; 'INACTIVE'
+                 AND EXISTS (SELECT 1 FROM member_follow mf
+                             WHERE mf.follower_id = #{viewerId}
+                               AND mf.following_id = m.member_id))
+            </when>
+            <otherwise>FALSE</otherwise>
+        </choose>
+    </sql>
 
     <!-- 관리자가 숨긴 댓글은 자리는 남기고 내용만 안내 문구로 바꿔 내려 준다. (hidden = true) -->
     <sql id="commentSelect">
@@ -22,7 +40,8 @@
                c.created_at, c.updated_at,
                m.member_id AS writer_id,
                <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
-               (m.status = 'INACTIVE') AS writer_withdrawn
+               (m.status = 'INACTIVE') AS writer_withdrawn,
+               <include refid="writerFollowedByViewer"/> AS writer_followed_by_me
         FROM comment c
         JOIN member m ON m.member_id = c.member_id
     </sql>

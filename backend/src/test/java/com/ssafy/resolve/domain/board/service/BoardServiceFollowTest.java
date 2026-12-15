@@ -1,7 +1,9 @@
 package com.ssafy.resolve.domain.board.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,7 +38,7 @@ class BoardServiceFollowTest {
         CommentMapper commentMapper = mock(CommentMapper.class);
         followMapper = mock(FollowMapper.class);
         boardService = new BoardService(boardMapper, commentMapper, mock(MemberService.class), followMapper);
-        when(commentMapper.findByBoardId(BOARD_ID)).thenReturn(List.of());
+        when(commentMapper.findByBoardId(eq(BOARD_ID), any())).thenReturn(List.of());
     }
 
     private void board(boolean writerWithdrawn) {

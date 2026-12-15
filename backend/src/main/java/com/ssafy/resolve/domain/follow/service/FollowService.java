@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -66,9 +67,9 @@ public class FollowService {
     }
 
     /** F1311 내 팔로잉 / 팔로워 목록 (탈퇴 회원 제외, 페이징) */
-    public FollowListResponse getMyFollows(Long memberId, FollowType type, int page, int size) {
+    public FollowListResponse getMyFollows(Long memberId, FollowType type, String keyword, int page, int size) {
         memberService.getActiveMember(memberId);
-        return buildFollowList(memberId, memberId, type, page, size);
+        return buildFollowList(memberId, memberId, type, keyword, page, size);
     }
 
     /**
@@ -76,12 +77,19 @@ public class FollowService {
      * 대상 회원이 없거나 탈퇴했으면 404. 각 회원의 followedByMe 는 로그인한 회원 기준이다.
      * @param loginMemberId 로그인하지 않았으면 null
      */
-    public FollowListResponse getFollows(Long targetId, Long loginMemberId, FollowType type, int page, int size) {
+    public FollowListResponse getFollows(Long targetId, Long loginMemberId, FollowType type, String keyword,
+                                         int page, int size) {
         validateTargetActive(targetId);
-        return buildFollowList(targetId, loginMemberId, type, page, size);
+        return buildFollowList(targetId, loginMemberId, type, keyword, page, size);
     }
 
-    private FollowListResponse buildFollowList(Long targetId, Long viewerId, FollowType type, int page, int size) {
+    /**
+     * followingCount · followerCount 는 검색과 상관없는 전체 수(탭에 보이는 숫자)이고,
+     * members 의 totalElements 는 닉네임 검색까지 적용한 수다.
+     */
+    private FollowListResponse buildFollowList(Long targetId, Long viewerId, FollowType type, String keyword,
+                                               int page, int size) {
+        String safeKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         long offset = (long) safePage * safeSize;
@@ -90,14 +98,23 @@ public class FollowService {
         long followerCount = followMapper.countFollowers(targetId);
         boolean follower = type == FollowType.FOLLOWER;
         List<FollowMemberResponse> members = follower
-                ? followMapper.findFollowers(targetId, viewerId, safeSize, offset)
-                : followMapper.findFollowings(targetId, viewerId, safeSize, offset);
+                ? followMapper.findFollowers(targetId, viewerId, safeKeyword, safeSize, offset)
+                : followMapper.findFollowings(targetId, viewerId, safeKeyword, safeSize, offset);
+
+        long total;
+        if (safeKeyword == null) {
+            total = follower ? followerCount : followingCount;
+        } else {
+            total = follower
+                    ? followMapper.countFollowersByKeyword(targetId, safeKeyword)
+                    : followMapper.countFollowingsByKeyword(targetId, safeKeyword);
+        }
 
         return new FollowListResponse(
                 type.name().toLowerCase(),
                 followingCount,
                 followerCount,
-                PageResponse.of(members, safePage, safeSize, follower ? followerCount : followingCount));
+                PageResponse.of(members, safePage, safeSize, total));
     }
 
     private void validateTargetActive(Long targetId) {

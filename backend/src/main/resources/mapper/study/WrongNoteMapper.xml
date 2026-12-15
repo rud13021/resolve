@@ -113,10 +113,12 @@
         WHERE detail_id = #{detailId}
     </update>
 
+    <!-- 이미 극복한 오답이면 0행 → 호출부가 챌린지(오답 격파)에 다시 반영하지 않는다 -->
     <update id="markResolved">
         UPDATE study_log_detail
         SET is_resolved = 1
         WHERE detail_id = #{detailId}
+          AND is_resolved = 0
     </update>
 
     <update id="removeWrongNote">

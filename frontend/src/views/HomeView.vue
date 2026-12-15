@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { getChallenges } from '@/api/challenge'
 import { getDashboardSummary } from '@/api/dashboard'
 import { useAuthStore } from '@/stores/auth'
 
@@ -56,7 +57,32 @@ const STATS = [
   { value: '3-Step', unit: '루프', label: '진단 · 첨삭 · 쌍둥이 졸업' },
 ]
 
+// 챌린지 배너: 로그인하면 참여 중인 챌린지 수와 가장 목표에 가까운 챌린지를 보여 준다. 실패하면 기본 문구
+const myChallenges = ref(null)
+
+async function fetchMyChallenges() {
+  if (!auth.isLoggedIn) {
+    myChallenges.value = null
+    return
+  }
+  try {
+    const { data } = await getChallenges({
+      joined: true,
+      status: 'ongoing',
+      myStatus: 'IN_PROGRESS',
+      size: 3,
+    })
+    const closest = [...data.content].sort(
+      (a, b) => Number(b.myParticipation?.progressRate ?? 0) - Number(a.myParticipation?.progressRate ?? 0),
+    )[0]
+    myChallenges.value = { count: data.totalElements, closest }
+  } catch {
+    myChallenges.value = null
+  }
+}
+
 async function fetchSummary() {
+  fetchMyChallenges()
   if (!auth.isLoggedIn) {
     summary.value = null
     return
@@ -284,8 +310,15 @@ onMounted(() => {
         <div class="banner-copy">
           <span class="banner-tag tag-emerald">CHALLENGE</span>
           <h3 class="banner-title">꾸준함을 만드는 학습 습관 챌린지</h3>
-          <p class="banner-desc">
-            문제를 풀기만 해도 참여 중인 챌린지의 목표 달성률이 자동으로 올라갑니다.
+          <p v-if="myChallenges?.closest" class="banner-desc">
+            참여 중인 챌린지 {{ myChallenges.count }}개 · 가장 가까운 목표
+            ‘{{ myChallenges.closest.title }}’
+            {{ myChallenges.closest.myParticipation.currentCount }}/{{
+              myChallenges.closest.targetCount
+            }}
+          </p>
+          <p v-else class="banner-desc">
+            서로 다른 문제를 풀 때마다 참여 중인 챌린지의 진행도가 저절로 올라가요.
           </p>
         </div>
         <RouterLink :to="{ name: 'challenges' }" class="btn btn-secondary banner-btn">

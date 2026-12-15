@@ -39,6 +39,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      // 회원 검색 (닉네임, 로그인 없이도 쓸 수 있다)
+      path: '/members/search',
+      name: 'member-search',
+      component: () => import('@/views/member/MemberSearchView.vue'),
+    },
+    {
       path: '/members/:memberId(\\d+)',
       name: 'member-profile',
       component: () => import('@/views/member/MemberProfileView.vue'),
@@ -79,6 +85,17 @@ const router = createRouter({
       path: '/challenges',
       name: 'challenges',
       component: () => import('@/views/challenge/ChallengeListView.vue'),
+    },
+    {
+      path: '/challenges/new',
+      name: 'challenge-new',
+      component: () => import('@/views/challenge/ChallengeFormView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/challenges/:challengeId(\\d+)',
+      name: 'challenge-detail',
+      component: () => import('@/views/challenge/ChallengeDetailView.vue'),
     },
 
     // 문제은행 · 풀이 · 개념 트레일 · 오답 클리닉 · 대시보드 (최경환)
