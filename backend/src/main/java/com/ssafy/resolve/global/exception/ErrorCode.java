@@ -96,8 +96,12 @@ public enum ErrorCode {
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),
     NOT_COMMENT_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 댓글만 수정 · 삭제할 수 있습니다."),
     HIDDEN_COMMENT_LOCKED(HttpStatus.FORBIDDEN, "관리자가 숨긴 댓글은 수정할 수 없습니다."),
-    ALREADY_LIKED(HttpStatus.CONFLICT, "이미 좋아요한 게시글이에요."),
-    LIKE_NOT_FOUND(HttpStatus.NOT_FOUND, "좋아요하지 않은 게시글이에요."),
+    /**
+     * 좋아요 · 취소가 이미 반영된 상태일 때 (다른 탭에서 눌렀는데 화면이 예전 상태인 경우 등).
+     * 같은 409 · 404 인 다른 오류(BOARD_NOT_FOUND 등)와 구분해 화면이 상태를 맞출 수 있도록 data.code 를 내려 준다.
+     */
+    ALREADY_LIKED(HttpStatus.CONFLICT, "이미 좋아요한 게시글이에요.", null, true),
+    LIKE_NOT_FOUND(HttpStatus.NOT_FOUND, "좋아요하지 않은 게시글이에요.", null, true),
 
     // 챌린지 (F1312 ~ F1313)
     CHALLENGE_NOT_FOUND(HttpStatus.NOT_FOUND, "챌린지를 찾을 수 없어요."),

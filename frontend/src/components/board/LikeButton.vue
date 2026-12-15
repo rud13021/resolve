@@ -3,12 +3,14 @@ import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { likeBoard, unlikeBoard } from '@/api/board'
 import { useAuthStore } from '@/stores/auth'
-import { getErrorMessage } from '@/utils/error'
+import { getErrorCode, getErrorMessage } from '@/utils/error'
 
 /**
  * 게시글 좋아요 토글 버튼.
  * - 누르면 화면을 먼저 바꾸고(낙관적 업데이트), 서버가 돌려준 좋아요 수로 다시 맞춘다.
  * - 실패하면 원래 상태로 되돌리고 안내 문구를 보여 준다.
+ *   단, 서버가 "이미 좋아요함(ALREADY_LIKED) / 좋아요 안 함(LIKE_NOT_FOUND)" 이라고 하면 화면이 예전 상태였던 것이므로
+ *   (다른 탭 · 기기에서 누른 경우) 되돌리지 않고 서버 상태로 맞춘다. 그래야 다시 눌렀을 때 같은 오류가 반복되지 않는다.
  * - 처리 중에는 다시 누를 수 없다. 로그인하지 않았으면 로그인 페이지로 보낸다.
  * - 성공하면 change 이벤트로 { liked, likeCount } (서버 값)를 알린다.
  */
@@ -57,6 +59,12 @@ async function toggle() {
     currentCount.value = data.likeCount
     emit('change', { liked: data.liked, likeCount: data.likeCount })
   } catch (error) {
+    const code = getErrorCode(error)
+    if ((nextLiked && code === 'ALREADY_LIKED') || (!nextLiked && code === 'LIKE_NOT_FOUND')) {
+      // 서버는 이미 바라던 상태다. 좋아요 수는 서버가 주지 않으므로 화면에 먼저 바꾼 값을 그대로 둔다.
+      emit('change', { liked: nextLiked, likeCount: currentCount.value })
+      return
+    }
     currentLiked.value = previous.liked
     currentCount.value = previous.count
     errorMessage.value = getErrorMessage(

@@ -91,6 +91,8 @@ class BoardLikeServiceTest {
 
         assertError(() -> boardLikeService.like(ME, BOARD_ID), ErrorCode.ALREADY_LIKED);
         assertThat(ErrorCode.ALREADY_LIKED.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        // 화면이 BOARD_NOT_FOUND 등과 구분해 상태를 맞추도록 data.code 로 내려 준다.
+        assertThat(ErrorCode.ALREADY_LIKED.isCodeExposed()).isTrue();
         verify(boardLikeMapper, never()).insert(anyLong(), anyLong());
     }
 
@@ -139,6 +141,7 @@ class BoardLikeServiceTest {
 
         assertError(() -> boardLikeService.unlike(ME, BOARD_ID), ErrorCode.LIKE_NOT_FOUND);
         assertThat(ErrorCode.LIKE_NOT_FOUND.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(ErrorCode.LIKE_NOT_FOUND.isCodeExposed()).isTrue();
     }
 
     @Test
