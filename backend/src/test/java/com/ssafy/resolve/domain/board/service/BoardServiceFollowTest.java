@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.ssafy.resolve.domain.board.dto.Board;
 import com.ssafy.resolve.domain.board.dto.BoardWithWriter;
 import com.ssafy.resolve.domain.board.dto.WriterResponse;
+import com.ssafy.resolve.domain.board.image.service.CommunityImageService;
 import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
@@ -37,7 +38,8 @@ class BoardServiceFollowTest {
         boardMapper = mock(BoardMapper.class);
         CommentMapper commentMapper = mock(CommentMapper.class);
         followMapper = mock(FollowMapper.class);
-        boardService = new BoardService(boardMapper, commentMapper, mock(MemberService.class), followMapper);
+        boardService = new BoardService(boardMapper, commentMapper, mock(MemberService.class), followMapper,
+                mock(CommunityImageService.class));
         when(commentMapper.findByBoardId(eq(BOARD_ID), any())).thenReturn(List.of());
     }
 

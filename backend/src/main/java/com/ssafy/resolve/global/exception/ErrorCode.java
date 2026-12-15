@@ -108,6 +108,10 @@ public enum ErrorCode {
     IMAGE_UPLOAD_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS,
             "이미지를 너무 많이 올렸어요. 잠시 후 다시 시도해 주세요.", null, true),
     IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "이미지를 찾을 수 없어요."),
+    /** 본문에 없는 · 남이 올린 · 다른 글에 붙은 이미지 표기가 있음 */
+    INVALID_IMAGE_REFERENCE(HttpStatus.BAD_REQUEST, "사용할 수 없는 이미지가 들어 있어요. 이미지를 다시 올려 주세요.", "content"),
+    /** 글 · 댓글 이미지 개수 초과. 실제 문구는 대상과 한도를 넣어 서비스에서 만든다. */
+    TOO_MANY_IMAGES(HttpStatus.BAD_REQUEST, "이미지는 게시글에 10장, 댓글에 2장까지 넣을 수 있어요.", "content"),
 
     // 챌린지 (F1312 ~ F1313)
     CHALLENGE_NOT_FOUND(HttpStatus.NOT_FOUND, "챌린지를 찾을 수 없어요."),

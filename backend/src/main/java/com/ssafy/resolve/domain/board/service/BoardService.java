@@ -9,6 +9,8 @@ import com.ssafy.resolve.domain.board.dto.BoardSummaryResponse;
 import com.ssafy.resolve.domain.board.dto.BoardType;
 import com.ssafy.resolve.domain.board.dto.BoardWithWriter;
 import com.ssafy.resolve.domain.board.dto.ProblemSummaryResponse;
+import com.ssafy.resolve.domain.board.image.dto.ImageTarget;
+import com.ssafy.resolve.domain.board.image.service.CommunityImageService;
 import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
@@ -33,6 +35,7 @@ public class BoardService {
     private final CommentMapper commentMapper;
     private final MemberService memberService;
     private final FollowMapper followMapper;
+    private final CommunityImageService communityImageService;
 
     /**
      * F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징). following 이면 로그인한 회원이 팔로우하는 회원의 글만 보여 준다. (팔로잉 피드)
@@ -99,7 +102,7 @@ public class BoardService {
         return followMapper.exists(loginMemberId, writerId);
     }
 
-    /** F1314 게시글 작성 → 생성된 게시글 ID 반환 */
+    /** F1314 게시글 작성 → 생성된 게시글 ID 반환. 본문에 쓴 이미지를 이 글에 붙인다. (남의 · 없는 이미지면 400, 글도 저장 안 됨) */
     @Transactional
     public Long createBoard(Long memberId, BoardRequest request) {
         memberService.getActiveMember(memberId);
@@ -113,10 +116,11 @@ public class BoardService {
                 .content(request.content())
                 .build();
         boardMapper.insert(board);
+        communityImageService.syncImages(memberId, ImageTarget.board(board.getBoardId()), board.getContent());
         return board.getBoardId();
     }
 
-    /** F1314 게시글 수정 (작성자 본인). 관리자가 숨긴 글은 없는 글로 처리한다(404). */
+    /** F1314 게시글 수정 (작성자 본인). 관리자가 숨긴 글은 없는 글로 처리한다(404). 본문에서 빠진 이미지는 떼어 낸다. */
     @Transactional
     public void updateBoard(Long memberId, Long boardId, BoardRequest request) {
         memberService.getActiveMember(memberId);
@@ -128,9 +132,13 @@ public class BoardService {
         board.setTitle(request.title().trim());
         board.setContent(request.content());
         boardMapper.update(board);
+        communityImageService.syncImages(memberId, ImageTarget.board(boardId), board.getContent());
     }
 
-    /** F1314 게시글 삭제 (작성자 본인, 댓글은 FK CASCADE 로 함께 삭제). 관리자가 숨긴 글도 작성자는 지울 수 있다. */
+    /**
+     * F1314 게시글 삭제 (작성자 본인, 댓글은 FK CASCADE 로 함께 삭제). 관리자가 숨긴 글도 작성자는 지울 수 있다.
+     * 글 · 댓글 이미지는 FK SET NULL 로 연결만 끊기고, 정리 작업이 파일과 함께 지운다.
+     */
     @Transactional
     public void deleteBoard(Long memberId, Long boardId) {
         memberService.getActiveMember(memberId);

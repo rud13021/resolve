@@ -14,6 +14,7 @@ import com.ssafy.resolve.domain.board.dto.BoardType;
 import com.ssafy.resolve.domain.board.dto.Comment;
 import com.ssafy.resolve.domain.board.dto.CommentRequest;
 import com.ssafy.resolve.domain.board.dto.CommentResponse;
+import com.ssafy.resolve.domain.board.image.service.CommunityImageService;
 import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
@@ -47,8 +48,9 @@ class BoardHiddenAccessTest {
         boardMapper = mock(BoardMapper.class);
         commentMapper = mock(CommentMapper.class);
         MemberService memberService = mock(MemberService.class);
-        boardService = new BoardService(boardMapper, commentMapper, memberService, mock(FollowMapper.class));
-        commentService = new CommentService(commentMapper, boardService, memberService);
+        boardService = new BoardService(boardMapper, commentMapper, memberService, mock(FollowMapper.class),
+                mock(CommunityImageService.class));
+        commentService = new CommentService(commentMapper, boardService, memberService, mock(CommunityImageService.class));
     }
 
     private void board(boolean hidden) {

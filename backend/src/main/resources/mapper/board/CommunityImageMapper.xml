@@ -35,4 +35,48 @@
                    AND ((b.board_id IS NOT NULL AND b.is_hidden = 0)
                         OR (c.comment_id IS NOT NULL AND c.is_hidden = 0 AND cb.is_hidden = 0))))
     </select>
+
+    <sql id="columns">
+        image_id, member_id, file_name, storage_key, content_type, byte_size, width, height,
+        original_type, original_size, board_id, comment_id, status, status_at, created_at
+    </sql>
+
+    <select id="findByFileNamesForUpdate" resultType="CommunityImage">
+        SELECT <include refid="columns"/>
+        FROM community_image
+        WHERE file_name IN
+        <foreach collection="fileNames" item="fileName" open="(" separator="," close=")">#{fileName}</foreach>
+        FOR UPDATE
+    </select>
+
+    <select id="findAttachedForUpdate" resultType="CommunityImage">
+        SELECT <include refid="columns"/>
+        FROM community_image
+        WHERE status = 'ATTACHED'
+        <choose>
+            <when test="boardId != null">AND board_id = #{boardId}</when>
+            <otherwise>AND comment_id = #{commentId}</otherwise>
+        </choose>
+        FOR UPDATE
+    </select>
+
+    <update id="attach">
+        UPDATE community_image
+        SET status     = 'ATTACHED',
+            board_id   = #{boardId},
+            comment_id = #{commentId},
+            status_at  = NOW()
+        WHERE image_id IN
+        <foreach collection="imageIds" item="imageId" open="(" separator="," close=")">#{imageId}</foreach>
+    </update>
+
+    <update id="detach">
+        UPDATE community_image
+        SET status     = 'TEMP',
+            board_id   = NULL,
+            comment_id = NULL,
+            status_at  = NOW()
+        WHERE image_id IN
+        <foreach collection="imageIds" item="imageId" open="(" separator="," close=")">#{imageId}</foreach>
+    </update>
 </mapper>

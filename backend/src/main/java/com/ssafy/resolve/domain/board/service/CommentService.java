@@ -3,6 +3,8 @@ package com.ssafy.resolve.domain.board.service;
 import com.ssafy.resolve.domain.board.dto.Comment;
 import com.ssafy.resolve.domain.board.dto.CommentRequest;
 import com.ssafy.resolve.domain.board.dto.CommentResponse;
+import com.ssafy.resolve.domain.board.image.dto.ImageTarget;
+import com.ssafy.resolve.domain.board.image.service.CommunityImageService;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
 import com.ssafy.resolve.global.exception.BusinessException;
@@ -20,6 +22,7 @@ public class CommentService {
     private final CommentMapper commentMapper;
     private final BoardService boardService;
     private final MemberService memberService;
+    private final CommunityImageService communityImageService;
 
     /**
      * F1315 댓글 목록 (작성 순). 관리자가 숨긴 글이면 404
@@ -42,6 +45,7 @@ public class CommentService {
                 .content(request.content())
                 .build();
         commentMapper.insert(comment);
+        communityImageService.syncImages(memberId, ImageTarget.comment(comment.getCommentId()), comment.getContent());
         return commentMapper.findResponseById(comment.getCommentId(), memberId);
     }
 
@@ -60,6 +64,7 @@ public class CommentService {
         }
         comment.setContent(request.content());
         commentMapper.update(comment);
+        communityImageService.syncImages(memberId, ImageTarget.comment(commentId), comment.getContent());
         return commentMapper.findResponseById(commentId, memberId);
     }
 

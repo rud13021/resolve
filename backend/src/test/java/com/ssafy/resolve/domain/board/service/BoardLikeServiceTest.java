@@ -13,6 +13,7 @@ import com.ssafy.resolve.domain.board.dto.Board;
 import com.ssafy.resolve.domain.board.dto.BoardLikeResponse;
 import com.ssafy.resolve.domain.board.dto.BoardSummaryResponse;
 import com.ssafy.resolve.domain.board.dto.WriterResponse;
+import com.ssafy.resolve.domain.board.image.service.CommunityImageService;
 import com.ssafy.resolve.domain.board.mapper.BoardLikeMapper;
 import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
@@ -46,7 +47,7 @@ class BoardLikeServiceTest {
         boardLikeMapper = mock(BoardLikeMapper.class);
         memberService = mock(MemberService.class);
         BoardService boardService = new BoardService(boardMapper, mock(CommentMapper.class), memberService,
-                mock(FollowMapper.class));
+                mock(FollowMapper.class), mock(CommunityImageService.class));
         boardLikeService = new BoardLikeService(boardLikeMapper, boardService, memberService);
     }
 
