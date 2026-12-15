@@ -14,6 +14,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS ai_weekly_report;
 DROP TABLE IF EXISTS ai_coaching_log;
 DROP TABLE IF EXISTS comment;
+DROP TABLE IF EXISTS board_like;
 DROP TABLE IF EXISTS board;
 DROP TABLE IF EXISTS challenge_tier_log;
 DROP TABLE IF EXISTS challenge_progress_log;
@@ -316,6 +317,23 @@ CREATE TABLE comment (
         REFERENCES member (member_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='게시글 댓글';
+
+-- 게시글 좋아요 (docs/migrations/008_board_like.sql)
+-- 좋아요 수는 board 에 칸을 두지 않고 조회할 때 센다. 탈퇴(INACTIVE) 회원의 좋아요는 세지 않는다.
+CREATE TABLE board_like (
+    like_id    BIGINT   NOT NULL AUTO_INCREMENT,
+    board_id   BIGINT   NOT NULL COMMENT '좋아요한 게시글 ID',
+    member_id  BIGINT   NOT NULL COMMENT '좋아요한 회원 ID',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (like_id),
+    UNIQUE KEY uk_board_like (board_id, member_id),
+    INDEX idx_board_like_member (member_id, created_at DESC),
+    CONSTRAINT fk_board_like_board FOREIGN KEY (board_id)
+        REFERENCES board (board_id) ON DELETE CASCADE,
+    CONSTRAINT fk_board_like_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='게시글 좋아요';
 
 -- ============================================================================
 -- 6. AI 심화 기능 로그 (F1316 ~ F1317: RAG 튜터, Vision 채점, 주간 리포트)
