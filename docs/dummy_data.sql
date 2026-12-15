@@ -1,10 +1,12 @@
 USE resolve_db;
 
--- 실행 순서: 새 DB 는 schema.sql 다음, 기존 DB 는 docs/migrations/006 · 007 을 적용한 다음에 실행한다.
+-- 실행 순서: 새 DB 는 schema.sql 다음, 기존 DB 는 docs/migrations/006 · 007 · 008 을 적용한 다음에 실행한다.
 -- 다시 실행해도 같은 결과가 되도록 ON DUPLICATE KEY UPDATE · 지우고 다시 만들기를 쓴다.
 -- [가드] 007(챌린지 등급 · STREAK_SOLVE) 전 DB 면 여기서 1146 오류로 멈춰 아무것도 바뀌지 않는다.
 --        (007 이 challenge_tier_log 생성과 goal_type CHECK 확장을 함께 하므로, 테이블이 있으면 CHECK 도 갱신된 상태다)
 SELECT 1 FROM challenge_tier_log LIMIT 0;
+-- [가드] 008(게시글 좋아요) 전 DB 면 마지막 6절에서 실패하므로, 아무것도 바꾸기 전에 여기서 멈춘다.
+SELECT 1 FROM board_like LIMIT 0;
 
 -- 1. 테스트 회원 2명 (비밀번호는 임시 평문/더미 해시 — 추후 Spring Security BCrypt로 교체)
 INSERT INTO member (member_id, email, password, name, nickname, school_level, grade, target_level, daily_goal_count)
@@ -203,3 +205,12 @@ VALUES
   (1, 4), (4, 1),
   (3, 1), (3, 2),
   (2, 4);
+
+-- 6. 게시글 좋아요 샘플 (F1314 테스트용) — 회원 3 · 4 가 위 5절에서 만들어지므로 그 뒤에 넣는다.
+--    게시글 1 (회원 1 의 질문) 에 회원 2 · 3 · 4 가 좋아요 → likeCount 3. 회원 1 은 누르지 않았다(likedByMe 확인용).
+--    이미 있는 좋아요는 건드리지 않도록 INSERT IGNORE 를 쓴다. (uk_board_like)
+INSERT IGNORE INTO board_like (board_id, member_id)
+VALUES
+  (1, 2),
+  (1, 3),
+  (1, 4);

@@ -44,7 +44,7 @@ class BoardServiceFeedTest {
 
     @Test
     void 팔로잉_피드는_비로그인이면_401_이다() {
-        assertThatThrownBy(() -> boardService.getBoards(null, null, null, true, null, 0, 20))
+        assertThatThrownBy(() -> boardService.getBoards(null, null, null, true, null, null, 0, 20))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.UNAUTHORIZED);
         assertThat(ErrorCode.UNAUTHORIZED.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -53,7 +53,7 @@ class BoardServiceFeedTest {
 
     @Test
     void 팔로잉_피드는_로그인한_회원을_followerId_로_넘기고_다른_조건과_함께_쓴다() {
-        boardService.getBoards(BoardType.QUESTION, null, " 미분 ", true, 1L, 2, 10);
+        boardService.getBoards(BoardType.QUESTION, null, " 미분 ", true, null, 1L, 2, 10);
 
         BoardSearchCondition condition = capturedCondition();
         assertThat(condition.followerId()).isEqualTo(1L);
@@ -64,8 +64,36 @@ class BoardServiceFeedTest {
 
     @Test
     void following_이_아니면_로그인해도_전체_글을_본다() {
-        boardService.getBoards(null, null, null, false, 1L, 0, 20);
+        boardService.getBoards(null, null, null, false, null, 1L, 0, 20);
 
         assertThat(capturedCondition().followerId()).isNull();
+    }
+
+    @Test
+    void sort_를_생략하면_최신순_likes_면_좋아요순으로_넘긴다() {
+        boardService.getBoards(null, null, null, false, null, null, 0, 20);
+        assertThat(capturedCondition().sort()).isEqualTo("latest");
+
+        boardMapper = mock(BoardMapper.class);
+        boardService = new BoardService(boardMapper, mock(CommentMapper.class), mock(MemberService.class),
+                mock(FollowMapper.class));
+        boardService.getBoards(BoardType.FREE, 3L, "적분", true, " LIKES ", 1L, 0, 20);
+        BoardSearchCondition condition = capturedCondition();
+        assertThat(condition.sort()).isEqualTo("likes");
+        assertThat(condition.boardType()).isEqualTo("FREE");
+        assertThat(condition.problemId()).isEqualTo(3L);
+        assertThat(condition.followerId()).isEqualTo(1L);
+    }
+
+    @Test
+    void 잘못된_sort_는_400_이고_field_는_sort_다() {
+        assertThatThrownBy(() -> boardService.getBoards(null, null, null, false, "views", null, 0, 20))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> {
+                    BusinessException be = (BusinessException) e;
+                    assertThat(be.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(be.getField()).isEqualTo("sort");
+                });
+        verify(boardMapper, never()).findAll(any());
     }
 }

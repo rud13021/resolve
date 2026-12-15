@@ -5,6 +5,7 @@ import { deleteBoardByAdmin, setBoardHidden } from '@/api/admin'
 import { deleteBoard, getBoard } from '@/api/board'
 import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import CommentSection from '@/components/board/CommentSection.vue'
+import LikeButton from '@/components/board/LikeButton.vue'
 import WriterLink from '@/components/board/WriterLink.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
@@ -54,6 +55,12 @@ function onWriterFollowChange(following) {
   board.value.writerFollowedByMe = following
   // 본문 작성자가 쓴 댓글의 팔로우 버튼도 같은 상태로 맞춘다.
   commentSection.value?.setWriterFollowed(board.value.writer.memberId, following)
+}
+
+/** 좋아요 버튼이 서버 값으로 알려 준 상태를 게시글에 반영한다. */
+function onLikeChange({ liked, likeCount }) {
+  board.value.likedByMe = liked
+  board.value.likeCount = likeCount
 }
 
 function onCommentFollowChange({ memberId, following }) {
@@ -204,6 +211,15 @@ function goBack() {
         </section>
 
         <MathContent :content="board.content" class="post-body" />
+
+        <div class="post-like">
+          <LikeButton
+            :board-id="board.boardId"
+            :liked="board.likedByMe"
+            :count="board.likeCount"
+            @change="onLikeChange"
+          />
+        </div>
 
         <p v-if="actionError" class="alert alert-error" role="alert">{{ actionError }}</p>
 
@@ -372,6 +388,12 @@ function goBack() {
 .post-body {
   margin-top: 20px;
   min-height: 80px;
+}
+
+.post-like {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
 }
 
 .alert {

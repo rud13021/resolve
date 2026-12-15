@@ -4,6 +4,7 @@ import com.ssafy.resolve.domain.board.dto.Board;
 import com.ssafy.resolve.domain.board.dto.BoardDetailResponse;
 import com.ssafy.resolve.domain.board.dto.BoardRequest;
 import com.ssafy.resolve.domain.board.dto.BoardSearchCondition;
+import com.ssafy.resolve.domain.board.dto.BoardSort;
 import com.ssafy.resolve.domain.board.dto.BoardSummaryResponse;
 import com.ssafy.resolve.domain.board.dto.BoardType;
 import com.ssafy.resolve.domain.board.dto.BoardWithWriter;
@@ -34,12 +35,15 @@ public class BoardService {
     private final FollowMapper followMapper;
 
     /**
-     * F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징, 최신순). following 이면 로그인한 회원이 팔로우하는 회원의 글만 보여 준다. (팔로잉 피드)
+     * F1314 게시글 목록 (유형 · 문제 · 키워드 필터 + 페이징). following 이면 로그인한 회원이 팔로우하는 회원의 글만 보여 준다. (팔로잉 피드)
+     * 정렬은 sort = latest(최신순, 기본) | likes(좋아요 많은 순, 같으면 최신순). 어느 쪽이든 공지가 맨 위에 온다.
+     * @param sort 생략하면 latest. 목록에 없는 값이면 400 (INVALID_INPUT, field = "sort")
      * @param loginMemberId 로그인하지 않았으면 null. following 인데 null 이면 401
      */
     public PageResponse<BoardSummaryResponse> getBoards(BoardType boardType, Long problemId, String keyword,
-                                                        boolean following, Long loginMemberId,
+                                                        boolean following, String sort, Long loginMemberId,
                                                         int page, int size) {
+        BoardSort boardSort = BoardSort.from(sort);
         if (following && loginMemberId == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
@@ -50,6 +54,7 @@ public class BoardService {
                 problemId,
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
                 following ? loginMemberId : null,
+                boardSort.value(),
                 safeSize,
                 (long) safePage * safeSize);
 
@@ -70,7 +75,7 @@ public class BoardService {
             boardMapper.increaseViewCount(boardId);
         }
         // 관리자가 숨긴 글은 상세에서 빠지므로 없는 글로 처리한다. (예외로 롤백되어 조회수도 오르지 않는다)
-        BoardWithWriter board = boardMapper.findDetailById(boardId);
+        BoardWithWriter board = boardMapper.findDetailById(boardId, loginMemberId);
         if (board == null) {
             throw new BusinessException(ErrorCode.BOARD_NOT_FOUND);
         }
@@ -81,7 +86,7 @@ public class BoardService {
         return new BoardDetailResponse(
                 board.boardId(), board.boardType(), board.title(), board.content(), board.writer(),
                 isWriterFollowedBy(board, loginMemberId),
-                board.viewCount(), board.createdAt(), board.updatedAt(),
+                board.viewCount(), board.likeCount(), board.likedByMe(), board.createdAt(), board.updatedAt(),
                 problem, commentMapper.findByBoardId(boardId, loginMemberId));
     }
 

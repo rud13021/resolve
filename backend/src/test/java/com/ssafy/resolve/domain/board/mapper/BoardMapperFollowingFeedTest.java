@@ -56,7 +56,7 @@ class BoardMapperFollowingFeedTest {
 
     @Test
     void following_이면_목록과_개수_쿼리_모두_팔로우한_활성_회원의_글로_좁힌다() {
-        BoardSearchCondition condition = new BoardSearchCondition(null, null, null, 7L, 20, 0);
+        BoardSearchCondition condition = new BoardSearchCondition(null, null, null, 7L, "latest", 20, 0);
 
         for (String statement : List.of("findAll", "countAll")) {
             BoundSql boundSql = bound(statement, condition);
@@ -67,7 +67,7 @@ class BoardMapperFollowingFeedTest {
 
     @Test
     void following_이_아니면_팔로우_조건이_붙지_않는다() {
-        BoardSearchCondition condition = new BoardSearchCondition(null, null, null, null, 20, 0);
+        BoardSearchCondition condition = new BoardSearchCondition(null, null, null, null, "latest", 20, 0);
 
         for (String statement : List.of("findAll", "countAll")) {
             BoundSql boundSql = bound(statement, condition);
@@ -78,7 +78,7 @@ class BoardMapperFollowingFeedTest {
 
     @Test
     void 게시판_유형_키워드와_함께_쓸_수_있다() {
-        BoardSearchCondition condition = new BoardSearchCondition("QUESTION", null, "미분", 7L, 20, 40);
+        BoardSearchCondition condition = new BoardSearchCondition("QUESTION", null, "미분", 7L, "latest", 20, 40);
 
         BoundSql list = bound("findAll", condition);
         assertThat(sql(list))

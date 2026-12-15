@@ -9,6 +9,21 @@
         CASE WHEN m.status = 'INACTIVE' THEN '탈퇴한 회원' ELSE m.nickname END
     </sql>
 
+    <!-- 좋아요 수: board 에 칸을 두지 않고 조회할 때 센다. 탈퇴(INACTIVE) 회원의 좋아요는 기록만 남기고 세지 않는다.
+         (BoardLikeMapper.xml 도 이 sql 을 include 한다) 바깥 쿼리의 게시글 별칭은 b 여야 한다. -->
+    <sql id="likeCount">
+        (SELECT COUNT(*)
+         FROM board_like bl
+         JOIN member lm ON lm.member_id = bl.member_id
+         WHERE bl.board_id = b.board_id
+           AND lm.status &lt;&gt; 'INACTIVE')
+    </sql>
+
+    <!-- 목록의 댓글 수 (관리자가 숨긴 댓글 제외). BoardLikeMapper.xml 도 include 한다. -->
+    <sql id="commentCount">
+        (SELECT COUNT(*) FROM comment c WHERE c.board_id = b.board_id AND c.is_hidden = 0)
+    </sql>
+
     <resultMap id="writerMap" type="WriterResponse">
         <constructor>
             <arg column="writer_id" javaType="java.lang.Long"/>
@@ -26,6 +41,7 @@
             <arg resultMap="writerMap" javaType="WriterResponse"/>
             <arg column="view_count" javaType="_int"/>
             <arg column="comment_count" javaType="_int"/>
+            <arg column="like_count" javaType="_int"/>
             <arg column="created_at" javaType="java.time.LocalDateTime"/>
         </constructor>
     </resultMap>
@@ -39,6 +55,8 @@
             <arg column="problem_id" javaType="java.lang.Long"/>
             <arg resultMap="writerMap" javaType="WriterResponse"/>
             <arg column="view_count" javaType="_int"/>
+            <arg column="like_count" javaType="_int"/>
+            <arg column="liked_by_me" javaType="_boolean"/>
             <arg column="created_at" javaType="java.time.LocalDateTime"/>
             <arg column="updated_at" javaType="java.time.LocalDateTime"/>
         </constructor>
@@ -71,11 +89,15 @@
                m.member_id AS writer_id,
                <include refid="writerNickname"/> AS writer_nickname,
                (m.status = 'INACTIVE') AS writer_withdrawn,
-               (SELECT COUNT(*) FROM comment c WHERE c.board_id = b.board_id AND c.is_hidden = 0) AS comment_count
+               <include refid="commentCount"/> AS comment_count,
+               <include refid="likeCount"/> AS like_count
         FROM board b
         JOIN member m ON m.member_id = b.member_id
         <include refid="searchWhere"/>
-        ORDER BY b.is_notice DESC, b.created_at DESC, b.board_id DESC
+        <!-- 공지는 어느 정렬이든 맨 위. likes 면 좋아요 많은 순, 같으면 최신순 -->
+        ORDER BY b.is_notice DESC,
+                 <if test="sort == 'likes'">like_count DESC,</if>
+                 b.created_at DESC, b.board_id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
 
@@ -97,7 +119,15 @@
                b.created_at, b.updated_at,
                m.member_id AS writer_id,
                <include refid="writerNickname"/> AS writer_nickname,
-               (m.status = 'INACTIVE') AS writer_withdrawn
+               (m.status = 'INACTIVE') AS writer_withdrawn,
+               <include refid="likeCount"/> AS like_count,
+               <choose>
+                   <when test="loginMemberId != null">
+                       EXISTS (SELECT 1 FROM board_like ml
+                               WHERE ml.board_id = b.board_id AND ml.member_id = #{loginMemberId})
+                   </when>
+                   <otherwise>FALSE</otherwise>
+               </choose> AS liked_by_me
         FROM board b
         JOIN member m ON m.member_id = b.member_id
         WHERE b.board_id = #{boardId}

@@ -11,6 +11,8 @@ public record BoardWithWriter(
         Long problemId,
         WriterResponse writer,
         int viewCount,
+        int likeCount,
+        boolean likedByMe,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
