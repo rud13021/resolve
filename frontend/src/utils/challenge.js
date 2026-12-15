@@ -172,6 +172,43 @@ export function dDayText({ status, daysLeft }) {
   return daysLeft <= 0 ? '오늘 마감' : `D-${daysLeft}`
 }
 
+/**
+ * 상세 "바로 학습하러 가기" 대상 (설계 §15-2, T-FB1-1).
+ * 문제형 · 날짜형 유형은 문제 은행(/problems)으로, 영역이 있으면 ?category= 로 걸러서 연다.
+ * 오답 극복은 오답 클리닉(/wrong-notes)으로 보낸다 (오답 목록에는 영역 필터가 없다).
+ * @returns {{ to: object, icon: string, label: string, hint: string }}
+ */
+export function studyLinkOf(challenge) {
+  const area =
+    challenge.category && challenge.category !== ALL_CATEGORY ? challenge.category : null
+  if (challenge.goalType === 'WRONG_RESOLVE') {
+    return {
+      to: { name: 'wrong-notes' },
+      icon: '🔁',
+      label: '오답 클리닉 열기',
+      hint: `${area ? `‘${area}’ 오답만 세요. ` : ''}쌍둥이 문제로 극복하면 1개씩 올라가요.`,
+    }
+  }
+  const daily = challenge.dailyMin ?? 1
+  const byType = {
+    SOLVE_COUNT: ['📝', '문제 풀러 가기', '아직 안 푼 문제를 풀 때마다 1개씩 올라가요.'],
+    CORRECT_COUNT: ['✅', '정답 맞히러 가기', '처음 맞힌 문제만 세요.'],
+    STUDY_DAYS: ['📅', '오늘 출석하러 가기', `오늘 서로 다른 문제 ${daily}개를 풀면 출석이에요.`],
+    STREAK_SOLVE: [
+      '🔥',
+      '오늘 연속 이어가기',
+      `오늘 서로 다른 문제 ${daily}개를 풀면 연속이 이어져요.`,
+    ],
+  }
+  const [icon, label, base] = byType[challenge.goalType] ?? byType.SOLVE_COUNT
+  return {
+    to: area ? { name: 'problems', query: { category: area } } : { name: 'problems' },
+    icon,
+    label,
+    hint: `${area ? `‘${area}’ 문제만 세요. ` : ''}${base}`,
+  }
+}
+
 /** 목표 수치 단위 */
 export const targetText = (challenge) =>
   `${challenge.targetCount}${goalTypeOf(challenge.goalType).unit === '일' ? '일' : '개'}`
@@ -212,6 +249,28 @@ export function goalSentence(challenge) {
     default:
       return `${area}서로 다른 문제 ${n}개를 풀어요. 같은 문제를 다시 풀어도 한 번만 세요.`
   }
+}
+
+/**
+ * 완주 인증글 초안 (설계 §15-6, FB5). 게시판 작성 화면이 ?fromChallenge= 로 받은 챌린지에서 만든다.
+ * 글 본문은 게시글 화면에서 MathContent text 모드(HTML 이스케이프)로 그려지므로 제목에 특수문자가 있어도 안전하다.
+ * @param {object} challenge 상세 응답 (myParticipation 포함)
+ * @param {string} origin 링크 앞부분 (window.location.origin)
+ */
+export function completionShareDraft(challenge, origin = '') {
+  const mine = challenge.myParticipation ?? {}
+  const tier = tierOf(mine.tier)
+  const lines = [
+    `‘${challenge.title}’ 챌린지를 완주했어요! 🎉`,
+    '',
+    `- 목표: ${goalSummary(challenge)}${
+      challenge.category && challenge.category !== ALL_CATEGORY ? ` (${challenge.category})` : ''
+    }`,
+  ]
+  if (mine.completedAt) lines.push(`- 완주일: ${String(mine.completedAt).slice(0, 10).replaceAll('-', '.')}`)
+  if (tier) lines.push(`- 등급: ${tier.icon} ${tier.label}`)
+  lines.push(`- 챌린지 보기: ${origin}/challenges/${challenge.challengeId}`)
+  return { boardType: 'FREE', title: `[챌린지 완주] ${challenge.title}`, content: lines.join('\n') }
 }
 
 /** 진행률 숫자 → "8%" (소수점은 필요할 때만) */

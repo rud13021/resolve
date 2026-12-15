@@ -2,9 +2,11 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
+import { getChallenge } from '@/api/challenge'
 import MathContent from '@/components/common/MathContent.vue'
 import { BOARD_TYPES } from '@/constants/board'
 import { useAuthStore } from '@/stores/auth'
+import { completionShareDraft } from '@/utils/challenge'
 import { getErrorMessage } from '@/utils/error'
 
 const TITLE_MAX = 200
@@ -37,12 +39,28 @@ const isDirty = computed(
     snapshot() !== initialSnapshot.value,
 )
 
+/** 완주한 챌린지면 자유 게시판 초안을 채운다. 완주 전 · 없는 챌린지 · 오류면 빈 작성 화면 그대로 (T-FB5-2) */
+async function fillChallengeDraft(challengeId) {
+  try {
+    const { data } = await getChallenge(challengeId)
+    if (data.myParticipation?.status !== 'COMPLETED') return
+    // 불러오는 사이에 직접 쓰기 시작했으면 덮어쓰지 않는다.
+    if (form.title.trim() || form.content.trim()) return
+    Object.assign(form, completionShareDraft(data, window.location.origin))
+  } catch {
+    // 초안은 덤이라 실패해도 작성은 그대로 할 수 있다.
+  }
+}
+
 async function init() {
   loadError.value = ''
   initialSnapshot.value = ''
   if (!isEdit.value) {
     // 문제 화면 등에서 ?problemId= 로 들어오면 미리 채워 둔다.
     if (/^\d+$/.test(route.query.problemId ?? '')) form.problemId = route.query.problemId
+    // 챌린지 상세의 [완주 인증하기]로 들어오면 (?fromChallenge=) 내가 완주한 챌린지일 때만 초안을 채운다 (§15-6).
+    // 주소에는 챌린지 번호만 싣고 초안은 상세 API 로 다시 만든다 (새로고침해도 같은 초안, 개인 정보 없음).
+    if (/^\d+$/.test(route.query.fromChallenge ?? '')) await fillChallengeDraft(route.query.fromChallenge)
     initialSnapshot.value = snapshot()
     return
   }

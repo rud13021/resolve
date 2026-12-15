@@ -1689,3 +1689,496 @@ interface GoalRule {
 | Q26 | 작업 순서 · 브랜치 | **결정(변경)**: `feat/challenge`는 push · 병합하지 않고, `cc0316b`에서 새 브랜치 `feat/challenge-tier-streak`를 따서 ① 규칙 구조(GoalRule) 정리 → ② 등급 → ③ `STREAK_SOLVE` 순으로 커밋 |
 
 **결정 요약 (2026-12-14, 사용자 승인)**: Q16 ~ Q22는 권장안대로 확정. Q23 ~ Q25와 `STREAK_LECTURE`(§14-2, §14-4 강의 행, §14-6 3번, §14-7 강의 행, T-K8 · T-V1 · T-V2)는 **보류**. 그래서 007은 CHECK에 `STREAK_SOLVE`만 추가하고 `concept_video_view` 테이블은 만들지 않는다. `ProgressEvent.Kind`에도 `LECTURE_WATCHED`를 넣지 않는다.
+
+---
+
+## 15. 시연 피드백 반영
+
+> **상태**: ✅ **승인됨 (구현 중, 2026-12-15)** — Q27 ~ Q35 모두 권장안으로 확정 (사용자: "권장안대로 구현"). 설계 작성일 2026-12-15. 기준은 `origin/main` `2bb923e` (`feat/challenge-tier-streak` 병합)이고, 브랜치는 `feat/challenge-feedback`이다.
+> 승인 전에는 `backend/` · `frontend/` · `docs/schema.sql` · `docs/api_spec.md` · `docs/dummy_data.sql` · `docs/migrations/`를 바꾸지 않는다. 아래 코드는 모두 **변경 예정 스니펫**이다. §1 ~ §14 승인 내용은 바꾸지 않는다.
+> 보완 (2026-12-15, 수정 지시서 대조): 최소 검증 5가지 표, 읽을 자료(README · todoList · `application.yml` · `WebConfig` · `api_spec.md` §5 · §8-3) 근거, FB2 비교 기준(저장 · 정리 부담 · 관리자 수정 API 일관성)과 업로드 명세 초안, FB3 서버 · 클라이언트 검증표, FB5 전달 방법 3안, 필수 테스트 케이스, 체크리스트 구체화.
+> 표기는 앞 절과 같다: ✅ 근거 확인 · ⚠️ 추측 · 📝 결정(제안) · ❓ 사용자 확인 필요. 시간은 KST, 새 문구는 해요체(Q9).
+
+### 15-1. 피드백 요약과 현행 확인
+
+| ID | 피드백 | 성격 | 이 절의 답 |
+| :-- | :-- | :-- | :-- |
+| FB1 | 상세 화면 내 진행 카드에 "바로 학습하러 가기" 버튼 (새로고침 · 참여 취소 위) | 필수 | §15-2 |
+| FB2 | 배너 이미지: URL 유지 vs 로컬 첨부 | 결정 필요 | §15-3, ❓Q27 |
+| FB3 | 개설 폼 상단 원클릭 추천 템플릿 칩 | 필수 | §15-4 |
+| FB4 | 더미에 `STREAK_SOLVE` 공식 챌린지 1개 → 첫 화면에서 5유형 모두 보이게 | 필수 | §15-5 |
+| FB5 | 완주 시 커뮤니티 인증글 공유 버튼 | 선택 | §15-6 |
+
+**현행 확인 (main `2bb923e` 기준)**
+
+| # | 확인 | 결과 |
+| :-- | :-- | :-- |
+| C1 | §8-4에 "문제 풀러 가기"가 설계돼 있었는가 | ✅ **없다.** §8-4 버튼 행은 참여 · 다시 참여 · 진행도 새로고침 · 참여 취소 · 삭제뿐이다 (`challenge_design.md` §8-4 "버튼" 행). 문서 전체에 "풀러 · 학습하러 · 바로가기" 0건. → 구현 누락이 아니라 **설계에 없던 기능**이다 |
+| C2 | 상세 내 진행 카드 버튼 | ✅ `ChallengeDetailView.vue:332-389` `div.actions`: 비로그인 [로그인하고 참여하기], 미참여 · `DROPPED` [참여하기 / 다시 참여하기], `IN_PROGRESS` [진행도 새로고침](진행 중일 때만, `:354-363`) · [참여 취소](`:364-371`), 개설자 [챌린지 삭제]. 모두 `:disabled="!!busy"`로 동작 중 잠금 (`busy` = join · sync · leave · delete). 종료되면 `v-if="!ended"`로 참여 · 취소 숨김 |
+| C3 | `/problems` 쿼리 필터 | ✅ `ProblemListView.vue:35-42` `syncFromQuery()`가 `school` · `category` · `difficulty` · `problemType` · `keyword` · `page`를 읽는다. 영역 선택지는 `getProblemFilters()`의 `categories`(`:68`), 서버는 `AND p.category = #{category}` 일치 비교 (`ProblemMapper.xml:9`). 챌린지 `category`는 §0-4의 실제 값 11종이라 **그대로 넘기면 맞는다**. `/problems`는 로그인 없이 열린다 (`router/index.js:101-105`) |
+| C4 | `/wrong-notes` 영역 필터 | ✅ **없다.** `WrongNoteListView.vue`는 `filters.resolved` · `wrongReason`만 있고(`:14`, `:85-86`) `route.query`를 읽지 않는다. 영역은 목록 행의 표시용 배지뿐(`:217`). → FB1은 필터 없이 `/wrong-notes`로 보낸다 (로그인 필요, `router/index.js:131-135`) |
+| C5 | 개설 폼 구조 | ✅ `ChallengeFormView.vue:27-39` `form` reactive (유형 · 영역 · 목표 · 하루 기준 · 기간 · 정원 · 제목 · 설명 · 이미지 URL), 이탈 경고는 `initialSnapshot` JSON 비교(`:45-46`) + `onBeforeRouteLeave`(`:165`). 클라이언트 검증은 서버 §4-3과 같음(`:69-115`), 연속 · 출석 목표는 기간 일수로 자동 보정(`watch`). ⚠️ 지시서의 "하루 약 N문제 미리 계산"은 **현재 폼에 없다** (검색 0건) |
+| C6 | 이미지 URL 검증 · 표시 | ✅ 서버 `HTTP_URL = ^https?://\S+$` (`ChallengeService.java:60`, 적용 `:145-148`), 프론트 같은 규칙(`ChallengeFormView.vue:108-111`). 표시는 **상세 헤더에만** 있고(`ChallengeDetailView.vue:217-222`, `referrerpolicy="no-referrer"`) **로드 실패 처리(`@error`)가 없다** → 깨진 이미지 아이콘이 보인다. 목록 카드(`ChallengeCard.vue`)는 이미지를 그리지 않는다. 헤더 배경은 이미 유형별 그라데이션(`.hero-<type>`) |
+| C7 | 파일 업로드 기반 | ✅ 백엔드 `MultipartFile`은 `AiController.java:57` `/api/ai/vision-grade` 한 곳뿐(AI 서버로 그대로 전달). 정적 리소스 핸들러 · S3 · 업로드 디렉터리 설정 0건. `api_spec.md`에 이미지 업로드 엔드포인트 없음 (multipart는 `:231` vision-grade뿐) |
+| C8 | 관리자 챌린지 API | ✅ `api_spec.md:323-325` F1320 `POST` · `PUT` · `DELETE /api/admin/challenges…`는 **명세에만 있고 구현되지 않았다** (§13 C12 "하지 않음", 백엔드 검색 0건) |
+| C9 | 더미 챌린지 · 회원 | ✅ `dummy_data.sql:37-58` 챌린지 1 ~ 6 (진행 중: 1 `WRONG_RESOLVE` · 2 `SOLVE_COUNT` 공식 · 3 `CORRECT_COUNT`(오늘 시작) · 4 `STUDY_DAYS`, 5 예정, 6 종료), 참여 1 ~ 8(`:59-68`), 원장은 실제 풀이로 다시 만든다는 주석(`:33-36`). 회원 1 · 2는 더미 해시라 **로그인할 수 없다**(`:4-8`, `:127` 주석). 관리자(`ROLE_ADMIN`) 더미 회원 없음 (`schema.sql:108` 기본 `ROLE_USER`) |
+| C10 | 더미 ↔ 007 의존 | ✅ 이미 의존한다: `dummy_data.sql`이 `challenge_tier_log`를 지우고 채운다(§14 커밋). 007 전 DB에 넣으면 그 줄에서 멈추는데, **그 전까지의 INSERT는 이미 들어간 뒤**다 (mysql 클라이언트는 첫 오류에서 멈춤) |
+| C11 | 목록 정렬 · 첫 화면 | ✅ 기본 탭 `ongoing`(`ChallengeListView.vue:19`), 한 쪽 12개(`:11`), 정렬 `is_official DESC, end_date ASC`(`ChallengeMapper.xml:67-71`), 진행 중 조건 `start_date <= 오늘 AND end_date >= 오늘`(`:15`) → 오늘 시작한 챌린지 3도 진행 중 탭에 들어간다 |
+| C12 | 게시글 작성 화면 | ✅ `/boards/new`(`router/index.js:66-69`, 로그인 필요)는 `?problemId=`만 초기값으로 읽는다(`BoardFormView.vue:44-45`). 유형 기본값 `QUESTION`(`:20`), 유형 `QUESTION/SOLUTION/FREE`(`constants/board.js`, `schema.sql:285`). 본문은 `MathContent` 기본 `text` 모드 = HTML 이스케이프(`MathContent.vue:16`, `:33-50`) → 사용자 문자열이 본문에 들어가도 XSS 안전 |
+| C13 | 담당 | ✅ `/problems` · `/wrong-notes` 화면은 최경환(`router/index.js:100` 주석), 게시판 · 챌린지는 김영효(README 담당표) |
+| C14 | 업로드 · 정적 서빙 설정 | ✅ `application.yml:14-18` `spring.servlet.multipart` 10MB는 **Vision 채점 손글씨 사진용**(주석 `:16`). `WebConfig.java:15-22`는 `addArgumentResolvers`만 있고 `addResourceHandlers` 없음. `spring.web.resources` · 업로드 경로 설정 0건 (`application-secret.yml.example` 포함) |
+| C15 | 명세 | ✅ `api_spec.md:172` §5 개설 본문에 `imageUrl` 문자열만, 업로드 엔드포인트 없음. §8-3(`:315-325`) 관리자 챌린지 `PUT`은 "챌린지 수정 (개설자와 관계없이)"만 적혀 있고 필드 · 검증 규칙은 미정 |
+| C16 | README · todoList의 유형 수 · 시연 표기 | ✅ `README.md`에 챌린지 유형 수 표기 없음(`:32` "학습 습관 챌린지", `:86` 담당표뿐). `todoList.md`(메인 체크아웃)에도 "4종 · 5종" 표기 없음, 시연은 `:187` "[ ] 발표 자료 · 시연 시나리오 준비" 미완 항목뿐. → FB4로 고칠 유형 수 문구는 **없다** |
+
+**지시서 최소 검증 5가지**
+
+| # | 검증 | 결과 | 근거 |
+| :-: | :-- | :-- | :-- |
+| 1 | §8-4에 학습 화면 이동 버튼이 있었는가, 빠진 이유 | ✅ 없었다. §8-4는 "참여 관리" 버튼만 정의했고, 진행도는 F1301 제출 · 쌍둥이 인증에서 **자동 반영**(§5)되도록 설계해 "어디서 풀지"를 화면이 안내할 필요를 따로 다루지 않았다 ⚠️(이유는 문서 구성으로 추정, 명시 기록 없음) | `challenge_design.md:1245`, C1 |
+| 2 | `/problems` · `/wrong-notes` 쿼리 필터 ↔ 챌린지 `category` | ✅ `/problems?category=`는 일치 비교로 지원, 챌린지 영역 허용값 11종(`utils/challenge.js:84-96`, 서버 `normalizeCategory` = 문제 테이블의 실제 영역, `ChallengeService.java:168-176`)이 그대로 맞는다. `/wrong-notes`는 영역 필터 없음 | C3, C4 |
+| 3 | 서버 파일 업로드 · 저장 기반, 명세의 업로드 엔드포인트 | ✅ 둘 다 없다 (multipart 설정은 Vision 채점 전달용) | C7, C14, C15 |
+| 4 | 현재 더미 기준 목록 첫 화면(진행 중 탭 · 1쪽)의 유형 | ✅ 챌린지 2 · 1 · 4 · 3 = `SOLVE_COUNT` · `WRONG_RESOLVE` · `STUDY_DAYS` · `CORRECT_COUNT` **4유형**, `STREAK_SOLVE` 없음 (5는 예정, 6은 종료 탭) | C9, C11 |
+| 5 | 게시글 작성 화면이 외부 초기값을 받을 수 있는가 | ✅ `?problemId=`만 받는다. 유형 · 제목 · 본문은 못 받음 → FB5에 `BoardFormView` 수정 필요 | C12 |
+
+### 15-2. FB1 바로 학습하러 가기
+
+**이동 경로 매핑** (📝 `utils/challenge.js`의 `studyLinkOf(challenge)` 한 곳에서 정한다)
+
+| goalType | 영역 = 전체 | 영역 = 특정 (예: 기하) | 버튼 | 아래 안내 (작은 글씨) |
+| :-- | :-- | :-- | :-- | :-- |
+| `SOLVE_COUNT` | `/problems` | `/problems?category=기하` | 📝 문제 풀러 가기 | 아직 안 푼 문제를 풀 때마다 1개씩 올라가요. (+ 영역이면 "‘기하’ 문제만 세요.") |
+| `CORRECT_COUNT` | `/problems` | `/problems?category=기하` | ✅ 정답 맞히러 가기 | 처음 맞힌 문제만 세요. |
+| `STUDY_DAYS` | `/problems` | `/problems?category=…` | 📅 오늘 출석하러 가기 | 오늘 서로 다른 문제 N개를 풀면 출석이에요. (오늘 n개 반영) |
+| `STREAK_SOLVE` | `/problems` | `/problems?category=…` | 🔥 오늘 연속 이어가기 | 오늘 서로 다른 문제 N개를 풀면 연속이 이어져요. |
+| `WRONG_RESOLVE` | `/wrong-notes` | `/wrong-notes` (영역 필터 없음, C4) | 🔁 오답 클리닉 열기 | 쌍둥이 문제로 극복하면 1개씩 올라가요. (+ 영역이면 "‘기하’ 오답만 세요.") |
+
+- 영역 값은 `encodeURIComponent` 없이 `router.push({ name: 'problems', query: { category } })`로 넘긴다 (라우터가 인코딩). `'전체'`면 `query` 없음.
+- 문제 목록에는 "안 푼 문제만" 필터가 없다. 이미 푼 문제는 다시 풀어도 세지 않는다(§5, 원장 중복 방지)는 안내 문구로 대신한다 (📝 화면 변경은 최경환 화면이라 하지 않음).
+
+```js
+// utils/challenge.js (변경 예정)
+/** 상세 "바로 학습하러 가기" 대상 (§15-2). 영역이 '전체'면 필터 없이 연다. */
+export function studyLinkOf(challenge) {
+  const area = challenge.category && challenge.category !== ALL_CATEGORY ? challenge.category : null
+  if (challenge.goalType === 'WRONG_RESOLVE') {
+    return { to: { name: 'wrong-notes' }, icon: '🔁', label: '오답 클리닉 열기',
+             hint: `${area ? `‘${area}’ 오답만 세요. ` : ''}쌍둥이 문제로 극복하면 1개씩 올라가요.` }
+  }
+  const to = { name: 'problems', query: area ? { category: area } : {} }
+  const daily = challenge.dailyMin ?? 1
+  const byType = {
+    SOLVE_COUNT: ['📝', '문제 풀러 가기', '아직 안 푼 문제를 풀 때마다 1개씩 올라가요.'],
+    CORRECT_COUNT: ['✅', '정답 맞히러 가기', '처음 맞힌 문제만 세요.'],
+    STUDY_DAYS: ['📅', '오늘 출석하러 가기', `오늘 서로 다른 문제 ${daily}개를 풀면 출석이에요.`],
+    STREAK_SOLVE: ['🔥', '오늘 연속 이어가기', `오늘 서로 다른 문제 ${daily}개를 풀면 연속이 이어져요.`],
+  }
+  const [icon, label, base] = byType[challenge.goalType] ?? byType.SOLVE_COUNT
+  return { to, icon, label, hint: `${area ? `‘${area}’ 문제만 세요. ` : ''}${base}` }
+}
+```
+
+**노출 조건** (📝 권장: 진행 중 + `IN_PROGRESS`일 때만 주 버튼)
+
+| 참여 상태 \ 단계 | 예정 (`upcoming`) | 진행 (`ongoing`) | 종료 (`ended`) |
+| :-- | :-- | :-- | :-- |
+| 비로그인 | 숨김 (주 버튼은 [로그인하고 참여하기]) | 숨김 | 숨김 |
+| 미참여 | 숨김 ([참여하기]가 주 버튼) | 숨김 | 숨김 |
+| `IN_PROGRESS` | **보조 버튼** · 활성, 안내 "시작일(MM.DD)부터 반영돼요" | **주 버튼** · 활성 + 유형별 안내 | (표시 상태 `FAILED`) 숨김 |
+| `COMPLETED` | — (예정에는 완주 불가) | **보조 버튼** "계속 학습하기" · 안내 "완주했어요. 더 풀어도 진행도는 그대로예요." | 숨김 |
+| `DROPPED` | 숨김 ([다시 참여하기]가 주 버튼) | 숨김 | 숨김 |
+| `displayStatus = FAILED` | — | — | 숨김 (기간이 끝나 반영되지 않음) |
+
+- ❓Q28: 예정 · 완주 상태에도 보조 버튼을 보일지. 권장: **보인다** (학습 유도는 해롭지 않고, 안내 문구로 "진행도에는 안 들어간다"를 분명히 함). 단순화를 원하면 "진행 중 + `IN_PROGRESS`만"으로 줄인다.
+- 이동은 `RouterLink`(버튼 모양)라 `busy` 잠금과 무관하게 누를 수 있다. 📝 `busy`일 때도 막지 않는다 (요청과 경합하지 않음).
+
+**버튼 위계 · 배치**
+
+```mermaid
+flowchart TB
+  P["진행 막대 · 순위 · 등급 사다리"] --> S["🔥 주 버튼: 오늘 연속 이어가기 (btn-primary, 전체 폭)"]
+  S --> H["안내 한 줄 (작은 글씨)"]
+  H --> R["진행도 새로고침 (btn-secondary)"]
+  R --> L["참여 취소 (btn-link, 위험 색 아님)"]
+  L --> D["챌린지 삭제 (btn-danger, 개설자만)"]
+```
+
+```vue
+<!-- ChallengeDetailView.vue div.actions, IN_PROGRESS 분기 맨 위 (변경 예정) -->
+<template v-else-if="mine.status === 'IN_PROGRESS'">
+  <RouterLink :to="studyLink.to" class="btn btn-block" :class="phase === 'ongoing' ? 'btn-primary' : 'btn-secondary'">
+    <span aria-hidden="true">{{ studyLink.icon }}</span> {{ studyLink.label }}
+  </RouterLink>
+  <p class="hint study-hint">{{ phase === 'upcoming' ? `시작일(${shortDate(challenge.startDate)})부터 반영돼요.` : studyLink.hint }}</p>
+  <button v-if="phase === 'ongoing'" type="button" class="btn btn-secondary btn-block" :disabled="!!busy" @click="sync">…진행도 새로고침…</button>
+  <button type="button" class="btn btn-link leave-btn" :disabled="!!busy" @click="askLeave">참여 취소</button>
+</template>
+<template v-else-if="mine.status === 'COMPLETED' && phase === 'ongoing'">
+  <RouterLink :to="studyLink.to" class="btn btn-secondary btn-block">계속 학습하기</RouterLink>
+  <p class="hint study-hint">완주했어요. 더 풀어도 진행도는 그대로예요.</p>
+</template>
+```
+
+- [참여 취소]를 `btn-secondary` → `btn-link`(`main.css:201`)로 낮추는 것은 §8-4의 **시각 위계만** 바꾸는 것이라 승인 범위 안으로 본다(동작 · 확인 모달 그대로). ❓Q29.
+- 모바일(≤ 900px)은 이미 사이드 카드가 본문 위로 쌓이므로(§8, 현행) 순서만 위와 같으면 된다. 주 버튼은 높이 44px 이상.
+- 재사용: 목록 카드는 카드 전체가 링크라 버튼을 넣으면 링크 중첩이 된다 → **넣지 않는다**. 홈 배너의 "가장 가까운 챌린지"(`HomeView.vue:309-326`)에 "이어서 풀기" 링크를 붙이는 것은 ❓Q30 (권장: 이번엔 상세만).
+
+### 15-3. FB2 배너 이미지 입력 방식
+
+| 기준 | **A. URL 유지 + 보강** | B. 로컬 이미지 첨부 | C. 기본 배너 갤러리 + URL |
+| :-- | :-- | :-- | :-- |
+| 내용 | 폼에 실시간 미리보기, 로드 실패 시 유형별 기본 배너로 대체, 비율 안내(가로 3:1 권장) | 파일 선택 → 서버 저장 → URL 저장 | 프리셋 몇 장 중 고르기 + URL 직접 입력 |
+| 구현량 | 작음 (프론트 2화면) | 큼 (업로드 API · 저장소 · 정적 서빙 · 정리 작업 · 프론트) | 중간 (프리셋 자산 · 저장 값 규칙 · 서버 검증 변경) |
+| 명세 영향 | 없음 | **새 엔드포인트** (`POST /api/uploads/images` 등) → R2 "새 엔드포인트 없음"과 충돌 | 저장 값을 상대 경로나 키로 하면 `imageUrl` 의미 확장 → 검증 변경 · 명세 문구 추가 |
+| 보안 | 지금과 같음 (`https?://`만, `javascript:` · `data:` 차단 유지, `no-referrer`) | 확장자 · MIME · 매직 바이트 · 크기 · 재인코딩, 경로 탐색, 저장소 권한, 악성 SVG 차단 등 새 공격면 | 프리셋은 안전, URL 부분은 A와 같음 |
+| 시연 품질 | 깨진 이미지가 사라지고 미리보기로 확인 가능. 이미지 없어도 유형별 배너가 예쁘게 보임 | 가장 좋음 | 좋음 |
+| 저장 · 정리 부담 | 없음 (외부 이미지가 사라지면 기본 배너) | 저장 용량 · 고아 파일 정리 작업 · 백업 · 배포 환경별 경로 · 챌린지 삭제 시 파일 삭제 | 프리셋 자산을 `public/`에 두고 관리 (정리 작업 없음) |
+| 관리자 수정 API(F1320 `PUT`) 일관성 | 같은 검증 함수를 쓰면 끝 (규칙 하나) | 관리자도 업로드 엔드포인트를 거쳐야 하고, 이미지 교체 시 옛 파일 정리 규칙이 필요 | 프리셋 키와 URL 두 형식을 관리자 `PUT`도 받아야 함 → 검증 규칙 두 갈래 |
+
+- 그 밖의 대안 D. 이미지 입력 없애고 유형별 기본 배너만: 구현은 가장 작지만 기존 `imageUrl` 데이터 · 명세 필드를 쓰지 않게 되고 꾸미기 기능이 사라져 피드백 취지와 어긋난다 → 제외.
+
+📝 **권장: A.** 저장소 기반이 없고(C7), B는 R2와 정면 충돌한다. C의 장점(이미지 없이도 보기 좋음)은 **"`imageUrl`이 비었거나 로드에 실패하면 유형별 기본 배너"**로 A 안에서 얻을 수 있어, 저장 값의 의미를 바꿀 필요가 없다.
+
+- **서버 검증 변경 없음.** `imageUrl` 의미(외부 절대 URL, 선택값)와 규칙(`^https?://\S+$`, 500자)을 그대로 둔다 → 하위 호환. `javascript:` · `data:` · 상대 경로는 계속 거절.
+- ⚠️ 배포가 https면 `http://` 이미지는 브라우저가 섞인 콘텐츠로 막거나 경고할 수 있다. 📝 서버는 그대로 허용(기존 값 호환)하고, 폼에 "https 주소를 권장해요" 안내만 둔다. https만 허용하도록 좁히는 것은 기존 데이터를 거절하는 변경이라 ❓Q31.
+- 관리자 수정(`PUT /api/admin/challenges/{id}`)은 아직 구현되지 않았다(C8). 구현할 때 같은 검증 함수를 쓴다고 적어 둔다.
+- B를 고른다면(❓Q27) `api_spec.md` §5에 넣을 문구 초안 (확정 아님, R2 예외 승인 필요):
+
+  ```markdown
+  | F1312 | `POST` | `/api/challenges/images` | O | 챌린지 배너 이미지 업로드 (`multipart/form-data`, 필드 `image`, jpg · png · webp, 2MB 이하) → `201 { imageUrl }`. 서버가 다시 인코딩해 메타데이터를 지우고 UUID 파일명으로 저장한다. 돌려준 `imageUrl`을 개설 본문에 넣는다. 24시간 안에 챌린지에 쓰이지 않은 파일은 지운다 |
+  ```
+
+- B를 고른다면 그 밖에 필요한 것: 명세 추가(예: `POST /api/challenges/images`, 인증 O, `multipart/form-data` `image` ≤ 2MB, jpg/png/webp만, 서버에서 재인코딩해 메타데이터 제거, UUID 파일명, 응답 `{ imageUrl }`), 저장 위치(로컬 `uploads/challenge/` + 정적 서빙 또는 S3), 정리 정책(챌린지에 쓰이지 않은 파일 24시간 뒤 삭제, 챌린지 삭제 시 파일 삭제). → **이 절에서는 확정하지 않는다.**
+
+```vue
+<!-- 공통: 배너 이미지 + 실패 시 기본 배너 (변경 예정, components/challenge/ChallengeBanner.vue 신규) -->
+<script setup>
+import { ref, watch } from 'vue'
+const props = defineProps({ imageUrl: String, goalType: String })
+const failed = ref(false)
+watch(() => props.imageUrl, () => { failed.value = false })
+</script>
+<template>
+  <div class="banner" :class="`banner-${(goalType || 'SOLVE_COUNT').toLowerCase()}`">
+    <img v-if="imageUrl && !failed" :src="imageUrl" alt="" referrerpolicy="no-referrer"
+         loading="lazy" @error="failed = true" />
+    <span v-else class="banner-icon" aria-hidden="true">{{ goalTypeOf(goalType).icon }}</span>
+  </div>
+</template>
+```
+
+- 쓰는 곳: 상세 헤더(지금 `<img>` 자리), 개설 폼 이미지 주소 입력 바로 아래 미리보기(실패 시 "이미지를 불러오지 못했어요. 주소를 확인해 주세요. 그래도 저장할 수 있고, 화면에는 기본 배너가 보여요."). 목록 카드는 지금처럼 이미지 없음(카드 높이 유지) — 카드에도 넣을지는 ❓Q30과 함께.
+
+### 15-4. FB3 추천 템플릿 칩
+
+**템플릿 정의** (📝 프론트 상수 `frontend/src/utils/challengeTemplates.js`. 새 API · DB 없음 — 템플릿은 "폼 기본값 묶음"일 뿐이고 서버는 지금처럼 `POST /api/challenges` 본문만 본다)
+
+| # | 칩 | goalType | category | target | dailyMin | 시작 ~ 종료 (KST 오늘 = T) | 제목 | 설명 |
+| :-: | :-- | :-- | :-- | --: | :-: | :-- | :-- | :-- |
+| 1 | 🔥 7일 연속 풀기 | `STREAK_SOLVE` | 전체 | 7 | 1 | T ~ T+6 (7일) | 7일 연속 문제 풀기 | 하루 한 문제라도 7일 동안 이어 가요. |
+| 2 | 🔁 오답 5개 졸업 | `WRONG_RESOLVE` | 전체 | 5 | — | T ~ T+13 (14일) | 오답 5개 졸업하기 | 오답노트에서 쌍둥이 문제로 5개를 극복해요. |
+| 3 | 🎲 확률과 통계 20문항 | `SOLVE_COUNT` | 확률과 통계 | 20 | — | T ~ T+13 (14일) | 확률과 통계 20문항 풀기 | 확률과 통계 문제 20개를 풀어 봐요. |
+| 4 | 📅 매일 3문제 2주 출석 | `STUDY_DAYS` | 전체 | 14 | 3 | T ~ T+13 (14일) | 매일 3문제 2주 출석 | 하루에 서로 다른 문제 3개 이상 풀면 출석이에요. |
+| 5 | ✅ 기하 정답 10개 | `CORRECT_COUNT` | 기하 | 10 | — | T ~ T+13 (14일) | 기하 정답 10개 모으기 | 기하 문제를 10개 맞혀 봐요. |
+| 6 | 📝 한 달 100문제 | `SOLVE_COUNT` | 전체 | 100 | — | T ~ T+29 (30일) | 한 달 100문제 도전 | 30일 동안 서로 다른 문제 100개를 풀어요. |
+
+- 영역 값 '확률과 통계'(427문항) · '기하'(67문항)는 §0-4 실제 값과 같다 ✅. 기하 정답 10개는 문항 수(67)보다 충분히 작다.
+- 정원은 모두 "제한 없음", 이미지는 비움(기본 배너, §15-3).
+
+**검증 통과표** (§4-3 서버 규칙과 클라이언트 `validate()`를 함께 대조. 서버 = `ChallengeService` 개설 검증, 클라이언트 = `ChallengeFormView.vue:71-115` "서버 규칙과 같은 검사" — 두 쪽 규칙이 같으므로 한 칸에 적는다. 📝 테스트 T-FB3-2로 서버 쪽을 자동 확인)
+
+| # | 제목 2 ~ 60자 | 시작일: 오늘 ≤ T ≤ 오늘+30 | 기간 상한 1 ~ 90일 | 목표 범위 | 목표 ≤ 기간 일수 (출석 · 연속만) | dailyMin 1 ~ 20 | 영역 허용값 | 결과 (서버 / 클라) |
+| :-: | :-: | :-: | :-: | :-- | :-: | :-: | :-- | :-: |
+| 1 | 11자 ✓ | T ✓ | 7 ✓ | 연속 1 ~ 7 → 7 ✓ | 7 ≤ 7 ✓ | 1 ✓ | 전체 ✓ | 통과 / 통과 |
+| 2 | 10자 ✓ | T ✓ | 14 ✓ | 오답 1 ~ 200 → 5 ✓ | 해당 없음 | 무시(NULL 저장) | 전체 ✓ | 통과 / 통과 |
+| 3 | 14자 ✓ | T ✓ | 14 ✓ | 1 ~ 500 → 20 ✓ | 해당 없음 | 무시 | 확률과 통계 ✓ (11종 안) | 통과 / 통과 |
+| 4 | 12자 ✓ | T ✓ | 14 ✓ | 출석 1 ~ 14 → 14 ✓ | 14 ≤ 14 ✓ | 3 ✓ | 전체 ✓ | 통과 / 통과 |
+| 5 | 13자 ✓ | T ✓ | 14 ✓ | 1 ~ 500 → 10 ✓ | 해당 없음 | 무시 | 기하 ✓ | 통과 / 통과 |
+| 6 | 12자 ✓ | T ✓ | 30 ✓ | 1 ~ 500 → 100 ✓ | 해당 없음 | 무시 | 전체 ✓ | 통과 / 통과 |
+
+- 설명은 모두 2000자 이하, 정원 "제한 없음"(검사 생략), 이미지 빈 값(검사 생략).
+- 영역 허용값: 클라이언트는 `CHALLENGE_CATEGORIES` 11종 선택지(`utils/challenge.js:84-96`), 서버는 문제 테이블의 실제 영역 집합(`ChallengeService.java:168-176`) → 템플릿 상수에 오타가 있으면 서버가 `400 INVALID_CHALLENGE_CATEGORY`. 📝 단위 테스트(T-FB3-0)로 템플릿 영역 ⊂ `CHALLENGE_CATEGORIES`를 확인한다.
+
+- 시작일은 📝 **오늘(T)**: 템플릿 1 · 4는 "오늘부터 이어 가기"가 자연스럽고, 서버는 `start ≥ 오늘`을 허용한다. ⚠️ 자정 직전에 칩을 누르고 자정 뒤 제출하면 시작일이 어제가 되어 `400 startDate`가 난다 → 날짜는 **칩을 누를 때가 아니라 제출 직전에 한 번 더 확인**하고, 어제가 됐으면 서버 오류 메시지를 그대로 보여 준다(기본 폼도 같은 문제를 이미 가지고 있음).
+- 상한(Q6): 템플릿도 일반 개설이라 개설 3개 · 참여 10개 상한을 똑같이 받는다. `409` 메시지를 그대로 보여 준다.
+
+**동작 규칙**
+
+| 상황 | 동작 |
+| :-- | :-- |
+| 칩 클릭, 폼이 처음 상태 | 바로 채움 (유형 · 영역 · 목표 · 하루 기준 · 기간 · 제목 · 설명). 정원 · 이미지는 건드리지 않음 |
+| 칩 클릭, 사용자가 이미 값을 바꿈 (`isDirty`) | 📝 확인 모달 "입력한 내용을 템플릿으로 바꿀까요?" [바꾸기] [그대로 두기] |
+| 칩으로 채운 뒤 값을 고침 | 칩 선택 표시를 끈다 (선택 칩 = 현재 폼이 템플릿 값과 같을 때만 `aria-pressed="true"`) |
+| 칩으로 채운 상태에서 이탈 | 📝 dirty로 본다 → 기존 이탈 경고 (칩을 눌렀다는 건 개설 의사가 있었다는 뜻) |
+| 제목 중복 | 허용 (지금도 제목 유일 제약 없음, 사용자가 고칠 수 있음) |
+| 제출 | 📝 **칩은 채우기만 한다.** 사용자가 미리보기를 보고 [챌린지 열기]를 눌러야 제출 (오개설 · 상한 소진 방지). "원클릭"은 "한 번에 다 채움"으로 해석 (❓Q32) |
+| 모바일 | 칩 줄은 한 줄 가로 스크롤(`overflow-x: auto`, `scroll-snap`), 데스크톱은 줄바꿈. 칩 높이 36px 이상 |
+
+```js
+// utils/challengeTemplates.js (변경 예정)
+import { addDays, todayKst } from './challenge'
+export const CHALLENGE_TEMPLATES = [
+  { key: 'streak7', icon: '🔥', label: '7일 연속 풀기', goalType: 'STREAK_SOLVE', category: '전체',
+    targetCount: 7, dailyMin: 1, days: 7, title: '7일 연속 문제 풀기', description: '하루 한 문제라도 7일 동안 이어 가요.' },
+  // … 표의 2 ~ 6
+]
+/** 템플릿 → 폼 값 (시작일은 KST 오늘) */
+export function templateToForm(t, today = todayKst()) {
+  return { goalType: t.goalType, category: t.category, targetCount: t.targetCount,
+           dailyMin: t.dailyMin ?? 3, startDate: today, endDate: addDays(today, t.days - 1),
+           title: t.title, description: t.description }
+}
+```
+
+```vue
+<!-- ChallengeFormView.vue 폼 맨 위 (변경 예정) -->
+<div class="template-chips" role="group" aria-label="추천 템플릿">
+  <button v-for="t in CHALLENGE_TEMPLATES" :key="t.key" type="button" class="chip"
+          :aria-pressed="selectedTemplate === t.key" @click="applyTemplate(t)">
+    <span aria-hidden="true">{{ t.icon }}</span> {{ t.label }}
+  </button>
+</div>
+```
+
+### 15-5. FB4 시연용 `STREAK_SOLVE` 공식 챌린지 더미
+
+**첫 화면 노출 검증** (진행 중 탭 · 한 쪽 12개 · 공식 먼저 · 종료 임박순, C11)
+
+| 순서 | ID | 유형 | 공식 | 기간 (CURDATE 기준) | 비고 |
+| :-: | :-: | :-- | :-: | :-- | :-- |
+| 1 | **7** | `STREAK_SOLVE` | ✓ | -3 ~ +11 | 공식끼리는 종료 임박순 → 7이 2보다 먼저 |
+| 2 | 2 | `SOLVE_COUNT` | ✓ | -5 ~ +25 | |
+| 3 | 1 | `WRONG_RESOLVE` | | -3 ~ +10 | |
+| 4 | 4 | `STUDY_DAYS` | | -2 ~ +12 | |
+| 5 | 3 | `CORRECT_COUNT` | | 0 ~ +14 | 오늘 시작이라 진행 중에 들어감 ✅ (`start_date <= 오늘`) |
+
+→ 첫 화면 5장 = 5유형 모두 ✅. (로컬 DB에 다른 진행 중 챌린지가 많으면 7개 넘게 쌓여도 12개 안이라 첫 쪽에 남는다. 공식 2장은 항상 맨 위.)
+
+**INSERT 스니펫** (변경 예정, `dummy_data.sql` 4절)
+
+```sql
+-- 챌린지 7: 공식 연속 챌린지 (STREAK_SOLVE, 007 필요). 공식은 관리자 API(F1320)가 아직 없어 더미로 만든다 (§13 C12).
+--   개설자는 챌린지 2 와 같이 회원 1 (더미에 관리자 회원이 없음, is_official 만으로 공식 표시)
+  (7, 1, '공식 7일 연속 풀기 챌린지', '하루에 한 문제라도 7일 동안 이어 가요. 끊겨도 최고 기록은 남아요.', '전체',
+   'STREAK_SOLVE', 7, 1, NULL, DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_ADD(CURDATE(), INTERVAL 11 DAY), 1)
+-- 참여: 회원 1 (연속 기록 시연), 회원 2 (랭킹 2위 · 0일)
+  (9,  7, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_SUB(CURDATE(), INTERVAL 3 DAY)),
+  (10, 7, 2, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_SUB(CURDATE(), INTERVAL 3 DAY))
+-- 원장: 기간 안 서로 다른 문제 dailyMin(1)개 이상 푼 날 → D:날짜 (챌린지 4 와 같은 식)
+INSERT IGNORE INTO challenge_progress_log (participant_id, unit_key, activity_date, source_detail_id)
+SELECT 9, CONCAT('D:', x.day), x.day, x.source_detail_id
+FROM (SELECT DATE(d.solved_at) AS day, MIN(d.detail_id) AS source_detail_id
+      FROM study_log_detail d
+      WHERE d.member_id = 1 AND d.solved_at >= DATE_SUB(CURDATE(), INTERVAL 3 DAY)
+      GROUP BY DATE(d.solved_at)
+      HAVING COUNT(DISTINCT d.problem_id) >= 1) x;
+-- current_count: 연속형은 행 수가 아니라 최장 연속 (§14-4). SQL 로 최장 연속을 구한다 (날짜 - 순번 = 같은 묶음)
+UPDATE challenge_participant cp
+JOIN (SELECT participant_id, MAX(len) AS best
+      FROM (SELECT participant_id, COUNT(*) AS len
+            FROM (SELECT participant_id, activity_date,
+                         DATE_SUB(activity_date, INTERVAL ROW_NUMBER() OVER (PARTITION BY participant_id ORDER BY activity_date) DAY) AS grp
+                  FROM challenge_progress_log WHERE participant_id IN (9, 10) AND activity_date IS NOT NULL) s
+            GROUP BY participant_id, grp) r
+      GROUP BY participant_id) b ON b.participant_id = cp.participant_id
+JOIN challenge c ON c.challenge_id = cp.challenge_id
+SET cp.current_count = LEAST(b.best, c.target_count),
+    cp.progress_rate = ROUND(LEAST(b.best, c.target_count) * 100 / c.target_count, 2);
+```
+
+- ⚠️ 윈도 함수를 `INTERVAL` 식 안에 쓰는 부분은 구현 때 MySQL 8.4에서 실행해 확인한다 (안 되면 `TO_DAYS(activity_date) - ROW_NUMBER()`로 묶는다).
+- 📝 기존 "원장 행 수로 다시 계산" UPDATE(`dummy_data.sql` 4절)는 참여 1 ~ 8에만 쓰고, 9 · 10은 위 최장 연속 UPDATE를 쓴다. 원장 재구성 `DELETE … BETWEEN 1 AND 8`과 등급 이관 `BETWEEN 1 AND 8`은 **`1 AND 10`**으로 넓힌다.
+
+**풀이 기록 · 연속 기록이 의미 있게 보이도록** (❓Q33)
+
+지금 회원 1의 풀이 날짜는 D-4 · D-2 · D0(`dummy_data.sql:22-27`)라 집계 기간(D-3 ~) 안에서는 **D-2, D0 → 최장 1일, 현재 1일**로 밋밋하다. 📝 정답 풀이 2건(오답노트 아님)을 더하면 D-3 ~ D0 **4일 연속 → 실버**(목표 7: 2 · 4 · 6 · 7)가 된다.
+
+| 날짜 | 기존 풀이 | 추가 (📝) | 연속 |
+| :-- | :-- | :-- | :-: |
+| D-3 | — | 1건 (`log_id` 4, 정답) | 1 |
+| D-2 | 3건 (detail 4 ~ 6) | — | 2 |
+| D-1 | — | 1건 (`log_id` 5, 정답) | 3 |
+| D0 | 2건 (detail 7 · 8) | — | 4 |
+
+- 추가 행은 `solved_at = DATE_SUB(CURDATE(), INTERVAL n DAY) + INTERVAL 10 HOUR`(자정 경계 회피), 문제는 기존과 겹치지 않는 실존 ID, `submitted_answer`는 그 문제의 정답(구현 때 조회해 고정), `is_wrong_note = 0`.
+- 부수 효과(⚠️ 확인 필요): 챌린지 2(`SOLVE_COUNT`, D-5 ~) 회원 1 진행이 8 → 10, 챌린지 4(`STUDY_DAYS`, 하루 3문제)는 하루 1건이라 변화 없음, **대시보드 잔디 · 통계(최경환 화면)에 회원 1의 학습일 2일이 늘어난다.** 오답노트 수는 그대로.
+- ⚠️ 더미 회원 1 · 2는 로그인할 수 없어(C9) 시연 계정의 "내 진행"에는 안 보이고, **랭킹(4/7 · 실버 아이콘)과 목록 카드**로만 보인다. 시연 계정의 연속 기록까지 보이려면 시연 계정 기준 더미가 필요하다(이번 범위 밖, ❓Q33에 함께).
+
+**적재 순서와 멱등성**
+
+| 위험 | 대책 (📝) |
+| :-- | :-- |
+| 007 전 DB에 넣으면 챌린지 7 INSERT가 CHECK 위반, 그 전 INSERT는 이미 들어감(C10) | 파일 맨 위에 **가드 한 줄**: `SELECT 1 FROM challenge_tier_log LIMIT 0;` — 007 전이면 `1146 Table doesn't exist`로 **아무것도 넣기 전에** 멈춘다 (007이 테이블과 CHECK를 함께 바꾸므로 테이블 존재 = CHECK 갱신됨) + 주석 "007 먼저 적용" |
+| 재실행 | 챌린지 · 참여는 `ON DUPLICATE KEY UPDATE`, 원장 · 등급은 `DELETE … BETWEEN 1 AND 10` 후 다시 만듦, 풀이 · 세션은 `ON DUPLICATE KEY UPDATE` → 두 번 실행해도 같다 (T-FB4-3) |
+| 실행 순서 문서화 | `dummy_data.sql` 머리 주석: `schema.sql`(새 DB) 또는 `006` → `007`(기존 DB) 다음에 실행 |
+
+**문서 갱신 위치**: README에는 유형 수 표기가 없다(✅ 검색 0건). 별도 시연 시나리오 문서도 없다(✅ `docs/` 목록). `api_spec.md` §5 유형표는 이미 5종. → 갱신할 곳은 `dummy_data.sql` 주석뿐이다.
+
+### 15-6. FB5 (선택) 완주 인증글 공유
+
+- **노출**: 내 참여가 `COMPLETED`인 상세 화면의 내 진행 카드, 완주 문구 아래 보조 버튼 "🎉 완주 인증하기". 랭킹의 다른 사람 행에는 없음. 종료된 뒤에도 보인다(완주는 사라지지 않음).
+- **방식**: `/boards/new`로 이동하며 게시판 유형 `FREE`와 제목 · 본문 초안을 채운다. 새 API 없음. 작성 화면은 지금 `?problemId=`만 읽는다(C12) → **`BoardFormView.vue` 수정 필요**(김영효 담당).
+
+| 방식 | URL 길이 | 새로고침 | 개인정보 · 공유 | 판단 |
+| :-- | :-- | :-- | :-- | :-- |
+| 쿼리에 제목 · 본문 전체 | 본문이 길면 수 KB | 유지 | 초안 문구가 주소창 · 방문 기록 · 로그에 남음 | ✗ |
+| **쿼리에 `fromChallenge={id}`만** | 짧음 | 유지 (초안을 상세 API로 다시 만든다) | 챌린지 ID만 (공개 정보) | 📝 권장 |
+| 라우트 `state` (`history.state`) | 없음 | ⚠️ 새로고침은 대체로 유지되지만 새 탭 · 주소 복사로는 사라짐 | 남지 않음 | 차선 |
+| `sessionStorage`에 초안 저장 후 이동 | 없음 | 같은 탭에서 유지 | 남지 않음, 그러나 다 쓴 뒤 지우는 정리 코드 · 다른 챌린지 초안이 남는 경우 처리 필요 | ✗ (상태 관리만 늘어남) |
+
+📝 `/boards/new?fromChallenge=7` → 작성 화면이 `getChallenge(7)`을 불러 **내 참여가 `COMPLETED`일 때만** 초안을 채운다(아니면 무시). 유형 `FREE`, 이탈 경고 기준(`initialSnapshot`)은 초안을 채운 **뒤** 잡는다(손대지 않으면 그냥 나갈 수 있음).
+
+```text
+제목: [챌린지 완주] {챌린지 제목}
+본문:
+‘{챌린지 제목}’ 챌린지를 완주했어요! 🎉
+- 목표: {goalSentence 요약, 예: 하루 1문제 · 7일 연속}
+- 완주일: {completedAt yyyy.MM.dd}
+- 등급: {등급 이름}
+- 챌린지 보기: {location.origin}/challenges/{id}
+```
+
+- XSS: 제목 · 설명은 사용자 입력이지만 게시글 본문은 `MathContent` `text` 모드(이스케이프)로 그린다(C12) → 안전 ✅. 제목은 200자 제한(`BoardFormView.vue:10`) 안(챌린지 제목 ≤ 60자 + 9자).
+- 중복 공유: 📝 **막지 않는다.** 글 작성은 사용자가 직접 확인 · 제출하고, 게시글 남용은 기존 관리자 숨김 기능으로 다룬다. 막으려면 게시글 ↔ 챌린지 연결 컬럼이 필요해 스키마 변경이 된다.
+- 우선순위 낮음 → 체크리스트 ⑤ 별도 커밋.
+
+### 15-7. 영향 범위
+
+| 파일 | 변경 | 항목 | 담당 |
+| :-- | :-- | :-- | :-- |
+| `frontend/src/utils/challenge.js` | `studyLinkOf` 추가 | FB1 | 김영효 |
+| `frontend/src/views/challenge/ChallengeDetailView.vue` | 학습 바로가기 · 위계 · 배너 컴포넌트 사용 · (FB5) 공유 버튼 | FB1 · FB2 · FB5 | 김영효 |
+| `frontend/src/components/challenge/ChallengeBanner.vue` (신규) | 이미지 + 실패 시 기본 배너 | FB2 | 김영효 |
+| `frontend/src/utils/challengeTemplates.js` (신규) | 템플릿 상수 · `templateToForm` | FB3 | 김영효 |
+| `frontend/src/views/challenge/ChallengeFormView.vue` | 칩 줄, 적용 · 확인 모달, 이미지 미리보기 · https 안내 | FB2 · FB3 | 김영효 |
+| `frontend/src/views/community/BoardFormView.vue` | `?fromChallenge=` 초안 (선택) | FB5 | 김영효 |
+| `docs/dummy_data.sql` | 가드 · 챌린지 7 · 참여 9 · 10 · 원장 · 최장 연속 UPDATE · (Q33) 풀이 2건 | FB4 | 김영효 (풀이 기록 추가는 **최경환 확인**: 대시보드 시연 값 변경) |
+| `frontend/src/views/problem/ProblemListView.vue` | **변경 없음** (`?category=` 이미 지원) | FB1 | 최경환 |
+| `frontend/src/views/wrongnote/WrongNoteListView.vue` | **변경 없음** (영역 필터 없음, 필터 없이 이동) | FB1 | 최경환 |
+| `backend/**`, `docs/schema.sql`, `docs/api_spec.md`, `docs/migrations/**` | **변경 없음** (권장안 A 기준) | — | — |
+
+### 15-8. 테스트 ID 초안
+
+| ID | 시나리오 | 기대 |
+| :-- | :-- | :-- |
+| T-FB1-1 | `studyLinkOf` 5유형 × (전체 · 특정 영역) | 표 §15-2 매핑과 같음, 전체면 `query` 비어 있음 |
+| T-FB1-2 | 진행 중 + `IN_PROGRESS` | 주 버튼 노출 · 새로고침 · 참여 취소보다 위, 클릭 → `/problems?category=기하` |
+| T-FB1-3 | 비로그인 · 미참여 · `DROPPED` | 학습 버튼 없음, 기존 주 버튼 그대로 |
+| T-FB1-4 | 종료 챌린지 (`FAILED` · `COMPLETED`) | 학습 버튼 없음 |
+| T-FB1-5 | 예정 + `IN_PROGRESS` / 진행 중 + `COMPLETED` (Q28) | 보조 버튼 + "시작일부터 반영돼요" / "계속 학습하기" |
+| T-FB1-6 | `WRONG_RESOLVE` | `/wrong-notes`로 이동(필터 없음), 영역이 있으면 안내에 영역 표시 |
+| T-FB1-7 | `busy`(새로고침 중) | 학습 버튼은 눌림, 새로고침 · 취소는 잠김 |
+| T-FB2-0 | 정상 `https://` 이미지 URL 입력 | 폼 미리보기에 이미지, 저장 후 상세 헤더에 같은 이미지 |
+| T-FB2-1 | 깨진 이미지 URL | 상세 · 폼 미리보기 모두 유형별 기본 배너, 콘솔 오류 외 깨진 아이콘 없음 |
+| T-FB2-2 | 악성 값 `javascript:alert(1)` · `data:image/svg+xml,…` · 상대 경로 `/x.png` | 프론트 · 서버 모두 거절 `400 imageUrl` (기존 동작 유지), 화면에 실행 · 표시 없음 |
+| T-FB2-3 | 형식 위반: 501자 URL · 공백이 든 URL · `ftp://` | 프론트 · 서버 모두 `400 imageUrl` |
+| T-FB3-0 | 템플릿 상수 (단위) | 영역 ⊂ `CHALLENGE_CATEGORIES`, 제목 길이 · 목표 범위 · 목표 ≤ 기간 만족 |
+| T-FB3-1 | 칩 6개 각각 클릭 | 폼 값이 표와 같음, 미리보기 카드 갱신 |
+| T-FB3-2 | 6개 템플릿을 그대로 서버에 제출 (자동, `ChallengeServiceCommandTest`) | 모두 `201` (검증 통과표) |
+| T-FB3-3 | 값 입력 후 칩 클릭 | 확인 모달, [그대로 두기] 시 값 유지 |
+| T-FB3-4 | 칩 적용 후 목표 수정 | 칩 선택 표시 해제, 이탈 시 경고 |
+| T-FB3-5 | 개설 상한 3개 상태에서 템플릿 제출 | `409` 메시지 표시 |
+| T-FB3-7 | 칩 적용 직후 [취소] · 다른 메뉴로 이동 | 이탈 경고 모달 (기존 `onBeforeRouteLeave`) |
+| T-FB3-6 | 375px | 칩 줄 가로 스크롤, 페이지 가로 넘침 없음 |
+| T-FB4-1 | 007 적용 DB에 더미 실행 | 진행 중 탭 첫 쪽에 5유형, 순서 7 · 2 · 1 · 4 · 3 |
+| T-FB4-2 | 챌린지 7 상세 | 회원 1 최장 연속 = 원장 최장 연속(Q33 채택 시 4, 실버), 랭킹 2명 |
+| T-FB4-3 | 더미 두 번 실행 | 챌린지 · 참여 · 원장 · 등급 행과 값 동일 |
+| T-FB4-5 | 진행도 ↔ 원장 일치 (SQL) | 참여 1 ~ 10 모두 `current_count = LEAST(측정값(원장), 목표)` (§3 불변식, 연속형은 최장 연속) |
+| T-FB4-4 | 007 전 DB에 더미 실행 | 가드 줄에서 `1146`으로 멈추고 **어떤 행도 바뀌지 않음** |
+| T-FB5-1 | `COMPLETED` 상세 → 완주 인증하기 | `/boards/new?fromChallenge=id`, 유형 자유 · 제목 · 본문 초안 |
+| T-FB5-0 | 비로그인 · 미참여 · `IN_PROGRESS` · `DROPPED` · 다른 사람이 완주한 챌린지 상세 | [완주 인증하기] 없음 (내 참여가 `COMPLETED`일 때만) |
+| T-FB5-2 | `?fromChallenge=`에 완주하지 않은 · 없는 챌린지 | 초안 없음, 빈 작성 화면 |
+| T-FB5-3 | 제목에 `<script>alert(1)</script>` · `&lt;` · 따옴표 · 이모지가 든 챌린지로 공유 | 작성 화면 입력칸 · 게시 후 본문에 글자 그대로 보임, 실행 안 됨, 200자 안 |
+
+### 15-9. 확인 필요 사항 (Q27 ~)
+
+| Q | 질문 | 권장안 | 근거 |
+| :-- | :-- | :-- | :-- |
+| Q27 | 배너 이미지 입력 방식 | **A. URL 유지 + 미리보기 + 실패 시 유형별 기본 배너** | 업로드 저장소 없음(C7), B는 새 엔드포인트로 R2 충돌, C의 장점은 A의 기본 배너로 얻음. 서버 · 명세 변경 0 |
+| Q28 | 예정 · 완주 상태에도 학습 버튼(보조) | **보인다** (안내 문구로 반영 여부 명시) | 학습 유도는 무해, 시연 흐름 끊기지 않음 |
+| Q29 | [참여 취소]를 `btn-link`로 낮춤 (§8-4 시각 위계 조정) | **낮춘다** | 주 버튼이 하나여야 행동이 분명함. 동작 · 확인 모달은 그대로 |
+| Q30 | 홈 배너 · 목록 카드에도 학습 링크 / 배너 이미지 | **이번엔 상세만** | 카드는 링크 중첩, 홈은 다른 기능과 공유 영역 |
+| Q31 | 이미지 URL을 https만 허용으로 좁히기 | **좁히지 않음** (폼 안내만) | 기존 값 · 요청을 거절하는 하위 비호환 변경 |
+| Q32 | "원클릭"의 뜻 | **한 번에 채우고 사용자가 확인 후 제출** | 오개설 · 개설 상한(3개) 소진 방지 |
+| Q33 | 연속 시연용 풀이 기록 2건 추가 (회원 1의 학습일 +2) | **추가** (최경환에게 대시보드 값 변화 공유) | 추가 없으면 최장 1일로 연속 기능이 안 보임. 시연 계정 전용 더미는 별도 |
+| Q34 | FB5 이번 범위 포함 여부 | **포함하되 마지막 커밋** (여유 없으면 제외) | 새 API 없음, `BoardFormView` 소폭 수정 |
+| Q35 | 템플릿 시작일 = 오늘 vs 내일 | **오늘** | 연속 · 출석은 오늘부터가 자연스럽고 서버가 허용 |
+
+**명세 변경이 필요한 항목**: 권장안(Q27 = A) 기준 **없음**. Q27에서 B를 고르면 `api_spec.md`에 업로드 엔드포인트 추가가 필요하다(§15-3 초안, R2 예외 승인 필요).
+
+### 15-10. 구현 순서 체크리스트
+
+**준비**: 작업 폴더 `resolve-challenge-feedback`(워크트리), 브랜치 `feat/challenge-feedback`(`origin/main` `2bb923e` → 설계 커밋). 커밋은 아래 단위마다 하나, 한국어 Conventional Commits + `Co-Authored-By`. push · MR은 지시가 있을 때만. ①은 Q28 · Q29, ③은 Q27 · Q31, ④는 Q33, ⑤는 Q34가 정해진 뒤 시작한다.
+
+**공통 검증 명령** (단계마다)
+
+```bash
+cd backend && ./gradlew test
+cd frontend && npx vite build && npx oxlint . && npx eslint .   # npm run lint 는 --fix 라 쓰지 않는다
+```
+
+| 순서 | 커밋 (예시 메시지) | 바꾸는 파일 | 자동 검증 | 수동 확인 (브라우저, 1280px · 375px) |
+| :-: | :-- | :-- | :-- | :-- |
+| ① | `feat(frontend): 챌린지 상세에 바로 학습하러 가기 버튼 추가` | `utils/challenge.js`, `ChallengeDetailView.vue` | 공통 명령 | 5유형 × 전체 · 특정 영역 이동 경로, 비로그인 · 미참여 · `IN_PROGRESS` · `COMPLETED` · `DROPPED` × 예정 · 진행 · 종료 노출표(§15-2) 그대로인지, 새로고침 중에도 학습 버튼 눌림 (T-FB1-1 ~ 7) |
+| ② | `feat(frontend): 챌린지 개설 폼에 추천 템플릿 칩 추가` + `test(challenge): 추천 템플릿 개설 검증 테스트` | `utils/challengeTemplates.js`(신규), `ChallengeFormView.vue`, `ChallengeServiceCommandTest`(템플릿 6개 본문으로 개설 → 통과) | 공통 명령 | 칩 6개 값 · 미리보기, 입력 후 칩 → 확인 모달, 칩 뒤 수정 → 선택 해제, 이탈 경고, 개설 상한 409, 375px 가로 스크롤 (T-FB3-0 ~ 7) |
+| ③ | `feat(frontend): 챌린지 배너 이미지 미리보기 · 기본 배너` | `components/challenge/ChallengeBanner.vue`(신규), `ChallengeDetailView.vue`, `ChallengeFormView.vue` | 공통 명령 (서버 검증 테스트 기존 것 통과 확인) | 정상 URL · 깨진 URL · `javascript:` · `data:` · 501자 (T-FB2-0 ~ 3) |
+| ④ | `chore(docs): 더미에 STREAK_SOLVE 공식 챌린지 추가` | `docs/dummy_data.sql` | 아래 DB 절차 | 진행 중 탭 첫 화면 5유형 · 순서 7 · 2 · 1 · 4 · 3, 챌린지 7 랭킹 · 등급 (T-FB4-1 ~ 5) |
+| ⑤ | (선택) `feat(frontend): 챌린지 완주 인증글 공유` | `ChallengeDetailView.vue`, `views/community/BoardFormView.vue` | 공통 명령 | 완주자만 노출, 초안 채움, 특수문자 · 스크립트 제목 (T-FB5-0 ~ 3) |
+
+**④ DB 절차** (로컬 `resolve_db`를 바꾸므로 실행 직전에 SQL과 백업 계획을 보여 주고 승인받는다)
+
+1. 백업: `mysqldump`로 `challenge` · `challenge_participant` · `challenge_progress_log` · `challenge_tier_log` · `study_log` · `study_log_detail`을 `db_backups/resolve_db_challenge_before_fb4_<YYYYMMDD_HHMM>.sql`에 (기존 백업 파일은 건드리지 않음).
+2. 007 적용 확인: `SHOW TABLES LIKE 'challenge_tier_log'` 1행.
+3. `mysql --default-character-set=utf8mb4 resolve_db < docs/dummy_data.sql` **두 번** 실행 → 두 번째 뒤 행 수 · 값 비교 (T-FB4-3).
+4. 진행도 ↔ 원장 검증 SQL (T-FB4-5), 목록 API `GET /api/challenges?status=ongoing&size=12` 첫 5개 유형 확인 (T-FB4-1).
+5. 007 미적용 동작(T-FB4-4)은 실제 DB 대신 빈 임시 스키마에 `schema.sql` 이전 버전 + 가드 줄로 확인하고 임시 스키마를 지운다.
+
+**진행 기록** (커밋마다 갱신)
+
+- [x] ① 상세 "바로 학습하러 가기" — `studyLinkOf`, 노출(진행 중 `IN_PROGRESS` 주 버튼 · 시작 전 `IN_PROGRESS` / 진행 중 `COMPLETED` 보조 버튼), [참여 취소] 글자 링크(Q29). `./gradlew test` 366/366, `vite build` · `oxlint` · `eslint` 통과
+- [x] ② 추천 템플릿 칩 — `utils/challengeTemplates.js`, 칩 줄 · 덮어쓰기 확인 모달 · 선택 표시(폼 값이 템플릿 그대로일 때만) · 375px 가로 스크롤. T-FB3-2는 `ChallengeServiceQueryTest`에 넣었다(개설 테스트가 있는 곳, 설계의 `CommandTest`에서 바뀜). `./gradlew test` 367/367, T-FB1-1 · T-FB3-0 모듈 검사 22/22 PASS
+- [x] ③ 배너 이미지 미리보기 · 기본 배너 — `ChallengeBanner.vue`(이미지 · `@error` 시 유형별 기본 배너), 상세 헤더 교체, 폼 주소 아래 미리보기 · 실패 안내 · "https 권장" 안내 (Q31). 서버 · 명세 변경 없음
+- [x] ④ 더미 `STREAK_SOLVE` 공식 챌린지 — `dummy_data.sql` 파일만 (로컬 `resolve_db` 적재는 승인 후). 가드 줄 · 챌린지 7 · 참여 9 · 10 · 원장 · 최장 연속 UPDATE · 범위 `1 AND 10`.
+  - 설계에서 바뀐 점: 연속 시연 풀이를 **2건 → 4건**(D-3 ~ 오늘 하루 1건, 번호 `log_id` · `detail_id` 901 ~ 904)으로 했다. 3절 풀이는 다시 실행해도 `solved_at`이 바뀌지 않아(처음 적재한 날짜 고정) 오래된 DB에서는 D-2 · 오늘 풀이가 없기 때문이다. 4건만으로 어느 DB에서나 4일 연속(실버)이 된다. 4 · 5번은 로컬 DB에서 다른 회원 기록이 쓰고 있어 901번대를 쓴다.
+  - 부수 효과 (새 DB 기준): 챌린지 2 회원 1 진행 8 → 12, 챌린지 4 출석 1 → 2일(오늘 3문제가 됨), 회원 1 학습일 +2 (오래된 DB는 +4).
+  - 임시 스키마(`resolve_fb4_scratch`, 확인 후 삭제)에서 확인: T-FB4-4 가드 `1146`으로 멈추고 행 변화 0 ✅, T-FB4-3 두 번 실행 결과 동일 ✅, T-FB4-1 진행 중 정렬 7 · 2 · 1 · 4 · 3 ✅, T-FB4-5 참여 1 ~ 10 진행도 = 원장 측정값, 참여 9 = 4일 · 브론즈 · 실버 ✅
+- [x] ⑤ 완주 인증글 공유 — 상세 [완주 인증하기](내 참여 `COMPLETED`, 끝난 뒤에도), `/boards/new?fromChallenge=id`, 작성 화면이 상세 API로 완주 여부를 확인하고 자유 게시판 초안을 채움 (`completionShareDraft`). 사용자 문자열은 `v-html` 없이 그려짐(`MathContent` 외 `v-html` 0건). `./gradlew test` 367/367, 초안 모듈 검사 PASS
+
+**로컬 DB 적재 · 화면 확인 결과** (2026-12-15 KST, 사용자 승인 "Approve full load")
+
+- 백업 `db_backups/resolve_db_challenge_before_fb4_20261215_1352.sql` (챌린지 · 학습 기록 · 게시판 · 회원 · 팔로우 10개 테이블) 뒤 `dummy_data.sql` 전체를 `resolve_db`에 두 번 실행. 적재 전 챌린지 1 참여 1 · 2의 진행 8 · 5와 레거시 원장 13행 · 등급 1행은 원장 재구성으로 0이 됐다(백업에 남음).
+- 시험 계정 `smoke_f01`(회원 78)로 화면 확인 → 끝난 뒤 회원 삭제(연쇄 삭제)로 챌린지 37 ~ 39 · 게시글 46 · 풀이 · 참여를 모두 지움. 지운 뒤 챌린지 · 참여 · 원장 · 등급 · 풀이 상태가 적재 직후와 같음을 비교로 확인. 임시 Vite(5175) · 토큰 파일 정리, 8080 · 5173은 건드리지 않음.
+
+| 테스트 | 결과 | 확인 방법 · 비고 |
+| :-- | :-- | :-- |
+| T-FB1-1 | ✅ 통과 | 모듈 검사 (5유형 × 전체 · 기하) + 화면 링크 (`/problems?category=기하`, `/wrong-notes`) |
+| T-FB1-2 | ✅ 통과 | 챌린지 7 주 버튼 → `/problems`, 새로고침 · 참여 취소(글자 링크) 위 |
+| T-FB1-3 | ✅ 통과 | 비로그인 · 미참여(2) · `DROPPED`(4): 학습 버튼 없음 |
+| T-FB1-4 | ⚠️ 일부 | 끝난 챌린지(6, 미참여) 버튼 없음 확인. 끝난 뒤 `COMPLETED` · `FAILED` 데이터가 없어 화면 확인 못 함 (`studyMode`가 종료면 `null`인 코드로 확인) |
+| T-FB1-5 | ✅ 통과 | 시작 전 참여(5): 보조 버튼 + "시작일(12.22)부터 반영돼요", 완주(37): "계속 학습하기" + 안내 |
+| T-FB1-6 | ✅ 통과 | 챌린지 1 → `/wrong-notes` |
+| T-FB1-7 | ✅ 통과 | 새로고침 중 새로고침 · 취소 잠김, 학습 링크는 눌림 |
+| T-FB2-0 | ✅ 통과 | 폼 미리보기 → 저장 → 상세 헤더에 같은 이미지 |
+| T-FB2-1 | ✅ 통과 | 깨진 주소: 폼 미리보기 · 상세 모두 유형별 기본 배너, 폼 안내 문구 |
+| T-FB2-2 | ✅ 통과 | `javascript:` · `data:` · 상대 경로: 폼 미리보기 안 그림 + 제출 오류, 서버 `400` |
+| T-FB2-3 | ✅ 통과 | `ftp://` · 공백 · 501자 이상: 서버 `400` |
+| T-FB3-0 | ✅ 통과 | 모듈 검사 |
+| T-FB3-1 | ✅ 통과 | 칩 6개 값 · 미리보기 카드 |
+| T-FB3-2 | ✅ 통과 | `ChallengeServiceQueryTest` + 실제 화면에서 템플릿으로 개설(38) |
+| T-FB3-3 | ✅ 통과 | 수정 후 칩 → 확인 모달, [그대로 두기] 값 유지 · [바꾸기] 적용 |
+| T-FB3-4 | ✅ 통과 | 칩 뒤 목표 수정 → 선택 표시 모두 해제 |
+| T-FB3-5 | ✅ 통과 | 개설 3개 상태에서 템플릿 제출 → "3개까지 열 수 있어요" |
+| T-FB3-6 | ✅ 통과 | 375px: 칩 한 줄 가로 스크롤(301 / 845px), 페이지 가로 넘침 없음, 칩 높이 36px |
+| T-FB3-7 | ✅ 통과 | 칩 적용 후 이동 → 이탈 경고 |
+| T-FB4-1 | ✅ 통과 | 서버 목록 API: 7 · 2 · 1 · 4 · 36 · 3 (로컬의 다른 챌린지 36 포함, 5유형) |
+| T-FB4-2 | ✅ 통과 | 챌린지 7 랭킹: 경환튜터 4 · 실버, 영효개발자 0 |
+| T-FB4-3 | ✅ 통과 | 실제 DB 두 번 실행 결과 동일 |
+| T-FB4-4 | ✅ 통과 | 임시 스키마에서 `1146`, 행 변화 0 |
+| T-FB4-5 | ✅ 통과 | 진행도 = 원장 측정값 (임시 스키마 · 실제 DB) |
+| T-FB5-0 | ✅ 통과 | 공유 버튼은 완주(37)에만, 진행 중 · 미참여 · 취소에는 없음 |
+| T-FB5-1 | ✅ 통과 | 유형 자유 · 제목 · 본문 초안, 새로고침해도 같은 초안, 손대지 않으면 이탈 경고 없음 |
+| T-FB5-2 | ✅ 통과 | 완주 전(7) · 없는 번호(999999): 빈 작성 화면 |
+| T-FB5-3 | ✅ 통과 | `<script>` · `&` · 따옴표 · 이모지 제목으로 게시 → 글자 그대로, 스크립트 실행 없음 |
+
+- 참고 (기존 동작): 작성 화면에서 주소의 쿼리만 바뀌는 이동(`/boards/new?…` → `/boards/new?…`)은 화면을 다시 초기화하지 않는다 (`?problemId=`도 같음). 화면에 그런 이동 경로는 없다.
+
+**마무리**: `todoList.md` · `challenge_design.md` §15에 결과(테스트 ID별 PASS/FAIL) 기록, 시연 계정 · 테스트 데이터 정리, 8080 · 5173(사용자 서버)은 건드리지 않음.

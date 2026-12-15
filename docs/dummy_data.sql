@@ -1,5 +1,11 @@
 USE resolve_db;
 
+-- 실행 순서: 새 DB 는 schema.sql 다음, 기존 DB 는 docs/migrations/006 · 007 을 적용한 다음에 실행한다.
+-- 다시 실행해도 같은 결과가 되도록 ON DUPLICATE KEY UPDATE · 지우고 다시 만들기를 쓴다.
+-- [가드] 007(챌린지 등급 · STREAK_SOLVE) 전 DB 면 여기서 1146 오류로 멈춰 아무것도 바뀌지 않는다.
+--        (007 이 challenge_tier_log 생성과 goal_type CHECK 확장을 함께 하므로, 테이블이 있으면 CHECK 도 갱신된 상태다)
+SELECT 1 FROM challenge_tier_log LIMIT 0;
+
 -- 1. 테스트 회원 2명 (비밀번호는 임시 평문/더미 해시 — 추후 Spring Security BCrypt로 교체)
 INSERT INTO member (member_id, email, password, name, nickname, school_level, grade, target_level, daily_goal_count)
 VALUES
@@ -29,6 +35,30 @@ VALUES
   (8, 3, 1, 5, '①', 1, 0, 0, NULL, NULL, 90, NOW() - INTERVAL 30 MINUTE)
 ON DUPLICATE KEY UPDATE wrong_memo = VALUES(wrong_memo);
 
+-- 3-1. 연속 풀기 시연용 풀이 (설계 §15-5, Q33): 회원 1 이 D-3 ~ 오늘 매일 1문제씩 맞힌 기록 → 챌린지 7 에서 4일 연속(실버).
+--      위 3절 풀이는 처음 적재한 날짜에 고정되므로(다시 실행해도 solved_at 을 바꾸지 않음), 연속 기록은 이 4건만으로 만든다.
+--      번호는 다른 데이터와 겹치지 않도록 901 번대를 쓰고, 다시 실행하면 날짜를 오늘 기준으로 다시 맞춘다.
+--      ⚠️ 회원 1 의 대시보드(학습 잔디 · 통계)에 학습일이 늘어난다.
+INSERT INTO study_log (log_id, member_id, study_date, title, memo)
+VALUES
+  (901, 1, DATE_SUB(CURDATE(), INTERVAL 3 DAY), '확률과 통계 하루 한 문제', '연속 풀기 1일째'),
+  (902, 1, DATE_SUB(CURDATE(), INTERVAL 2 DAY), '확률과 통계 하루 한 문제', '연속 풀기 2일째'),
+  (903, 1, DATE_SUB(CURDATE(), INTERVAL 1 DAY), '확률과 통계 하루 한 문제', '연속 풀기 3일째'),
+  (904, 1, CURDATE(), '확률과 통계 하루 한 문제', '연속 풀기 4일째')
+ON DUPLICATE KEY UPDATE member_id = VALUES(member_id), study_date = VALUES(study_date), title = VALUES(title),
+                        memo = VALUES(memo);
+
+INSERT INTO study_log_detail
+  (detail_id, log_id, member_id, problem_id, submitted_answer, is_correct, is_wrong_note, is_resolved, wrong_reason, wrong_memo, solved_seconds, solved_at)
+VALUES
+  (901, 901, 1, 6, '⑤', 1, 0, 0, NULL, NULL, 120, DATE_SUB(CURDATE(), INTERVAL 3 DAY) + INTERVAL 10 HOUR),
+  (902, 902, 1, 7, '③', 1, 0, 0, NULL, NULL, 100, DATE_SUB(CURDATE(), INTERVAL 2 DAY) + INTERVAL 10 HOUR),
+  (903, 903, 1, 8, '③', 1, 0, 0, NULL, NULL, 110, DATE_SUB(CURDATE(), INTERVAL 1 DAY) + INTERVAL 10 HOUR),
+  (904, 904, 1, 9, '④', 1, 0, 0, NULL, NULL, 90, LEAST(NOW(), CURDATE() + INTERVAL 10 HOUR))
+ON DUPLICATE KEY UPDATE log_id = VALUES(log_id), member_id = VALUES(member_id), problem_id = VALUES(problem_id),
+                        submitted_answer = VALUES(submitted_answer), is_correct = VALUES(is_correct),
+                        is_wrong_note = VALUES(is_wrong_note), solved_at = VALUES(solved_at);
+
 -- 4. 학습 챌린지 & 커뮤니티 샘플 (F1312~F1315 테스트용)
 --    목표 유형별 예시 (설계 docs/challenge_design.md §3-6, §12-2 ③).
 --    진행도는 원장(challenge_progress_log)과 맞는 값만 넣는다: 원장은 위 3절의 실제 풀이 기록에서 만들고,
@@ -48,7 +78,11 @@ VALUES
   (5, 2, '다음 주 확률과 통계 30문제', '다음 주에 확률과 통계 문제 30개를 풀어 봐요.', '확률과 통계',
    'SOLVE_COUNT', 30, NULL, 10, DATE_ADD(CURDATE(), INTERVAL 7 DAY), DATE_ADD(CURDATE(), INTERVAL 21 DAY), 0),
   (6, 1, '지난달 함수 정답 10개', '함수 문제를 10개 맞혀 봐요.', '함수',
-   'CORRECT_COUNT', 10, NULL, NULL, DATE_SUB(CURDATE(), INTERVAL 40 DAY), DATE_SUB(CURDATE(), INTERVAL 10 DAY), 0)
+   'CORRECT_COUNT', 10, NULL, NULL, DATE_SUB(CURDATE(), INTERVAL 40 DAY), DATE_SUB(CURDATE(), INTERVAL 10 DAY), 0),
+  -- 7: 공식 연속 풀기 (STREAK_SOLVE, §15-5). 관리자 API(F1320)가 아직 없어 더미로 만든다. 개설자는 챌린지 2 처럼 회원 1
+  --    → 진행 중 탭 첫 화면: 공식 7 · 2 (종료 임박순) 다음 1 · 4 · 3 → 5유형이 모두 보인다
+  (7, 1, '공식 7일 연속 풀기 챌린지', '하루에 한 문제라도 7일 동안 이어 가요. 끊겨도 가장 길게 이은 기록은 남아요.', '전체',
+   'STREAK_SOLVE', 7, 1, NULL, DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_ADD(CURDATE(), INTERVAL 11 DAY), 1)
 ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), category = VALUES(category),
                         goal_type = VALUES(goal_type), target_count = VALUES(target_count),
                         daily_min = VALUES(daily_min), max_participants = VALUES(max_participants),
@@ -66,13 +100,15 @@ VALUES
   (5, 3, 2, 0, 0.00, 'IN_PROGRESS', CURDATE(), CURDATE()),
   (6, 4, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 2 DAY), DATE_SUB(CURDATE(), INTERVAL 2 DAY)),
   (7, 5, 2, 0, 0.00, 'IN_PROGRESS', CURDATE(), CURDATE()),
-  (8, 6, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 40 DAY), DATE_SUB(CURDATE(), INTERVAL 40 DAY))
+  (8, 6, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 40 DAY), DATE_SUB(CURDATE(), INTERVAL 40 DAY)),
+  (9, 7, 1, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_SUB(CURDATE(), INTERVAL 3 DAY)),
+  (10, 7, 2, 0, 0.00, 'IN_PROGRESS', DATE_SUB(CURDATE(), INTERVAL 3 DAY), DATE_SUB(CURDATE(), INTERVAL 3 DAY))
 ON DUPLICATE KEY UPDATE current_count = VALUES(current_count), progress_rate = VALUES(progress_rate),
                         status = VALUES(status), joined_at = VALUES(joined_at),
                         counting_since = VALUES(counting_since), completed_at = NULL, dropped_at = NULL;
 
 -- 원장을 다시 만든다 (다시 실행해도 같은 결과). 이전 레거시(L:n) 행도 지운다.
-DELETE FROM challenge_progress_log WHERE participant_id BETWEEN 1 AND 8;
+DELETE FROM challenge_progress_log WHERE participant_id BETWEEN 1 AND 10;
 
 -- 챌린지 2 (SOLVE_COUNT, 전체): 회원 1 이 기간 안에 푼 서로 다른 문제 → P:문제ID (8개)
 INSERT IGNORE INTO challenge_progress_log (participant_id, unit_key, activity_date, source_detail_id)
@@ -90,6 +126,15 @@ FROM (SELECT DATE(d.solved_at) AS day, MIN(d.detail_id) AS source_detail_id
       GROUP BY DATE(d.solved_at)
       HAVING COUNT(DISTINCT d.problem_id) >= 3) x;
 
+-- 챌린지 7 (STREAK_SOLVE, 하루 1문제): 회원 1 이 서로 다른 문제 1개 이상 푼 날 → D:날짜 (D-3 ~ 오늘 4일)
+INSERT IGNORE INTO challenge_progress_log (participant_id, unit_key, activity_date, source_detail_id)
+SELECT 9, CONCAT('D:', x.day), x.day, x.source_detail_id
+FROM (SELECT DATE(d.solved_at) AS day, MIN(d.detail_id) AS source_detail_id
+      FROM study_log_detail d
+      WHERE d.member_id = 1 AND d.solved_at >= DATE_SUB(CURDATE(), INTERVAL 3 DAY)
+      GROUP BY DATE(d.solved_at)
+      HAVING COUNT(DISTINCT d.problem_id) >= 1) x;
+
 -- current_count · progress_rate 를 원장 행 수로 맞춘다 (목표를 넘지 않음)
 UPDATE challenge_participant cp
 JOIN challenge c ON c.challenge_id = cp.challenge_id
@@ -99,8 +144,24 @@ SET cp.current_count = LEAST((SELECT COUNT(*) FROM challenge_progress_log l WHER
                                    c.target_count) * 100 / c.target_count, 2)
 WHERE cp.participant_id BETWEEN 1 AND 8;
 
+-- 연속형(챌린지 7)은 원장 행 수가 아니라 최장 연속 일수다 (§14-4). 날짜 - 순번이 같은 묶음 = 이어진 날들
+UPDATE challenge_participant cp
+JOIN challenge c ON c.challenge_id = cp.challenge_id
+LEFT JOIN (SELECT r.participant_id, MAX(r.len) AS best
+           FROM (SELECT s.participant_id, COUNT(*) AS len
+                 FROM (SELECT l.participant_id,
+                              TO_DAYS(l.activity_date)
+                                - ROW_NUMBER() OVER (PARTITION BY l.participant_id ORDER BY l.activity_date) AS grp
+                       FROM challenge_progress_log l
+                       WHERE l.participant_id IN (9, 10) AND l.activity_date IS NOT NULL) s
+                 GROUP BY s.participant_id, s.grp) r
+           GROUP BY r.participant_id) b ON b.participant_id = cp.participant_id
+SET cp.current_count = LEAST(COALESCE(b.best, 0), c.target_count),
+    cp.progress_rate = ROUND(LEAST(COALESCE(b.best, 0), c.target_count) * 100 / c.target_count, 2)
+WHERE cp.participant_id IN (9, 10);
+
 -- 등급 도달 기록을 위 진행도에 맞춘다 (§14-3, 007 이관과 같은 식, 시각은 모르므로 NULL)
-DELETE FROM challenge_tier_log WHERE participant_id BETWEEN 1 AND 8;
+DELETE FROM challenge_tier_log WHERE participant_id BETWEEN 1 AND 10;
 INSERT IGNORE INTO challenge_tier_log (participant_id, tier, reached_at)
 SELECT cp.participant_id, t.tier, NULL
 FROM challenge_participant cp
@@ -109,7 +170,7 @@ JOIN (SELECT 'BRONZE' AS tier, 25 AS pct, 50 AS next_pct
       UNION ALL SELECT 'SILVER', 50, 75
       UNION ALL SELECT 'GOLD', 75, 100
       UNION ALL SELECT 'MASTER', 100, NULL) t
-WHERE cp.participant_id BETWEEN 1 AND 8
+WHERE cp.participant_id BETWEEN 1 AND 10
   AND cp.current_count >= GREATEST(1, CEIL(c.target_count * t.pct / 100))
   AND (t.next_pct IS NULL
        OR GREATEST(1, CEIL(c.target_count * t.next_pct / 100)) <> GREATEST(1, CEIL(c.target_count * t.pct / 100)));
