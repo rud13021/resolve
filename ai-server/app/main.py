@@ -28,7 +28,7 @@ async def lifespan(_app: FastAPI):
     await close_llm_clients()
 
 
-app = FastAPI(title="Re:Solve AI Server", version="0.2.2", lifespan=lifespan)
+app = FastAPI(title="Re:Solve AI Server", version="0.2.3", lifespan=lifespan)
 
 # Spring Boot(8080) & Vue 3(5173) CORS 허용
 app.add_middleware(
@@ -96,7 +96,7 @@ def safe_parse_score(raw_score, default: int = 0) -> int:
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "resolve-ai-server", "version": "0.2.2"}
+    return {"status": "ok", "service": "resolve-ai-server", "version": "0.2.3"}
 
 
 # ============================================================================

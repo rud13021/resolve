@@ -308,7 +308,7 @@ onMounted(async () => {
         <section class="plan-section">
           <div class="sec-head">
             <h2>🪙 유효기간 없는 AI 크레딧 충전팩</h2>
-            <span>매일 무료 5회를 먼저 쓰고, 초과할 때만 1크레딧씩 차감됩니다</span>
+            <span>매일 무료 5회를 먼저 쓰고 초과 시 차감 · 공식 챌린지 달성 시 무료 AI 크레딧 보상 지급!</span>
           </div>
 
           <div class="credit-grid">
