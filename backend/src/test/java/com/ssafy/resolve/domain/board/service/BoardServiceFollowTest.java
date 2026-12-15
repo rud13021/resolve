@@ -44,9 +44,9 @@ class BoardServiceFollowTest {
     private void board(boolean writerWithdrawn) {
         when(boardMapper.findById(BOARD_ID)).thenReturn(Board.builder().boardId(BOARD_ID).memberId(WRITER).build());
         LocalDateTime now = LocalDateTime.now();
-        when(boardMapper.findDetailById(BOARD_ID)).thenReturn(new BoardWithWriter(
+        when(boardMapper.findDetailById(eq(BOARD_ID), any())).thenReturn(new BoardWithWriter(
                 BOARD_ID, "FREE", "제목", "본문", null, new WriterResponse(WRITER, "작성자", writerWithdrawn),
-                0, now, now));
+                0, 0, false, now, now));
     }
 
     @Test
@@ -74,5 +74,20 @@ class BoardServiceFollowTest {
         assertThat(boardService.getBoard(BOARD_ID, ME).writerFollowedByMe()).isFalse();
 
         verify(followMapper, never()).exists(anyLong(), anyLong());
+    }
+
+    @Test
+    void 상세의_좋아요_수와_likedByMe_는_로그인한_회원_기준으로_한_번에_조회한다() {
+        when(boardMapper.findById(BOARD_ID)).thenReturn(Board.builder().boardId(BOARD_ID).memberId(WRITER).build());
+        LocalDateTime now = LocalDateTime.now();
+        when(boardMapper.findDetailById(BOARD_ID, ME)).thenReturn(new BoardWithWriter(
+                BOARD_ID, "FREE", "제목", "본문", null, new WriterResponse(WRITER, "작성자", false),
+                0, 3, true, now, now));
+
+        var detail = boardService.getBoard(BOARD_ID, ME);
+
+        assertThat(detail.likeCount()).isEqualTo(3);
+        assertThat(detail.likedByMe()).isTrue();
+        verify(boardMapper).findDetailById(BOARD_ID, ME);
     }
 }

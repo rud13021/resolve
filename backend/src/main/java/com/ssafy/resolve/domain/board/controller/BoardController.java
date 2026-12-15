@@ -35,8 +35,10 @@ public class BoardController {
     private final BoardService boardService;
 
     @Operation(summary = "게시글 목록",
-            description = "F1314 · 최신순. keyword 는 제목 · 본문에서 검색합니다. page 는 0부터 시작합니다. "
-                    + "following=true 면 내가 팔로우한 회원의 글만 보여 주며 로그인이 필요합니다(아니면 401).")
+            description = "F1314 · sort=latest(기본, 최신순) | likes(좋아요 많은 순, 같으면 최신순). 공지는 어느 정렬이든 맨 위에 옵니다. "
+                    + "그 밖의 sort 값은 400 입니다. keyword 는 제목 · 본문에서 검색합니다. page 는 0부터 시작합니다. "
+                    + "following=true 면 내가 팔로우한 회원의 글만 보여 주며 로그인이 필요합니다(아니면 401). "
+                    + "likeCount 는 탈퇴 회원의 좋아요를 뺀 수입니다.")
     @GetMapping
     public ApiResponse<PageResponse<BoardSummaryResponse>> getBoards(
             @Parameter(description = "QUESTION | SOLUTION | FREE (생략 시 전체)") @RequestParam(required = false) BoardType boardType,
@@ -44,15 +46,18 @@ public class BoardController {
             @RequestParam(required = false) String keyword,
             @Parameter(description = "true: 내가 팔로우한 회원의 글만 (로그인 필요)")
             @RequestParam(defaultValue = "false") boolean following,
+            @Parameter(description = "latest(기본, 최신순) | likes(좋아요 많은 순)")
+            @RequestParam(required = false) String sort,
             @LoginMember(required = false) Long loginMemberId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(boardService.getBoards(
-                boardType, problemId, keyword, following, loginMemberId, page, size));
+                boardType, problemId, keyword, following, sort, loginMemberId, page, size));
     }
 
     @Operation(summary = "게시글 상세",
-            description = "F1314 · 조회수가 1 증가하며(작성자 본인 조회 제외), 태그된 문제 요약과 댓글 목록을 함께 반환합니다.")
+            description = "F1314 · 조회수가 1 증가하며(작성자 본인 조회 제외), 태그된 문제 요약과 댓글 목록을 함께 반환합니다. "
+                    + "likeCount(탈퇴 회원 제외)와 likedByMe(비로그인이면 false)를 함께 내려 줍니다.")
     @GetMapping("/{boardId}")
     public ApiResponse<BoardDetailResponse> getBoard(@PathVariable Long boardId,
                                                      @LoginMember(required = false) Long loginMemberId) {

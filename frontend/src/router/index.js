@@ -39,6 +39,13 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      // 내가 좋아요한 게시글 (좋아요한 최근순)
+      path: '/mypage/likes',
+      name: 'my-likes',
+      component: () => import('@/views/member/MyLikedBoardsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       // 회원 검색 (닉네임, 로그인 없이도 쓸 수 있다)
       path: '/members/search',
       name: 'member-search',
