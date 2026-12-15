@@ -79,4 +79,33 @@
         WHERE image_id IN
         <foreach collection="imageIds" item="imageId" open="(" separator="," close=")">#{imageId}</foreach>
     </update>
+
+    <!-- 정리 대상: 업로드만 됐거나 수정으로 빠진 지 hours 시간 지난 TEMP, 글 · 댓글이 지워져 대상이 없는 ATTACHED -->
+    <sql id="cleanable">
+        ((status = 'TEMP' AND status_at &lt; NOW() - INTERVAL #{hours} HOUR)
+         OR (status = 'ATTACHED' AND board_id IS NULL AND comment_id IS NULL))
+    </sql>
+
+    <select id="findCleanupTargetIds" resultType="long">
+        SELECT image_id FROM community_image
+        WHERE <include refid="cleanable"/>
+        ORDER BY image_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="findCleanableForUpdate" resultType="CommunityImage">
+        SELECT <include refid="columns"/>
+        FROM community_image
+        WHERE image_id = #{imageId}
+          AND <include refid="cleanable"/>
+        FOR UPDATE
+    </select>
+
+    <delete id="deleteById">
+        DELETE FROM community_image WHERE image_id = #{imageId}
+    </delete>
+
+    <select id="existsByStorageKey" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM community_image WHERE storage_key = #{storageKey})
+    </select>
 </mapper>

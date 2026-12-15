@@ -56,4 +56,14 @@ class LocalStorageServiceTest {
         storage.delete("community/a.png");
         assertThat(storage.load("community/a.png")).isEmpty();
     }
+
+    @Test
+    void 폴더_아래_파일_목록을_키로_돌려준다() {
+        storage.save("community/2026/11/a.jpg", new byte[] {1});
+        storage.save("community/2026/12/b.png", new byte[] {2});
+
+        assertThat(storage.list("community")).extracting(StoredFile::key)
+                .containsExactlyInAnyOrder("community/2026/11/a.jpg", "community/2026/12/b.png");
+        assertThat(storage.list("none")).isEmpty();
+    }
 }

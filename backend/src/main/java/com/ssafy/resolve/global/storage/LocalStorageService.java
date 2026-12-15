@@ -6,7 +6,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
@@ -57,6 +60,29 @@ public class LocalStorageService implements StorageService {
             Files.deleteIfExists(resolve(key));
         } catch (IOException e) {
             throw new StorageException("파일을 지우지 못했습니다: " + key, e);
+        }
+    }
+
+    @Override
+    public List<StoredFile> list(String prefix) {
+        Path dir = resolve(prefix);
+        if (!Files.isDirectory(dir)) {
+            return List.of();
+        }
+        try (Stream<Path> paths = Files.walk(dir)) {
+            return paths.filter(Files::isRegularFile)
+                    .map(path -> new StoredFile(root.relativize(path).toString().replace('\\', '/'), lastModified(path)))
+                    .toList();
+        } catch (IOException e) {
+            throw new StorageException("파일 목록을 읽지 못했습니다: " + prefix, e);
+        }
+    }
+
+    private static Instant lastModified(Path path) {
+        try {
+            return Files.getLastModifiedTime(path).toInstant();
+        } catch (IOException e) {
+            throw new StorageException("파일 시각을 읽지 못했습니다: " + path, e);
         }
     }
 

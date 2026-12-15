@@ -1,5 +1,6 @@
 package com.ssafy.resolve.global.storage;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.core.io.Resource;
 
@@ -17,4 +18,7 @@ public interface StorageService {
 
     /** 키의 파일을 지운다. 이미 없으면 그대로 성공으로 본다. 지우지 못하면 StorageException */
     void delete(String key);
+
+    /** prefix(폴더 키) 아래의 모든 파일. 폴더가 없으면 빈 목록. 실패하면 StorageException */
+    List<StoredFile> list(String prefix);
 }
