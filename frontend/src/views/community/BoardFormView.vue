@@ -1,7 +1,8 @@
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
+import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import { getChallenge } from '@/api/challenge'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
@@ -29,7 +30,6 @@ const loading = ref(false)
 const loadError = ref('')
 const submitting = ref(false)
 const submitError = ref('')
-const showPreview = ref(false)
 let saved = false
 
 // 수식 툴바: 본문 textarea 에서 Tab / Shift+Tab 으로 빈칸(□)을 오간다.
@@ -37,6 +37,28 @@ const contentEl = ref(null)
 const { onKeydown: onContentKeydown, focusNextSlot } = useMathInsert(contentEl)
 // 채우지 않은 빈칸이 남은 채 제출하면 한 번 묻는다. (막지는 않는다)
 const slotConfirmOpen = ref(false)
+
+// 오른쪽 미리보기 (좁은 화면에서는 작성 / 미리보기 탭)
+const PREVIEW_DELAY = 200
+const activeTab = ref('write')
+// 본문은 KaTeX 렌더가 무거우니 입력이 잠깐 멈췄을 때만 미리보기에 반영한다.
+const previewContent = ref('')
+let previewTimer = null
+watch(
+  () => form.content,
+  (value) => {
+    clearTimeout(previewTimer)
+    // 비었을 때(초기화 · 전부 지움)는 바로 반영한다.
+    if (!value) previewContent.value = value
+    else previewTimer = setTimeout(() => (previewContent.value = value), PREVIEW_DELAY)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearTimeout(previewTimer))
+const previewProblemId = computed(() => {
+  const id = String(form.problemId).trim()
+  return /^\d+$/.test(id) ? id : ''
+})
 
 const snapshot = () => JSON.stringify(form)
 // 폼이 실제로 보이고 초기값이 잡힌 경우에만 변경 여부를 본다. (로딩 중 · 불러오기 실패 화면에서는 확인창을 띄우지 않음)
@@ -120,7 +142,11 @@ function validate() {
 
 function submit() {
   submitError.value = ''
-  if (!validate()) return
+  if (!validate()) {
+    // 좁은 화면에서 미리보기 탭을 보다가 등록하면 오류가 보이도록 작성 탭으로 돌아간다.
+    activeTab.value = 'write'
+    return
+  }
   if (hasEmptySlot(form.content)) {
     slotConfirmOpen.value = true
     return
@@ -131,6 +157,7 @@ function submit() {
 /** 빈칸 확인 창에서 "빈칸 채우기" → 창을 닫고 첫 빈칸으로 간다. */
 function fillSlots() {
   slotConfirmOpen.value = false
+  activeTab.value = 'write'
   // 창이 닫히며 포커스를 되돌린 뒤에 빈칸을 선택한다.
   nextTick(focusNextSlot)
 }
@@ -183,7 +210,8 @@ onBeforeRouteLeave(() => {
     <h1 class="page-title">{{ isEdit ? '게시글 수정' : '글쓰기' }}</h1>
     <p class="page-desc">
       수식은 <code>$x^2$</code> 처럼 $ 로, 한 줄 수식은 <code>$$...$$</code> 로 감싸 주세요. 아래
-      버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요.
+      버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요. 쓰는 동안 미리보기로 등록될 모습을
+      확인할 수 있어요.
     </p>
 
     <div v-if="loading" class="card state-box">게시글을 불러오는 중…</div>
@@ -193,87 +221,144 @@ onBeforeRouteLeave(() => {
       <RouterLink :to="{ name: 'boards' }" class="text-link">목록으로</RouterLink>
     </div>
 
-    <form v-else class="card form" novalidate @submit.prevent="submit">
-      <div class="field">
-        <span class="label">게시판<span class="required">*</span></span>
-        <div class="type-options" role="radiogroup" aria-label="게시판 유형">
-          <label
-            v-for="type in BOARD_TYPES"
-            :key="type.value"
-            class="type-option"
-            :class="{ active: form.boardType === type.value }"
-          >
-            <input v-model="form.boardType" type="radio" name="boardType" :value="type.value" />
-            {{ type.label }}
-          </label>
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="title">제목<span class="required">*</span></label>
-        <input
-          id="title"
-          v-model="form.title"
-          class="input"
-          :class="{ invalid: errors.title }"
-          :maxlength="TITLE_MAX"
-          placeholder="제목을 입력하세요"
-        />
-        <span v-if="errors.title" class="field-error">{{ errors.title }}</span>
-      </div>
-
-      <div class="field">
-        <label for="problemId">문제 번호 (선택)</label>
-        <input
-          id="problemId"
-          v-model="form.problemId"
-          class="input problem-input"
-          :class="{ invalid: errors.problemId }"
-          inputmode="numeric"
-          placeholder="예: 2"
-        />
-        <span v-if="errors.problemId" class="field-error">{{ errors.problemId }}</span>
-        <span v-else class="hint"
-          >질문하거나 풀이를 공유할 문제가 있다면 문제 번호를 적어 주세요. 글에 문제가 함께
-          표시돼요.</span
+    <div v-else class="editor">
+      <!-- 좁은 화면 전용: 작성 / 미리보기 전환 (넓은 화면에서는 좌우로 함께 보여요) -->
+      <div class="pane-tabs" role="tablist" aria-label="글쓰기 화면 전환">
+        <button
+          id="tab-write"
+          type="button"
+          role="tab"
+          class="pane-tab"
+          :class="{ active: activeTab === 'write' }"
+          :aria-selected="activeTab === 'write'"
+          aria-controls="pane-write"
+          @click="activeTab = 'write'"
         >
-      </div>
-
-      <div class="field">
-        <div class="content-label">
-          <label for="content">내용<span class="required">*</span></label>
-          <button type="button" class="preview-toggle" @click="showPreview = !showPreview">
-            {{ showPreview ? '미리보기 닫기' : '수식 미리보기' }}
-          </button>
-        </div>
-        <MathToolbar target="content" class="content-toolbar" />
-        <textarea
-          id="content"
-          ref="contentEl"
-          v-model="form.content"
-          class="input textarea"
-          :class="{ invalid: errors.content }"
-          rows="14"
-          :maxlength="CONTENT_MAX"
-          placeholder="내용을 입력하세요"
-          @keydown="onContentKeydown"
-        ></textarea>
-        <span v-if="errors.content" class="field-error">{{ errors.content }}</span>
-        <div v-if="showPreview" class="preview">
-          <MathContent v-if="form.content.trim()" :content="form.content" />
-          <p v-else class="hint">내용을 입력하면 여기에 미리보기가 보여요.</p>
-        </div>
-      </div>
-
-      <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
-
-      <div class="actions">
-        <button type="button" class="btn btn-secondary" @click="cancel">취소</button>
-        <button type="submit" class="btn btn-primary" :disabled="submitting">
-          {{ submitting ? '저장 중…' : isEdit ? '수정 완료' : '등록' }}
+          작성
+        </button>
+        <button
+          id="tab-preview"
+          type="button"
+          role="tab"
+          class="pane-tab"
+          :class="{ active: activeTab === 'preview' }"
+          :aria-selected="activeTab === 'preview'"
+          aria-controls="pane-preview"
+          @click="activeTab = 'preview'"
+        >
+          미리보기
         </button>
       </div>
-    </form>
+
+      <form
+        id="pane-write"
+        class="card form pane"
+        :class="{ inactive: activeTab !== 'write' }"
+        novalidate
+        @submit.prevent="submit"
+      >
+        <div class="field">
+          <span class="label">게시판<span class="required">*</span></span>
+          <div class="type-options" role="radiogroup" aria-label="게시판 유형">
+            <label
+              v-for="type in BOARD_TYPES"
+              :key="type.value"
+              class="type-option"
+              :class="{ active: form.boardType === type.value }"
+            >
+              <input v-model="form.boardType" type="radio" name="boardType" :value="type.value" />
+              {{ type.label }}
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="title">제목<span class="required">*</span></label>
+          <input
+            id="title"
+            v-model="form.title"
+            class="input"
+            :class="{ invalid: errors.title }"
+            :maxlength="TITLE_MAX"
+            placeholder="제목을 입력하세요"
+          />
+          <span v-if="errors.title" class="field-error">{{ errors.title }}</span>
+        </div>
+
+        <div class="field">
+          <label for="problemId">문제 번호 (선택)</label>
+          <input
+            id="problemId"
+            v-model="form.problemId"
+            class="input problem-input"
+            :class="{ invalid: errors.problemId }"
+            inputmode="numeric"
+            placeholder="예: 2"
+          />
+          <span v-if="errors.problemId" class="field-error">{{ errors.problemId }}</span>
+          <span v-else class="hint"
+            >질문하거나 풀이를 공유할 문제가 있다면 문제 번호를 적어 주세요. 글에 문제가 함께
+            표시돼요.</span
+          >
+        </div>
+
+        <div class="field">
+          <label for="content">내용<span class="required">*</span></label>
+          <MathToolbar target="content" class="content-toolbar" />
+          <textarea
+            id="content"
+            ref="contentEl"
+            v-model="form.content"
+            class="input textarea"
+            :class="{ invalid: errors.content }"
+            rows="14"
+            :maxlength="CONTENT_MAX"
+            placeholder="내용을 입력하세요"
+            @keydown="onContentKeydown"
+          ></textarea>
+          <span v-if="errors.content" class="field-error">{{ errors.content }}</span>
+        </div>
+
+        <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
+
+        <div class="actions">
+          <button type="button" class="btn btn-secondary" @click="cancel">취소</button>
+          <button type="submit" class="btn btn-primary" :disabled="submitting">
+            {{ submitting ? '저장 중…' : isEdit ? '수정 완료' : '등록' }}
+          </button>
+        </div>
+      </form>
+
+      <!-- 상세 화면의 게시글 본문과 같은 모양으로 보여 준다. -->
+      <aside
+        id="pane-preview"
+        class="card post pane preview-pane"
+        :class="{ inactive: activeTab !== 'preview' }"
+        aria-label="게시글 미리보기"
+      >
+        <p class="preview-caption">미리보기 · 등록하면 이렇게 보여요</p>
+        <header class="post-head">
+          <div class="title-row">
+            <BoardTypeBadge :type="form.boardType" />
+            <h2 class="post-title" :class="{ empty: !form.title.trim() }">
+              {{ form.title.trim() || '제목을 입력해 주세요' }}
+            </h2>
+          </div>
+          <div class="meta">
+            <span>{{ auth.member?.nickname ?? '나' }}</span>
+            <span>{{ isEdit ? '수정 중' : '작성 중' }}</span>
+          </div>
+        </header>
+        <section v-if="previewProblemId" class="problem">
+          <span class="problem-label">문제 #{{ previewProblemId }}</span>
+          <p class="problem-note">등록하면 이 자리에 문제 내용이 함께 보여요.</p>
+        </section>
+        <MathContent v-if="previewContent.trim()" :content="previewContent" class="post-body" />
+        <p v-else class="post-body preview-empty">
+          내용을 입력하면 여기에 바로 보여요. 수식이 어떻게 나오는지도 함께 확인할 수 있어요.
+        </p>
+      </aside>
+    </div>
 
     <AppModal v-model:open="slotConfirmOpen" title="빈칸 확인">
       <p class="confirm-message">채우지 않은 빈칸(□)이 있어요. 그대로 등록할까요?</p>
@@ -289,8 +374,141 @@ onBeforeRouteLeave(() => {
 
 <style scoped>
 .form-page {
-  max-width: 880px;
+  max-width: var(--content-width);
   margin: 0 auto;
+}
+
+/* 넓은 화면: 왼쪽 작성 · 오른쪽 미리보기 */
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.pane-tabs {
+  display: none;
+}
+
+.preview-pane {
+  position: sticky;
+  top: 80px; /* 고정 헤더(64px) 아래 */
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+}
+
+.preview-caption {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* 아래 post-* · problem 은 BoardDetailView 의 게시글 스타일과 같게 맞춘다. */
+.post-head {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.post-title {
+  margin: 0;
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+.post-title.empty {
+  color: var(--color-text-muted);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--color-text-sub);
+}
+
+.problem {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+}
+
+.problem-label {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.problem-note {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--color-text-sub);
+}
+
+.post-body {
+  margin-top: 20px;
+  min-height: 80px;
+}
+
+.preview-empty {
+  margin-bottom: 0;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+
+/* 좁은 화면: 작성 / 미리보기 탭으로 하나씩 */
+@media (max-width: 1023px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .pane-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface-subtle);
+  }
+
+  .pane-tab {
+    min-height: 40px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text-sub);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .pane-tab.active {
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .pane.inactive {
+    display: none;
+  }
+
+  .preview-pane {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 .page-desc code {
@@ -342,22 +560,6 @@ onBeforeRouteLeave(() => {
   max-width: 200px;
 }
 
-.content-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.preview-toggle {
-  border: none;
-  background: none;
-  color: var(--color-primary);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 .content-toolbar {
   margin-bottom: -2px;
 }
@@ -370,15 +572,9 @@ onBeforeRouteLeave(() => {
 .textarea {
   height: auto;
   padding: 12px;
+  min-height: 320px;
   resize: vertical;
   line-height: 1.7;
-}
-
-.preview {
-  padding: 16px;
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
 }
 
 .actions {
