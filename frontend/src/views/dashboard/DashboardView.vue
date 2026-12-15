@@ -16,6 +16,9 @@ import { computeBadgeSystem } from '@/utils/badges'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
 import { useMembershipStore } from '@/stores/membership'
+import { useAuthStore } from '@/stores/auth'
+import { loadArcadeStats } from '@/utils/arcadeStorage'
+
 
 const REPORT_STAGES = [
   '최근 7일 풀이 통계와 영역별 정답률을 집계하고 있어요…',
@@ -29,6 +32,8 @@ const VALID_TABS = new Set(['overview', 'badges', 'report', 'logs'])
 const route = useRoute()
 const router = useRouter()
 const membership = useMembershipStore()
+const auth = useAuthStore()
+const arcadeStats = ref(null)
 
 function isQuotaExceededError(error) {
   const status = error?.response?.status
@@ -67,6 +72,7 @@ const badgeSystem = computed(() =>
     ragTutorCount: ragTutorCount.value,
     isPro: membership.isPro,
     challengeStats: challengeStats.value,
+    arcadeStats: arcadeStats.value,
   }),
 )
 
@@ -116,6 +122,7 @@ function stopReportTimer() {
 }
 
 async function fetchAll() {
+  arcadeStats.value = loadArcadeStats(auth.member?.memberId)
   loading.value = true
   errorMessage.value = ''
   const range = getHeatmapDateRange()
