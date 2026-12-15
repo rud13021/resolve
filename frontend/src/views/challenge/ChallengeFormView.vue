@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRouter } from 'vue-router'
 import { createChallenge } from '@/api/challenge'
 import ChallengeCard from '@/components/challenge/ChallengeCard.vue'
+import AppModal from '@/components/common/AppModal.vue'
 import FormField from '@/components/common/FormField.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -17,6 +18,11 @@ import {
   periodDays,
   todayKst,
 } from '@/utils/challenge'
+import {
+  CHALLENGE_TEMPLATES,
+  matchesTemplate,
+  templateToForm,
+} from '@/utils/challengeTemplates'
 import { getErrorField, getErrorMessage } from '@/utils/error'
 
 const router = useRouter()
@@ -44,6 +50,37 @@ let saved = false
 
 const initialSnapshot = JSON.stringify(form)
 const isDirty = computed(() => JSON.stringify(form) !== initialSnapshot)
+
+// 추천 템플릿 칩 (§15-4, T-FB3-1 ~ 4). 칩은 폼만 채우고 제출은 사용자가 한다 (Q32).
+// 선택 표시는 지금 폼 값이 템플릿 그대로일 때만 켜져, 값을 고치면 저절로 꺼진다.
+const selectedTemplate = computed(
+  () => CHALLENGE_TEMPLATES.find((t) => matchesTemplate(form, t, today))?.key ?? null,
+)
+const templateConfirmOpen = ref(false)
+const pendingTemplate = ref(null)
+
+function fillTemplate(template) {
+  Object.assign(form, templateToForm(template, today, form.dailyMin))
+  Object.keys(errors).forEach((key) => delete errors[key])
+  submitError.value = ''
+}
+
+/** 이미 입력한 값이 있으면 덮어쓰기 전에 묻는다. 처음 상태 · 다른 템플릿 그대로인 상태는 바로 바꾼다. */
+function applyTemplate(template) {
+  if (selectedTemplate.value === template.key) return
+  if (isDirty.value && !selectedTemplate.value) {
+    pendingTemplate.value = template
+    templateConfirmOpen.value = true
+    return
+  }
+  fillTemplate(template)
+}
+
+function confirmTemplate() {
+  if (pendingTemplate.value) fillTemplate(pendingTemplate.value)
+  pendingTemplate.value = null
+  templateConfirmOpen.value = false
+}
 
 const goal = computed(() => goalTypeOf(form.goalType))
 const days = computed(() => periodDays(form.startDate, form.endDate))
@@ -178,6 +215,23 @@ onBeforeRouteLeave(() => {
 
     <div class="layout">
       <form class="card form" novalidate @submit.prevent="submit">
+        <div class="templates">
+          <p id="template-label" class="legend">추천 템플릿 <small>한 번에 채우고, 고친 뒤 열 수 있어요</small></p>
+          <div class="template-chips" role="group" aria-labelledby="template-label">
+            <button
+              v-for="t in CHALLENGE_TEMPLATES"
+              :key="t.key"
+              type="button"
+              class="template-chip"
+              :class="{ selected: selectedTemplate === t.key }"
+              :aria-pressed="selectedTemplate === t.key"
+              @click="applyTemplate(t)"
+            >
+              <span aria-hidden="true">{{ t.icon }}</span> {{ t.label }}
+            </button>
+          </div>
+        </div>
+
         <fieldset class="goal-types">
           <legend class="legend">목표 유형 <span class="required">*</span></legend>
           <label
@@ -374,6 +428,18 @@ onBeforeRouteLeave(() => {
         <ChallengeCard :challenge="previewChallenge" preview />
       </aside>
     </div>
+
+    <AppModal v-model:open="templateConfirmOpen" title="템플릿으로 바꿀까요?">
+      <p class="confirm-message">
+        입력한 내용을 ‘{{ pendingTemplate?.label }}’ 템플릿으로 바꿀까요? 정원과 이미지 주소는 그대로 둬요.
+      </p>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="templateConfirmOpen = false">
+          그대로 두기
+        </button>
+        <button type="button" class="btn btn-primary" @click="confirmTemplate">바꾸기</button>
+      </template>
+    </AppModal>
   </section>
 </template>
 
@@ -501,6 +567,54 @@ onBeforeRouteLeave(() => {
   color: var(--color-text-muted);
 }
 
+.templates .legend {
+  margin: 0 0 8px;
+}
+
+.templates .legend small {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--color-text-sub);
+}
+
+.template-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.template-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.template-chip:hover {
+  border-color: var(--color-primary);
+}
+
+.template-chip.selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.confirm-message {
+  margin: 0;
+  line-height: 1.6;
+}
+
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -512,6 +626,19 @@ onBeforeRouteLeave(() => {
 }
 
 @media (max-width: 480px) {
+  /* 모바일은 칩을 한 줄로 두고 가로로 넘긴다 (§15-4, T-FB3-6) */
+  .template-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .template-chip {
+    scroll-snap-align: start;
+  }
+
   .goal-types {
     grid-template-columns: minmax(0, 1fr);
   }

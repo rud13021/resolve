@@ -2135,7 +2135,7 @@ cd frontend && npx vite build && npx oxlint . && npx eslint .   # npm run lint �
 **진행 기록** (커밋마다 갱신)
 
 - [x] ① 상세 "바로 학습하러 가기" — `studyLinkOf`, 노출(진행 중 `IN_PROGRESS` 주 버튼 · 시작 전 `IN_PROGRESS` / 진행 중 `COMPLETED` 보조 버튼), [참여 취소] 글자 링크(Q29). `./gradlew test` 366/366, `vite build` · `oxlint` · `eslint` 통과
-- [ ] ② 추천 템플릿 칩
+- [x] ② 추천 템플릿 칩 — `utils/challengeTemplates.js`, 칩 줄 · 덮어쓰기 확인 모달 · 선택 표시(폼 값이 템플릿 그대로일 때만) · 375px 가로 스크롤. T-FB3-2는 `ChallengeServiceQueryTest`에 넣었다(개설 테스트가 있는 곳, 설계의 `CommandTest`에서 바뀜). `./gradlew test` 367/367, T-FB1-1 · T-FB3-0 모듈 검사 22/22 PASS
 - [ ] ③ 배너 이미지 미리보기 · 기본 배너
 - [ ] ④ 더미 `STREAK_SOLVE` 공식 챌린지 (DB 적재는 승인 후)
 - [ ] ⑤ 완주 인증글 공유
