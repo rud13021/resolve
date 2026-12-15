@@ -353,7 +353,12 @@ onBeforeRouteLeave(() => {
           <span class="problem-label">문제 #{{ previewProblemId }}</span>
           <p class="problem-note">등록하면 이 자리에 문제 내용이 함께 보여요.</p>
         </section>
-        <MathContent v-if="previewContent.trim()" :content="previewContent" class="post-body" />
+        <MathContent
+          v-if="previewContent.trim()"
+          :content="previewContent"
+          images
+          class="post-body"
+        />
         <p v-else class="post-body preview-empty">
           내용을 입력하면 여기에 바로 보여요. 수식이 어떻게 나오는지도 함께 확인할 수 있어요.
         </p>

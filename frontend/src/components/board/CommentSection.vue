@@ -297,7 +297,7 @@ async function remove(comment) {
             @keydown="editMath.onKeydown"
           ></textarea>
           <div v-if="editContent.includes('$')" class="mini-preview" aria-label="수식 미리보기">
-            <MathContent :content="editContent" />
+            <MathContent :content="editContent" images />
           </div>
           <div class="form-actions">
             <button type="button" class="btn btn-secondary btn-sm" @click="cancelEdit">취소</button>
@@ -310,7 +310,7 @@ async function remove(comment) {
             </button>
           </div>
         </form>
-        <MathContent v-else :content="comment.content" class="comment-body" />
+        <MathContent v-else :content="comment.content" images class="comment-body" />
       </li>
     </ul>
 
@@ -329,7 +329,7 @@ async function remove(comment) {
         @keydown="newMath.onKeydown"
       ></textarea>
       <div v-if="newContent.includes('$')" class="mini-preview" aria-label="수식 미리보기">
-        <MathContent :content="newContent" />
+        <MathContent :content="newContent" images />
       </div>
       <div class="form-actions">
         <span class="length">{{ newContent.length }} / {{ MAX_LENGTH }}</span>
