@@ -3,10 +3,13 @@ import { computed, nextTick, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { deleteCommentByAdmin, setCommentHidden } from '@/api/admin'
 import { createComment, deleteComment, getComments, updateComment } from '@/api/board'
+import { MAX_COMMENT_IMAGES, countImages } from '@/api/communityImage'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import MathToolbar from '@/components/common/MathToolbar.vue'
+import { useImageUpload } from '@/composables/useImageUpload'
 import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
+import ImageAttachButton from '@/components/board/ImageAttachButton.vue'
 import WriterLink from '@/components/board/WriterLink.vue'
 import FollowButton from '@/components/member/FollowButton.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -46,6 +49,19 @@ const editMath = useMathInsert(editTextarea)
 const setEditTextarea = (element) => {
   editTextarea.value = element
 }
+
+// 이미지: 댓글에도 버튼 · 붙여넣기 · 끌어 놓기로 넣는다. (댓글당 MAX_COMMENT_IMAGES 장)
+const newImages = useImageUpload(newTextarea, {
+  max: MAX_COMMENT_IMAGES,
+  content: () => newContent.value,
+})
+const editImages = useImageUpload(editTextarea, {
+  max: MAX_COMMENT_IMAGES,
+  content: () => editContent.value,
+})
+const IMAGE_BUSY_MESSAGE = '사진을 올리는 중이에요. 다 올라간 뒤에 등록해 주세요.'
+/** 수식이나 사진이 있으면 미리보기를 보여 준다. */
+const needsPreview = (text) => text.includes('$') || countImages(text) > 0
 
 // 채우지 않은 빈칸이 남은 채 등록 · 저장하면 한 번 묻는다. (막지는 않는다) 확인하면 pendingSlotAction 을 실행한다.
 const pendingSlotAction = ref(null)
@@ -142,6 +158,10 @@ async function removeByAdmin() {
 
 function submit() {
   errorMessage.value = ''
+  if (newImages.busy) {
+    errorMessage.value = IMAGE_BUSY_MESSAGE
+    return
+  }
   const content = newContent.value.trim()
   if (!content) {
     errorMessage.value = '댓글 내용을 입력해 주세요.'
@@ -156,6 +176,7 @@ async function postComment(content) {
     const { data } = await createComment(props.boardId, content)
     comments.value.push(data)
     newContent.value = ''
+    newImages.reset()
     emit('count', comments.value.length)
   } catch (error) {
     errorMessage.value = getErrorMessage(error, '댓글을 등록하지 못했어요.')
@@ -173,10 +194,15 @@ function startEdit(comment) {
 function cancelEdit() {
   editingId.value = null
   editContent.value = ''
+  editImages.reset()
 }
 
 function saveEdit(comment) {
   errorMessage.value = ''
+  if (editImages.busy) {
+    errorMessage.value = IMAGE_BUSY_MESSAGE
+    return
+  }
   const content = editContent.value.trim()
   if (!content) {
     errorMessage.value = '댓글 내용을 입력해 주세요.'
@@ -294,9 +320,15 @@ async function remove(comment) {
             rows="3"
             :maxlength="MAX_LENGTH"
             aria-label="댓글 수정"
+            :class="{ dragging: editImages.dragging }"
             @keydown="editMath.onKeydown"
+            @paste="editImages.onPaste"
+            @dragover="editImages.onDragOver"
+            @dragleave="editImages.onDragLeave"
+            @drop="editImages.onDrop"
           ></textarea>
-          <div v-if="editContent.includes('$')" class="mini-preview" aria-label="수식 미리보기">
+          <ImageAttachButton :uploader="editImages" compact />
+          <div v-if="needsPreview(editContent)" class="mini-preview" aria-label="미리보기">
             <MathContent :content="editContent" images />
           </div>
           <div class="form-actions">
@@ -304,7 +336,7 @@ async function remove(comment) {
             <button
               type="submit"
               class="btn btn-primary btn-sm"
-              :disabled="savingId === comment.commentId"
+              :disabled="savingId === comment.commentId || editImages.busy"
             >
               저장
             </button>
@@ -326,15 +358,25 @@ async function remove(comment) {
         :maxlength="MAX_LENGTH"
         placeholder="댓글을 입력하세요. 수식은 $x^2$ 처럼 $ 로 감싸면 돼요."
         aria-label="댓글 작성"
+        :class="{ dragging: newImages.dragging }"
         @keydown="newMath.onKeydown"
+        @paste="newImages.onPaste"
+        @dragover="newImages.onDragOver"
+        @dragleave="newImages.onDragLeave"
+        @drop="newImages.onDrop"
       ></textarea>
-      <div v-if="newContent.includes('$')" class="mini-preview" aria-label="수식 미리보기">
+      <ImageAttachButton :uploader="newImages" compact />
+      <div v-if="needsPreview(newContent)" class="mini-preview" aria-label="미리보기">
         <MathContent :content="newContent" images />
       </div>
       <div class="form-actions">
         <span class="length">{{ newContent.length }} / {{ MAX_LENGTH }}</span>
-        <button type="submit" class="btn btn-primary btn-sm" :disabled="submitting">
-          {{ submitting ? '등록 중…' : '댓글 등록' }}
+        <button
+          type="submit"
+          class="btn btn-primary btn-sm"
+          :disabled="submitting || newImages.busy"
+        >
+          {{ submitting ? '등록 중…' : newImages.busy ? '사진 올리는 중…' : '댓글 등록' }}
         </button>
       </div>
     </form>
@@ -477,6 +519,13 @@ async function remove(comment) {
   padding: 10px 12px;
   resize: vertical;
   line-height: 1.6;
+}
+
+.textarea.dragging {
+  border-color: var(--color-primary);
+  outline: 2px dashed var(--color-primary);
+  outline-offset: -4px;
+  background: var(--color-primary-soft);
 }
 
 .form-actions {

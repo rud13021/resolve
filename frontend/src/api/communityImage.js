@@ -24,3 +24,21 @@ export function countImages(text) {
   for (const match of (text ?? '').matchAll(IMAGE_MARKUP)) names.add(match[2])
   return names.size
 }
+
+/** 업로드는 사진 크기 · 회선에 따라 오래 걸릴 수 있어 기본(10초)보다 길게 기다린다. */
+const UPLOAD_TIMEOUT = 60000
+
+/**
+ * 이미지 업로드 → { imageId, url, width, height }. url 을 본문에 ![설명](url) 로 넣는다.
+ * @param onProgress 0 ~ 1 진행률
+ */
+export function uploadCommunityImage(file, onProgress) {
+  const formData = new FormData()
+  formData.append('image', file)
+  return http.post('/api/community/images', formData, {
+    timeout: UPLOAD_TIMEOUT,
+    onUploadProgress: (event) => {
+      if (onProgress && event.total) onProgress(event.loaded / event.total)
+    },
+  })
+}

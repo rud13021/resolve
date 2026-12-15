@@ -36,6 +36,35 @@ export function isInsideMath(text, position) {
 }
 
 /**
+ * textarea 의 start ~ end 자리에 text 를 넣는다. (수식 템플릿 · 이미지 표기가 함께 쓰는 넣기 로직)
+ * - 실행 취소(Ctrl+Z)가 되도록 execCommand('insertText') 로 넣고, 안 되면 setRangeText 로 넣는다.
+ * - 넣은 결과가 maxlength 를 넘으면 넣지 않고 false 를 돌려준다. 넣으면 커서는 넣은 글 바로 뒤에 둔다.
+ */
+export function insertTextAt(element, text, start, end = start) {
+  const value = element.value
+  const maxLength = element.maxLength
+  if (maxLength > 0 && value.length - (end - start) + text.length > maxLength) return false
+
+  element.focus()
+  element.setSelectionRange(start, end)
+  let done
+  try {
+    done = document.execCommand('insertText', false, text)
+  } catch {
+    done = false
+  }
+  // execCommand 가 없거나 무시된 경우(일부 브라우저 · 포커스 문제) 직접 넣는다.
+  if (!done || element.value.slice(start, start + text.length) !== text) {
+    element.value = value
+    element.setRangeText(text, start, end, 'end')
+    // v-model 이 값을 따라오도록 input 이벤트를 보낸다. (execCommand 는 스스로 보낸다)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  element.setSelectionRange(start + text.length, start + text.length)
+  return true
+}
+
+/**
  * textarea 에 수식 템플릿을 넣고 빈칸(□) 사이를 오가는 기능. DOM 조작은 이 파일에서만 한다.
  * 게시판 코드에 의존하지 않으므로 오답노트 메모 · 학습 일지 등 다른 textarea 에도 붙일 수 있다.
  *
@@ -60,7 +89,7 @@ export function useMathInsert(target) {
    * - 수식 밖이면 $...$ 로 감싸서, 수식 안이면 템플릿만 넣는다.
    * - 글자를 선택한 채 부르면 선택한 글자가 첫 번째 □ 자리에 들어간다.
    * - 넣은 뒤 첫 번째로 남은 □ 를 선택한다. (없으면 넣은 글 뒤로 커서를 옮긴다)
-   * - 실행 취소(Ctrl+Z)가 되도록 execCommand('insertText') 로 넣고, 안 되면 setRangeText 로 넣는다.
+   * - 실제로 넣는 일은 insertTextAt 이 한다. (실행 취소 지원 · maxlength 검사)
    * @returns {{ inserted: boolean, message?: string }}
    */
   function insert(template) {
@@ -75,34 +104,13 @@ export function useMathInsert(target) {
     let text = selected ? template.replace(SLOT, selected) : template
     if (!isInsideMath(value, start)) text = `$${text}$`
 
-    const maxLength = element.maxLength
-    if (maxLength > 0 && value.length - (end - start) + text.length > maxLength) {
+    if (!insertTextAt(element, text, start, end)) {
       element.focus()
       return { inserted: false, message: MATH_INSERT_TOO_LONG }
     }
 
-    element.focus()
-    element.setSelectionRange(start, end)
-    let done
-    try {
-      done = document.execCommand('insertText', false, text)
-    } catch {
-      done = false
-    }
-    // execCommand 가 없거나 무시된 경우(일부 브라우저 · 포커스 문제) 직접 넣는다.
-    if (!done || element.value.slice(start, start + text.length) !== text) {
-      element.value = value
-      element.setRangeText(text, start, end, 'end')
-      // v-model 이 값을 따라오도록 input 이벤트를 보낸다. (execCommand 는 스스로 보낸다)
-      element.dispatchEvent(new Event('input', { bubbles: true }))
-    }
-
     const slot = element.value.indexOf(SLOT, start)
-    if (slot !== -1 && slot < start + text.length) {
-      selectSlot(element, slot)
-    } else {
-      element.setSelectionRange(start + text.length, start + text.length)
-    }
+    if (slot !== -1 && slot < start + text.length) selectSlot(element, slot)
     return { inserted: true }
   }
 

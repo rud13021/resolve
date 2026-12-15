@@ -2,11 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
-import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import { getChallenge } from '@/api/challenge'
+import { MAX_BOARD_IMAGES } from '@/api/communityImage'
+import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
+import ImageAttachButton from '@/components/board/ImageAttachButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import MathToolbar from '@/components/common/MathToolbar.vue'
+import { useImageUpload } from '@/composables/useImageUpload'
 import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
 import { BOARD_TYPES } from '@/constants/board'
 import { useAuthStore } from '@/stores/auth'
@@ -37,6 +40,12 @@ const contentEl = ref(null)
 const { onKeydown: onContentKeydown, focusNextSlot } = useMathInsert(contentEl)
 // 채우지 않은 빈칸이 남은 채 제출하면 한 번 묻는다. (막지는 않는다)
 const slotConfirmOpen = ref(false)
+// 이미지: 버튼 · 붙여넣기 · 끌어 놓기로 올리고 커서 자리에 ![사진](…) 을 넣는다.
+const contentImages = useImageUpload(contentEl, {
+  max: MAX_BOARD_IMAGES,
+  content: () => form.content,
+})
+const IMAGE_BUSY_MESSAGE = '사진을 올리는 중이에요. 다 올라간 뒤에 등록해 주세요.'
 
 // 오른쪽 미리보기 (좁은 화면에서는 작성 / 미리보기 탭)
 const PREVIEW_DELAY = 200
@@ -142,6 +151,10 @@ function validate() {
 
 function submit() {
   submitError.value = ''
+  if (contentImages.busy) {
+    submitError.value = IMAGE_BUSY_MESSAGE
+    return
+  }
   if (!validate()) {
     // 좁은 화면에서 미리보기 탭을 보다가 등록하면 오류가 보이도록 작성 탭으로 돌아간다.
     activeTab.value = 'write'
@@ -168,6 +181,10 @@ function saveAnyway() {
 }
 
 async function save() {
+  if (contentImages.busy) {
+    submitError.value = IMAGE_BUSY_MESSAGE
+    return
+  }
   const payload = {
     boardType: form.boardType,
     title: form.title.trim(),
@@ -210,8 +227,8 @@ onBeforeRouteLeave(() => {
     <h1 class="page-title">{{ isEdit ? '게시글 수정' : '글쓰기' }}</h1>
     <p class="page-desc">
       수식은 <code>$x^2$</code> 처럼 $ 로, 한 줄 수식은 <code>$$...$$</code> 로 감싸 주세요. 아래
-      버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요. 쓰는 동안 미리보기로 등록될 모습을
-      확인할 수 있어요.
+      버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요. 사진은 버튼 · 붙여넣기 · 끌어 놓기로
+      넣을 수 있어요. 쓰는 동안 미리보기로 등록될 모습을 확인할 수 있어요.
     </p>
 
     <div v-if="loading" class="card state-box">게시글을 불러오는 중…</div>
@@ -310,21 +327,38 @@ onBeforeRouteLeave(() => {
             ref="contentEl"
             v-model="form.content"
             class="input textarea"
-            :class="{ invalid: errors.content }"
+            :class="{ invalid: errors.content, dragging: contentImages.dragging }"
             rows="14"
             :maxlength="CONTENT_MAX"
             placeholder="내용을 입력하세요"
             @keydown="onContentKeydown"
+            @paste="contentImages.onPaste"
+            @dragover="contentImages.onDragOver"
+            @dragleave="contentImages.onDragLeave"
+            @drop="contentImages.onDrop"
           ></textarea>
           <span v-if="errors.content" class="field-error">{{ errors.content }}</span>
+          <ImageAttachButton :uploader="contentImages" />
         </div>
 
         <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
 
         <div class="actions">
           <button type="button" class="btn btn-secondary" @click="cancel">취소</button>
-          <button type="submit" class="btn btn-primary" :disabled="submitting">
-            {{ submitting ? '저장 중…' : isEdit ? '수정 완료' : '등록' }}
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="submitting || contentImages.busy"
+          >
+            {{
+              submitting
+                ? '저장 중…'
+                : contentImages.busy
+                  ? '사진 올리는 중…'
+                  : isEdit
+                    ? '수정 완료'
+                    : '등록'
+            }}
           </button>
         </div>
       </form>
@@ -580,6 +614,13 @@ onBeforeRouteLeave(() => {
   min-height: 320px;
   resize: vertical;
   line-height: 1.7;
+}
+
+.textarea.dragging {
+  border-color: var(--color-primary);
+  outline: 2px dashed var(--color-primary);
+  outline-offset: -4px;
+  background: var(--color-primary-soft);
 }
 
 .actions {
