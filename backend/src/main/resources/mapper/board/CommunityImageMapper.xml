@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.board.image.mapper.CommunityImageMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="imageId">
+        INSERT INTO community_image (member_id, file_name, storage_key, content_type, byte_size, width, height,
+                                     original_type, original_size, status)
+        VALUES (#{memberId}, #{fileName}, #{storageKey}, #{contentType}, #{byteSize}, #{width}, #{height},
+                #{originalType}, #{originalSize}, 'TEMP')
+    </insert>
+
+    <select id="countRecentUploads" resultType="int">
+        SELECT COUNT(*) FROM community_image
+        WHERE member_id = #{memberId}
+          AND created_at &gt;= NOW() - INTERVAL #{hours} HOUR
+    </select>
+
+    <select id="countTemp" resultType="int">
+        SELECT COUNT(*) FROM community_image
+        WHERE member_id = #{memberId}
+          AND status = 'TEMP'
+    </select>
+
+    <select id="findViewableByFileName" resultType="CommunityImage">
+        SELECT ci.image_id, ci.member_id, ci.file_name, ci.storage_key, ci.content_type, ci.byte_size,
+               ci.width, ci.height, ci.original_type, ci.original_size, ci.board_id, ci.comment_id,
+               ci.status, ci.status_at, ci.created_at
+        FROM community_image ci
+        LEFT JOIN board b ON b.board_id = ci.board_id
+        LEFT JOIN comment c ON c.comment_id = ci.comment_id
+        LEFT JOIN board cb ON cb.board_id = c.board_id
+        WHERE ci.file_name = #{fileName}
+          AND (ci.status = 'TEMP'
+               OR (ci.status = 'ATTACHED'
+                   AND ((b.board_id IS NOT NULL AND b.is_hidden = 0)
+                        OR (c.comment_id IS NOT NULL AND c.is_hidden = 0 AND cb.is_hidden = 0))))
+    </select>
+
+    <sql id="columns">
+        image_id, member_id, file_name, storage_key, content_type, byte_size, width, height,
+        original_type, original_size, board_id, comment_id, status, status_at, created_at
+    </sql>
+
+    <select id="findByFileNamesForUpdate" resultType="CommunityImage">
+        SELECT <include refid="columns"/>
+        FROM community_image
+        WHERE file_name IN
+        <foreach collection="fileNames" item="fileName" open="(" separator="," close=")">#{fileName}</foreach>
+        FOR UPDATE
+    </select>
+
+    <select id="findAttachedForUpdate" resultType="CommunityImage">
+        SELECT <include refid="columns"/>
+        FROM community_image
+        WHERE status = 'ATTACHED'
+        <choose>
+            <when test="boardId != null">AND board_id = #{boardId}</when>
+            <otherwise>AND comment_id = #{commentId}</otherwise>
+        </choose>
+        FOR UPDATE
+    </select>
+
+    <update id="attach">
+        UPDATE community_image
+        SET status     = 'ATTACHED',
+            board_id   = #{boardId},
+            comment_id = #{commentId},
+            status_at  = NOW()
+        WHERE image_id IN
+        <foreach collection="imageIds" item="imageId" open="(" separator="," close=")">#{imageId}</foreach>
+    </update>
+
+    <update id="detach">
+        UPDATE community_image
+        SET status     = 'TEMP',
+            board_id   = NULL,
+            comment_id = NULL,
+            status_at  = NOW()
+        WHERE image_id IN
+        <foreach collection="imageIds" item="imageId" open="(" separator="," close=")">#{imageId}</foreach>
+    </update>
+
+    <!-- 정리 대상: 업로드만 됐거나 수정으로 빠진 지 hours 시간 지난 TEMP, 글 · 댓글이 지워져 대상이 없는 ATTACHED -->
+    <sql id="cleanable">
+        ((status = 'TEMP' AND status_at &lt; NOW() - INTERVAL #{hours} HOUR)
+         OR (status = 'ATTACHED' AND board_id IS NULL AND comment_id IS NULL))
+    </sql>
+
+    <select id="findCleanupTargetIds" resultType="long">
+        SELECT image_id FROM community_image
+        WHERE <include refid="cleanable"/>
+        ORDER BY image_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="findCleanableForUpdate" resultType="CommunityImage">
+        SELECT <include refid="columns"/>
+        FROM community_image
+        WHERE image_id = #{imageId}
+          AND <include refid="cleanable"/>
+        FOR UPDATE
+    </select>
+
+    <delete id="deleteById">
+        DELETE FROM community_image WHERE image_id = #{imageId}
+    </delete>
+
+    <select id="existsByStorageKey" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM community_image WHERE storage_key = #{storageKey})
+    </select>
+</mapper>

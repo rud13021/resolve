@@ -38,6 +38,7 @@ public class SecurityConfig {
             "/api/concepts/**",
             "/api/challenges", "/api/challenges/*",
             "/api/boards", "/api/boards/*", "/api/boards/*/comments",
+            "/api/community/images/*",
             "/api/members/search",
             "/api/members/{memberId:\\d+}", "/api/members/{memberId:\\d+}/follows",
             "/api/payments/plans"

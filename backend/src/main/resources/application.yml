@@ -43,6 +43,17 @@ springdoc:
 app:
   cors:
     allowed-origins: http://localhost:5173
+  upload:
+    # 커뮤니티 글 · 댓글 이미지 (docs/design/community_image.md). 저장 폴더는 git 에 올리지 않는다(.gitignore uploads/).
+    dir: ${UPLOAD_DIR:./uploads}
+    max-board-images: 10
+    max-comment-images: 2
+    daily-limit: 50
+    temp-limit: 30
+    max-long-edge: 2048
+    temp-retention-hours: 24
+    cleanup-cron: "0 15 * * * *"
+    orphan-file-scan: false
   ai-server:
     base-url: http://localhost:8000
   google:
