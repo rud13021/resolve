@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
 import { getChallenge } from '@/api/challenge'
-import { MAX_BOARD_IMAGES } from '@/api/communityImage'
+import { IMAGE_MARKUP, MAX_BOARD_IMAGES, communityImageSrc } from '@/api/communityImage'
 import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import ImageAttachButton from '@/components/board/ImageAttachButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
@@ -46,6 +46,32 @@ const contentImages = useImageUpload(contentEl, {
   content: () => form.content,
 })
 const IMAGE_BUSY_MESSAGE = '사진을 올리는 중이에요. 다 올라간 뒤에 등록해 주세요.'
+// 작성 칸 아래 썸네일: 본문에서 찾은 우리 서버 이미지 표기 (같은 이미지는 처음 나온 자리 하나만)
+const contentThumbs = computed(() => {
+  const thumbs = new Map()
+  for (const match of form.content.matchAll(IMAGE_MARKUP)) {
+    if (thumbs.has(match[2])) continue
+    thumbs.set(match[2], {
+      fileName: match[2],
+      alt: match[1],
+      start: match.index,
+      end: match.index + match[0].length,
+    })
+  }
+  return [...thumbs.values()]
+})
+const failedThumbs = reactive(new Set())
+// 썸네일을 누르면 입력칸에서 그 표기를 선택한다 (지우거나 옮기기 쉽게).
+function selectThumb(thumb) {
+  const el = contentEl.value
+  if (!el) return
+  el.focus()
+  el.setSelectionRange(thumb.start, thumb.end)
+  // 선택한 줄이 보이게 스크롤한다.
+  const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24
+  const line = el.value.slice(0, thumb.start).split('\n').length - 1
+  el.scrollTop = Math.max(0, line * lineHeight - el.clientHeight / 3)
+}
 
 // 오른쪽 미리보기 (좁은 화면에서는 작성 / 미리보기 탭)
 const PREVIEW_DELAY = 200
@@ -337,6 +363,28 @@ onBeforeRouteLeave(() => {
             @dragleave="contentImages.onDragLeave"
             @drop="contentImages.onDrop"
           ></textarea>
+          <ul v-if="contentThumbs.length" class="content-thumbs" aria-label="본문에 넣은 사진">
+            <li v-for="thumb in contentThumbs" :key="thumb.fileName">
+              <button
+                type="button"
+                class="thumb"
+                :title="`${thumb.alt || '사진'} — 눌러서 본문에서 찾기`"
+                @click="selectThumb(thumb)"
+              >
+                <span v-if="failedThumbs.has(thumb.fileName)" class="thumb-error"
+                  >이미지를 불러오지 못했어요.</span
+                >
+                <img
+                  v-else
+                  :src="communityImageSrc(thumb.fileName)"
+                  :alt="thumb.alt || '사진'"
+                  loading="lazy"
+                  decoding="async"
+                  @error="failedThumbs.add(thumb.fileName)"
+                />
+              </button>
+            </li>
+          </ul>
           <span v-if="errors.content" class="field-error">{{ errors.content }}</span>
           <ImageAttachButton :uploader="contentImages" />
         </div>
@@ -621,6 +669,52 @@ onBeforeRouteLeave(() => {
   outline: 2px dashed var(--color-primary);
   outline-offset: -4px;
   background: var(--color-primary-soft);
+}
+
+.content-thumbs {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0 4px;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.thumb:hover {
+  border-color: var(--color-primary);
+}
+
+.thumb:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumb-error {
+  padding: 4px;
+  color: var(--color-text-sub);
+  font-size: 11px;
+  line-height: 1.3;
+  word-break: keep-all;
 }
 
 .actions {
