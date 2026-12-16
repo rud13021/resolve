@@ -11,7 +11,8 @@
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
     "format": "prettier --write --experimental-cli src/",
-    "check:math": "node scripts/check-math-templates.mjs"
+    "check:math": "node scripts/check-math-templates.mjs",
+    "check:images": "node scripts/check-image-tokens.mjs"
   },
   "dependencies": {
     "@tosspayments/tosspayments-sdk": "^2.11.0",

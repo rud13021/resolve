@@ -1,14 +1,12 @@
 import http from './http'
+import { IMAGE_MARKUP, IMAGE_URL_PREFIX } from '@/utils/imageTokens'
 
 /**
  * 커뮤니티 글 · 댓글 이미지 (docs/design/community_image.md)
  * 본문에는 ![설명](/api/community/images/{32hex}.jpg|png) 표기로 들어간다. 서버(CommunityImageService.IMAGE_MARKUP)와 같은 규칙이다.
  */
-export const IMAGE_URL_PREFIX = '/api/community/images/'
-
-/** 본문 이미지 표기. 설명 100자 이내(줄바꿈 · ] 불가), 주소는 우리 서버 이미지 경로만. 1: 설명, 2: 파일 이름 */
-export const IMAGE_MARKUP =
-  /!\[([^\]\n]{0,100})\]\(\/api\/community\/images\/([0-9a-f]{32}\.(?:jpg|png))\)/g
+// 표기 규칙은 node 검사 스크립트도 쓰도록 utils/imageTokens.js 에 둔다.
+export { IMAGE_MARKUP, IMAGE_URL_PREFIX }
 
 /** 서버 설정(app.upload)과 같은 장수 제한 */
 export const MAX_BOARD_IMAGES = 10

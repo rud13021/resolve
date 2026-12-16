@@ -20,10 +20,12 @@ let nextId = 1
  *
  * @param target  textarea 요소 · 그 ref · 요소를 돌려주는 함수
  * @param options.max      넣을 수 있는 이미지 수
- * @param options.content  지금 본문을 돌려주는 함수 (개수 세기용)
+ * @param options.content  지금 본문을 돌려주는 함수 (개수 세기용, 토큰을 쓰면 펼친 긴 글)
+ * @param options.toText   업로드한 url 을 입력칸에 넣을 글로 바꾸는 함수. 없으면 ![사진](url).
+ *                         null 을 돌려주면 넣지 않고 글자 수 안내를 띄운다. (작성 칸의 ![사진 N] 토큰용)
  * @returns reactive 객체 (템플릿에서 바로 쓸 수 있다)
  */
-export function useImageUpload(target, { max, content }) {
+export function useImageUpload(target, { max, content, toText }) {
   const uploads = ref([])
   const message = ref('')
   const dragging = ref(false)
@@ -111,7 +113,8 @@ export function useImageUpload(target, { max, content }) {
     }
     const before = position > 0 && value[position - 1] !== '\n' ? '\n' : ''
     const after = position < value.length && value[position] !== '\n' ? '\n' : ''
-    if (!insertTextAt(element, `${before}![${DEFAULT_ALT}](${url})${after}`, position)) {
+    const text = toText ? toText(url) : `![${DEFAULT_ALT}](${url})`
+    if (text === null || !insertTextAt(element, `${before}${text}${after}`, position)) {
       message.value = IMAGE_INSERT_TOO_LONG
     }
   }

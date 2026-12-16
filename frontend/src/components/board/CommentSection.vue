@@ -7,6 +7,7 @@ import { MAX_COMMENT_IMAGES, countImages } from '@/api/communityImage'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import MathToolbar from '@/components/common/MathToolbar.vue'
+import { useImageTokens } from '@/composables/useImageTokens'
 import { useImageUpload } from '@/composables/useImageUpload'
 import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
 import ImageAttachButton from '@/components/board/ImageAttachButton.vue'
@@ -15,6 +16,7 @@ import FollowButton from '@/components/member/FollowButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
 import { getAdminErrorMessage, getErrorMessage } from '@/utils/error'
+import { imageMarkup } from '@/utils/imageTokens'
 
 const MAX_LENGTH = 1000
 
@@ -51,13 +53,31 @@ const setEditTextarea = (element) => {
 }
 
 // 이미지: 댓글에도 버튼 · 붙여넣기 · 끌어 놓기로 넣는다. (댓글당 MAX_COMMENT_IMAGES 장)
+// 입력칸에는 이미지 표기를 ![사진 N] 으로 짧게 보여 주고, 미리보기 · 장수 · 글자 수 · 등록에는 펼친 글을 쓴다.
+const newTokens = useImageTokens()
+const editTokens = useImageTokens()
+const newFull = computed(() => newTokens.expand(newContent.value))
+const editFull = computed(() => editTokens.expand(editContent.value))
+// textarea 의 글자 수 제한도 펼친 길이 기준이다.
+const newMaxLength = computed(() => MAX_LENGTH - (newFull.value.length - newContent.value.length))
+const editMaxLength = computed(
+  () => MAX_LENGTH - (editFull.value.length - editContent.value.length),
+)
+/** 업로드가 끝나면 넣을 토큰. 펼친 길이가 제한을 넘으면 null (넣지 않고 안내) */
+const tokenFor = (tokens, short, full) => (url) => {
+  const markup = imageMarkup(url)
+  if (full.value.length + markup.length + 2 > MAX_LENGTH) return null
+  return tokens.add(markup, short.value)
+}
 const newImages = useImageUpload(newTextarea, {
   max: MAX_COMMENT_IMAGES,
-  content: () => newContent.value,
+  content: () => newFull.value,
+  toText: tokenFor(newTokens, newContent, newFull),
 })
 const editImages = useImageUpload(editTextarea, {
   max: MAX_COMMENT_IMAGES,
-  content: () => editContent.value,
+  content: () => editFull.value,
+  toText: tokenFor(editTokens, editContent, editFull),
 })
 const IMAGE_BUSY_MESSAGE = '사진을 올리는 중이에요. 다 올라간 뒤에 등록해 주세요.'
 /** 수식이나 사진이 있으면 미리보기를 보여 준다. */
@@ -162,7 +182,7 @@ function submit() {
     errorMessage.value = IMAGE_BUSY_MESSAGE
     return
   }
-  const content = newContent.value.trim()
+  const content = newFull.value.trim()
   if (!content) {
     errorMessage.value = '댓글 내용을 입력해 주세요.'
     return
@@ -176,6 +196,7 @@ async function postComment(content) {
     const { data } = await createComment(props.boardId, content)
     comments.value.push(data)
     newContent.value = ''
+    newTokens.reset()
     newImages.reset()
     emit('count', comments.value.length)
   } catch (error) {
@@ -188,12 +209,13 @@ async function postComment(content) {
 function startEdit(comment) {
   errorMessage.value = ''
   editingId.value = comment.commentId
-  editContent.value = comment.content
+  editContent.value = editTokens.fold(comment.content)
 }
 
 function cancelEdit() {
   editingId.value = null
   editContent.value = ''
+  editTokens.reset()
   editImages.reset()
 }
 
@@ -203,7 +225,7 @@ function saveEdit(comment) {
     errorMessage.value = IMAGE_BUSY_MESSAGE
     return
   }
-  const content = editContent.value.trim()
+  const content = editFull.value.trim()
   if (!content) {
     errorMessage.value = '댓글 내용을 입력해 주세요.'
     return
@@ -318,7 +340,7 @@ async function remove(comment) {
             v-model="editContent"
             class="input textarea"
             rows="3"
-            :maxlength="MAX_LENGTH"
+            :maxlength="editMaxLength"
             aria-label="댓글 수정"
             :class="{ dragging: editImages.dragging }"
             @keydown="editMath.onKeydown"
@@ -328,8 +350,8 @@ async function remove(comment) {
             @drop="editImages.onDrop"
           ></textarea>
           <ImageAttachButton :uploader="editImages" compact />
-          <div v-if="needsPreview(editContent)" class="mini-preview" aria-label="미리보기">
-            <MathContent :content="editContent" images />
+          <div v-if="needsPreview(editFull)" class="mini-preview" aria-label="미리보기">
+            <MathContent :content="editFull" images />
           </div>
           <div class="form-actions">
             <button type="button" class="btn btn-secondary btn-sm" @click="cancelEdit">취소</button>
@@ -355,7 +377,7 @@ async function remove(comment) {
         v-model="newContent"
         class="input textarea"
         rows="3"
-        :maxlength="MAX_LENGTH"
+        :maxlength="newMaxLength"
         placeholder="댓글을 입력하세요. 수식은 $x^2$ 처럼 $ 로 감싸면 돼요."
         aria-label="댓글 작성"
         :class="{ dragging: newImages.dragging }"
@@ -366,11 +388,11 @@ async function remove(comment) {
         @drop="newImages.onDrop"
       ></textarea>
       <ImageAttachButton :uploader="newImages" compact />
-      <div v-if="needsPreview(newContent)" class="mini-preview" aria-label="미리보기">
-        <MathContent :content="newContent" images />
+      <div v-if="needsPreview(newFull)" class="mini-preview" aria-label="미리보기">
+        <MathContent :content="newFull" images />
       </div>
       <div class="form-actions">
-        <span class="length">{{ newContent.length }} / {{ MAX_LENGTH }}</span>
+        <span class="length">{{ newFull.length }} / {{ MAX_LENGTH }}</span>
         <button
           type="submit"
           class="btn btn-primary btn-sm"

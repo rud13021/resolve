@@ -3,18 +3,20 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
 import { getChallenge } from '@/api/challenge'
-import { IMAGE_MARKUP, MAX_BOARD_IMAGES, communityImageSrc } from '@/api/communityImage'
+import { MAX_BOARD_IMAGES, communityImageSrc } from '@/api/communityImage'
 import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import ImageAttachButton from '@/components/board/ImageAttachButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import MathToolbar from '@/components/common/MathToolbar.vue'
+import { useImageTokens } from '@/composables/useImageTokens'
 import { useImageUpload } from '@/composables/useImageUpload'
 import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
 import { BOARD_TYPES } from '@/constants/board'
 import { useAuthStore } from '@/stores/auth'
 import { completionShareDraft } from '@/utils/challenge'
 import { getErrorMessage } from '@/utils/error'
+import { imageMarkup } from '@/utils/imageTokens'
 
 const TITLE_MAX = 200
 const CONTENT_MAX = 20000
@@ -41,27 +43,30 @@ const { onKeydown: onContentKeydown, focusNextSlot } = useMathInsert(contentEl)
 // 채우지 않은 빈칸이 남은 채 제출하면 한 번 묻는다. (막지는 않는다)
 const slotConfirmOpen = ref(false)
 // 이미지: 버튼 · 붙여넣기 · 끌어 놓기로 올리고 커서 자리에 ![사진](…) 을 넣는다.
+// 작성 칸에는 이미지 표기를 ![사진 N] 으로 짧게 보여 준다. form.content 는 짧은 글이고,
+// 미리보기 · 장수 · 글자 수 · 빈칸 확인 · 등록에는 펼친 긴 글(fullContent)을 쓴다.
+const contentTokens = useImageTokens()
+const fullContent = computed(() => contentTokens.expand(form.content))
+// textarea 의 글자 수 제한도 펼친 길이 기준이다. (토큰이 펼쳐지며 늘어나는 만큼 줄인다)
+const contentMaxLength = computed(
+  () => CONTENT_MAX - (fullContent.value.length - form.content.length),
+)
+// 업로드가 끝나면 토큰을 넣는다. 펼친 길이가 제한을 넘으면 넣지 않는다. (줄바꿈 2자 여유)
+function imageTokenFor(url) {
+  const markup = imageMarkup(url)
+  if (fullContent.value.length + markup.length + 2 > CONTENT_MAX) return null
+  return contentTokens.add(markup, form.content)
+}
 const contentImages = useImageUpload(contentEl, {
   max: MAX_BOARD_IMAGES,
-  content: () => form.content,
+  content: () => fullContent.value,
+  toText: imageTokenFor,
 })
 const IMAGE_BUSY_MESSAGE = '사진을 올리는 중이에요. 다 올라간 뒤에 등록해 주세요.'
-// 작성 칸 아래 썸네일: 본문에서 찾은 우리 서버 이미지 표기 (같은 이미지는 처음 나온 자리 하나만)
-const contentThumbs = computed(() => {
-  const thumbs = new Map()
-  for (const match of form.content.matchAll(IMAGE_MARKUP)) {
-    if (thumbs.has(match[2])) continue
-    thumbs.set(match[2], {
-      fileName: match[2],
-      alt: match[1],
-      start: match.index,
-      end: match.index + match[0].length,
-    })
-  }
-  return [...thumbs.values()]
-})
+// 작성 칸 아래 썸네일: 작성 칸 글의 ![사진 N] 토큰 (같은 이미지는 처음 나온 자리 하나만)
+const contentThumbs = computed(() => contentTokens.find(form.content))
 const failedThumbs = reactive(new Set())
-// 썸네일을 누르면 입력칸에서 그 표기를 선택한다 (지우거나 옮기기 쉽게).
+// 썸네일을 누르면 입력칸에서 그 토큰을 선택한다 (지우거나 옮기기 쉽게).
 function selectThumb(thumb) {
   const el = contentEl.value
   if (!el) return
@@ -80,7 +85,7 @@ const activeTab = ref('write')
 const previewContent = ref('')
 let previewTimer = null
 watch(
-  () => form.content,
+  fullContent,
   (value) => {
     clearTimeout(previewTimer)
     // 비었을 때(초기화 · 전부 지움)는 바로 반영한다.
@@ -143,7 +148,7 @@ async function init() {
       boardType: data.boardType,
       title: data.title,
       problemId: data.problem?.problemId ? String(data.problem.problemId) : '',
-      content: data.content,
+      content: contentTokens.fold(data.content),
     })
     initialSnapshot.value = snapshot()
   } catch (error) {
@@ -168,7 +173,7 @@ function validate() {
   else if (form.title.trim().length > TITLE_MAX)
     errors.title = `제목은 ${TITLE_MAX}자 이하로 입력해 주세요.`
   if (!form.content.trim()) errors.content = '내용을 입력해 주세요.'
-  else if (form.content.length > CONTENT_MAX)
+  else if (fullContent.value.length > CONTENT_MAX)
     errors.content = `내용은 ${CONTENT_MAX.toLocaleString()}자 이하로 입력해 주세요.`
   if (form.problemId !== '' && !/^\d+$/.test(String(form.problemId).trim()))
     errors.problemId = '문제 번호는 숫자로 입력해 주세요.'
@@ -186,7 +191,7 @@ function submit() {
     activeTab.value = 'write'
     return
   }
-  if (hasEmptySlot(form.content)) {
+  if (hasEmptySlot(fullContent.value)) {
     slotConfirmOpen.value = true
     return
   }
@@ -214,7 +219,7 @@ async function save() {
   const payload = {
     boardType: form.boardType,
     title: form.title.trim(),
-    content: form.content,
+    content: fullContent.value,
     problemId: form.problemId === '' ? null : Number(form.problemId),
   }
 
@@ -355,7 +360,7 @@ onBeforeRouteLeave(() => {
             class="input textarea"
             :class="{ invalid: errors.content, dragging: contentImages.dragging }"
             rows="14"
-            :maxlength="CONTENT_MAX"
+            :maxlength="contentMaxLength"
             placeholder="내용을 입력하세요"
             @keydown="onContentKeydown"
             @paste="contentImages.onPaste"
@@ -368,7 +373,7 @@ onBeforeRouteLeave(() => {
               <button
                 type="button"
                 class="thumb"
-                :title="`${thumb.alt || '사진'} — 눌러서 본문에서 찾기`"
+                title="눌러서 본문에서 찾기"
                 @click="selectThumb(thumb)"
               >
                 <span v-if="failedThumbs.has(thumb.fileName)" class="thumb-error"
@@ -377,7 +382,7 @@ onBeforeRouteLeave(() => {
                 <img
                   v-else
                   :src="communityImageSrc(thumb.fileName)"
-                  :alt="thumb.alt || '사진'"
+                  alt="사진"
                   loading="lazy"
                   decoding="async"
                   @error="failedThumbs.add(thumb.fileName)"
