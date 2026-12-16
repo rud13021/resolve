@@ -45,6 +45,9 @@ export function insertTextAt(element, text, start, end = start) {
   const maxLength = element.maxLength
   if (maxLength > 0 && value.length - (end - start) + text.length > maxLength) return false
 
+  // 한글 등 IME 조합 중으로 표시된 채면 v-model 이 input 이벤트를 무시해 화면 글과 폼 값이 어긋난다.
+  // 넣기 전에 조합을 끝내(compositionend) v-model 이 다시 값을 따라오게 한다. 조합 중이 아니면 아무 일도 없다.
+  element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
   element.focus()
   element.setSelectionRange(start, end)
   let done
@@ -57,9 +60,10 @@ export function insertTextAt(element, text, start, end = start) {
   if (!done || element.value.slice(start, start + text.length) !== text) {
     element.value = value
     element.setRangeText(text, start, end, 'end')
-    // v-model 이 값을 따라오도록 input 이벤트를 보낸다. (execCommand 는 스스로 보낸다)
-    element.dispatchEvent(new Event('input', { bubbles: true }))
   }
+  // 넣은 뒤 폼 값(v-model)이 textarea 값과 반드시 같도록 input 이벤트를 한 번 더 보낸다.
+  // (execCommand 가 보낸 이벤트가 어디선가 걸러져도 여기서 맞춰진다. 같은 값이면 v-model 은 바뀌는 게 없다)
+  element.dispatchEvent(new Event('input', { bubbles: true }))
   element.setSelectionRange(start + text.length, start + text.length)
   return true
 }
