@@ -103,6 +103,16 @@ public enum ErrorCode {
     ALREADY_LIKED(HttpStatus.CONFLICT, "이미 좋아요한 게시글이에요.", null, true),
     LIKE_NOT_FOUND(HttpStatus.NOT_FOUND, "좋아요하지 않은 게시글이에요.", null, true),
 
+    // 커뮤니티 이미지 (docs/design/community_image.md)
+    /** 24시간 업로드 수 · 글에 안 붙인 이미지 수 초과. 화면이 다시 시도 버튼 대신 안내만 보이도록 data.code 를 내려 준다. */
+    IMAGE_UPLOAD_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS,
+            "이미지를 너무 많이 올렸어요. 잠시 후 다시 시도해 주세요.", null, true),
+    IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "이미지를 찾을 수 없어요."),
+    /** 본문에 없는 · 남이 올린 · 다른 글에 붙은 이미지 표기가 있음 */
+    INVALID_IMAGE_REFERENCE(HttpStatus.BAD_REQUEST, "사용할 수 없는 이미지가 들어 있어요. 이미지를 다시 올려 주세요.", "content"),
+    /** 글 · 댓글 이미지 개수 초과. 실제 문구는 대상과 한도를 넣어 서비스에서 만든다. */
+    TOO_MANY_IMAGES(HttpStatus.BAD_REQUEST, "이미지는 게시글에 10장, 댓글에 2장까지 넣을 수 있어요.", "content"),
+
     // 챌린지 (F1312 ~ F1313)
     CHALLENGE_NOT_FOUND(HttpStatus.NOT_FOUND, "챌린지를 찾을 수 없어요."),
     NOT_CHALLENGE_CREATOR(HttpStatus.FORBIDDEN, "본인이 연 챌린지만 삭제할 수 있어요."),

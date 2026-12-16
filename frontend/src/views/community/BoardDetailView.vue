@@ -210,7 +210,7 @@ function goBack() {
           </RouterLink>
         </section>
 
-        <MathContent :content="board.content" class="post-body" />
+        <MathContent :content="board.content" images class="post-body" />
 
         <div class="post-like">
           <LikeButton

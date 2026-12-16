@@ -23,6 +23,8 @@ backend/bin/
 .classpath
 .project
 application-secret.yml
+# 커뮤니티 이미지 업로드 폴더 (app.upload.dir)
+uploads/
 
 # 4. Vue.js (Node)
 node_modules/

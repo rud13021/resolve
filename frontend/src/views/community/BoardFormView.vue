@@ -2,16 +2,21 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
-import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
 import { getChallenge } from '@/api/challenge'
+import { MAX_BOARD_IMAGES, communityImageSrc } from '@/api/communityImage'
+import BoardTypeBadge from '@/components/board/BoardTypeBadge.vue'
+import ImageAttachButton from '@/components/board/ImageAttachButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import MathToolbar from '@/components/common/MathToolbar.vue'
+import { useImageTokens } from '@/composables/useImageTokens'
+import { useImageUpload } from '@/composables/useImageUpload'
 import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
 import { BOARD_TYPES } from '@/constants/board'
 import { useAuthStore } from '@/stores/auth'
 import { completionShareDraft } from '@/utils/challenge'
 import { getErrorMessage } from '@/utils/error'
+import { imageMarkup } from '@/utils/imageTokens'
 
 const TITLE_MAX = 200
 const CONTENT_MAX = 20000
@@ -37,6 +42,41 @@ const contentEl = ref(null)
 const { onKeydown: onContentKeydown, focusNextSlot } = useMathInsert(contentEl)
 // 채우지 않은 빈칸이 남은 채 제출하면 한 번 묻는다. (막지는 않는다)
 const slotConfirmOpen = ref(false)
+// 이미지: 버튼 · 붙여넣기 · 끌어 놓기로 올리고 커서 자리에 ![사진](…) 을 넣는다.
+// 작성 칸에는 이미지 표기를 ![사진 N] 으로 짧게 보여 준다. form.content 는 짧은 글이고,
+// 미리보기 · 장수 · 글자 수 · 빈칸 확인 · 등록에는 펼친 긴 글(fullContent)을 쓴다.
+const contentTokens = useImageTokens()
+const fullContent = computed(() => contentTokens.expand(form.content))
+// textarea 의 글자 수 제한도 펼친 길이 기준이다. (토큰이 펼쳐지며 늘어나는 만큼 줄인다)
+const contentMaxLength = computed(
+  () => CONTENT_MAX - (fullContent.value.length - form.content.length),
+)
+// 업로드가 끝나면 토큰을 넣는다. 펼친 길이가 제한을 넘으면 넣지 않는다. (줄바꿈 2자 여유)
+function imageTokenFor(url) {
+  const markup = imageMarkup(url)
+  if (fullContent.value.length + markup.length + 2 > CONTENT_MAX) return null
+  return contentTokens.add(markup, form.content)
+}
+const contentImages = useImageUpload(contentEl, {
+  max: MAX_BOARD_IMAGES,
+  content: () => fullContent.value,
+  toText: imageTokenFor,
+})
+const IMAGE_BUSY_MESSAGE = '사진을 올리는 중이에요. 다 올라간 뒤에 등록해 주세요.'
+// 작성 칸 아래 썸네일: 작성 칸 글의 ![사진 N] 토큰 (같은 이미지는 처음 나온 자리 하나만)
+const contentThumbs = computed(() => contentTokens.find(form.content))
+const failedThumbs = reactive(new Set())
+// 썸네일을 누르면 입력칸에서 그 토큰을 선택한다 (지우거나 옮기기 쉽게).
+function selectThumb(thumb) {
+  const el = contentEl.value
+  if (!el) return
+  el.focus()
+  el.setSelectionRange(thumb.start, thumb.end)
+  // 선택한 줄이 보이게 스크롤한다.
+  const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24
+  const line = el.value.slice(0, thumb.start).split('\n').length - 1
+  el.scrollTop = Math.max(0, line * lineHeight - el.clientHeight / 3)
+}
 
 // 오른쪽 미리보기 (좁은 화면에서는 작성 / 미리보기 탭)
 const PREVIEW_DELAY = 200
@@ -45,7 +85,7 @@ const activeTab = ref('write')
 const previewContent = ref('')
 let previewTimer = null
 watch(
-  () => form.content,
+  fullContent,
   (value) => {
     clearTimeout(previewTimer)
     // 비었을 때(초기화 · 전부 지움)는 바로 반영한다.
@@ -108,7 +148,7 @@ async function init() {
       boardType: data.boardType,
       title: data.title,
       problemId: data.problem?.problemId ? String(data.problem.problemId) : '',
-      content: data.content,
+      content: contentTokens.fold(data.content),
     })
     initialSnapshot.value = snapshot()
   } catch (error) {
@@ -133,7 +173,7 @@ function validate() {
   else if (form.title.trim().length > TITLE_MAX)
     errors.title = `제목은 ${TITLE_MAX}자 이하로 입력해 주세요.`
   if (!form.content.trim()) errors.content = '내용을 입력해 주세요.'
-  else if (form.content.length > CONTENT_MAX)
+  else if (fullContent.value.length > CONTENT_MAX)
     errors.content = `내용은 ${CONTENT_MAX.toLocaleString()}자 이하로 입력해 주세요.`
   if (form.problemId !== '' && !/^\d+$/.test(String(form.problemId).trim()))
     errors.problemId = '문제 번호는 숫자로 입력해 주세요.'
@@ -142,12 +182,16 @@ function validate() {
 
 function submit() {
   submitError.value = ''
+  if (contentImages.busy) {
+    submitError.value = IMAGE_BUSY_MESSAGE
+    return
+  }
   if (!validate()) {
     // 좁은 화면에서 미리보기 탭을 보다가 등록하면 오류가 보이도록 작성 탭으로 돌아간다.
     activeTab.value = 'write'
     return
   }
-  if (hasEmptySlot(form.content)) {
+  if (hasEmptySlot(fullContent.value)) {
     slotConfirmOpen.value = true
     return
   }
@@ -168,10 +212,14 @@ function saveAnyway() {
 }
 
 async function save() {
+  if (contentImages.busy) {
+    submitError.value = IMAGE_BUSY_MESSAGE
+    return
+  }
   const payload = {
     boardType: form.boardType,
     title: form.title.trim(),
-    content: form.content,
+    content: fullContent.value,
     problemId: form.problemId === '' ? null : Number(form.problemId),
   }
 
@@ -210,8 +258,8 @@ onBeforeRouteLeave(() => {
     <h1 class="page-title">{{ isEdit ? '게시글 수정' : '글쓰기' }}</h1>
     <p class="page-desc">
       수식은 <code>$x^2$</code> 처럼 $ 로, 한 줄 수식은 <code>$$...$$</code> 로 감싸 주세요. 아래
-      버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요. 쓰는 동안 미리보기로 등록될 모습을
-      확인할 수 있어요.
+      버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요. 사진은 버튼 · 붙여넣기 · 끌어 놓기로
+      넣을 수 있어요. 쓰는 동안 미리보기로 등록될 모습을 확인할 수 있어요.
     </p>
 
     <div v-if="loading" class="card state-box">게시글을 불러오는 중…</div>
@@ -310,21 +358,60 @@ onBeforeRouteLeave(() => {
             ref="contentEl"
             v-model="form.content"
             class="input textarea"
-            :class="{ invalid: errors.content }"
+            :class="{ invalid: errors.content, dragging: contentImages.dragging }"
             rows="14"
-            :maxlength="CONTENT_MAX"
+            :maxlength="contentMaxLength"
             placeholder="내용을 입력하세요"
             @keydown="onContentKeydown"
+            @paste="contentImages.onPaste"
+            @dragover="contentImages.onDragOver"
+            @dragleave="contentImages.onDragLeave"
+            @drop="contentImages.onDrop"
           ></textarea>
+          <ul v-if="contentThumbs.length" class="content-thumbs" aria-label="본문에 넣은 사진">
+            <li v-for="thumb in contentThumbs" :key="thumb.fileName">
+              <button
+                type="button"
+                class="thumb"
+                title="눌러서 본문에서 찾기"
+                @click="selectThumb(thumb)"
+              >
+                <span v-if="failedThumbs.has(thumb.fileName)" class="thumb-error"
+                  >이미지를 불러오지 못했어요.</span
+                >
+                <img
+                  v-else
+                  :src="communityImageSrc(thumb.fileName)"
+                  alt="사진"
+                  loading="lazy"
+                  decoding="async"
+                  @error="failedThumbs.add(thumb.fileName)"
+                />
+              </button>
+            </li>
+          </ul>
           <span v-if="errors.content" class="field-error">{{ errors.content }}</span>
+          <ImageAttachButton :uploader="contentImages" />
         </div>
 
         <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
 
         <div class="actions">
           <button type="button" class="btn btn-secondary" @click="cancel">취소</button>
-          <button type="submit" class="btn btn-primary" :disabled="submitting">
-            {{ submitting ? '저장 중…' : isEdit ? '수정 완료' : '등록' }}
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="submitting || contentImages.busy"
+          >
+            {{
+              submitting
+                ? '저장 중…'
+                : contentImages.busy
+                  ? '사진 올리는 중…'
+                  : isEdit
+                    ? '수정 완료'
+                    : '등록'
+            }}
           </button>
         </div>
       </form>
@@ -353,7 +440,12 @@ onBeforeRouteLeave(() => {
           <span class="problem-label">문제 #{{ previewProblemId }}</span>
           <p class="problem-note">등록하면 이 자리에 문제 내용이 함께 보여요.</p>
         </section>
-        <MathContent v-if="previewContent.trim()" :content="previewContent" class="post-body" />
+        <MathContent
+          v-if="previewContent.trim()"
+          :content="previewContent"
+          images
+          class="post-body"
+        />
         <p v-else class="post-body preview-empty">
           내용을 입력하면 여기에 바로 보여요. 수식이 어떻게 나오는지도 함께 확인할 수 있어요.
         </p>
@@ -575,6 +667,59 @@ onBeforeRouteLeave(() => {
   min-height: 320px;
   resize: vertical;
   line-height: 1.7;
+}
+
+.textarea.dragging {
+  border-color: var(--color-primary);
+  outline: 2px dashed var(--color-primary);
+  outline-offset: -4px;
+  background: var(--color-primary-soft);
+}
+
+.content-thumbs {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0 4px;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.thumb:hover {
+  border-color: var(--color-primary);
+}
+
+.thumb:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumb-error {
+  padding: 4px;
+  color: var(--color-text-sub);
+  font-size: 11px;
+  line-height: 1.3;
+  word-break: keep-all;
 }
 
 .actions {
