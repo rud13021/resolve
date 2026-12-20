@@ -8,20 +8,45 @@ const TOPICS = [
   { key: 'ALGEBRA', label: '대수·방정식' },
   { key: 'FUNC', label: '함수·수열' },
   { key: 'GEO_STAT', label: '기하·확률' },
-  { key: 'UNIV', label: '대학수학 OX' },
+  { key: 'UNIV', label: '대학수학 (OX + 계산)' },
 ]
 
 const UNIV_OX_POOL = [
-  { q: '정사각행렬 A의 행렬식 det(A) ≠ 0 이면 A는 역행렬을 가진다.', ans: 'O' },
-  { q: '모든 순환군(Cyclic Group)은 아벨군(가환군)이다.', ans: 'O' },
-  { q: '닫힌구간에서 연속인 함수는 그 구간에서 항상 미분가능하다.', ans: 'X' },
-  { q: '대칭군 S₃ 의 위수(|S₃|)는 6이다.', ans: 'O' },
-  { q: '라그랑주 정리에 의해 유한군 G의 부분군 H의 위수는 |G|의 약수이다.', ans: 'O' },
-  { q: '모든 아벨군은 순환군이다.', ans: 'X' },
-  { q: 'n×n 행렬 A의 고유값이 모두 0이면 A는 반드시 영행렬이다.', ans: 'X' },
-  { q: '급수 ∑(1/n) (조화급수)는 수렴한다.', ans: 'X' },
-  { q: '대칭행렬(Aᵀ = A)의 모든 고유값은 실수이다.', ans: 'O' },
-  { q: '서로 다른 두 고유값에 대응하는 고유벡터는 항상 일차독립이다.', ans: 'O' },
+  // 선형대수
+  { tag: '선형대수 OX', q: '정사각행렬 A의 행렬식 det(A) ≠ 0 이면 A는 역행렬을 가진다.', ans: 'O' },
+  { tag: '선형대수 OX', q: 'n×n 행렬 A의 고유값이 모두 0이면 A는 반드시 영행렬이다.', ans: 'X' },
+  { tag: '선형대수 OX', q: '실대칭행렬(Aᵀ = A)의 모든 고유값은 실수이다.', ans: 'O' },
+  { tag: '선형대수 OX', q: '서로 다른 두 고유값에 대응하는 고유벡터는 항상 일차독립이다.', ans: 'O' },
+  { tag: '선형대수 OX', q: '가역행렬 A에 대해 det(A⁻¹) = 1 / det(A) 이다.', ans: 'O' },
+  { tag: '선형대수 OX', q: '두 n×n 행렬 A, B에 대해 det(AB) = det(A)det(B) 이다.', ans: 'O' },
+  { tag: '선형대수 OX', q: '두 n×n 행렬 A, B에 대해 (AB)ᵀ = AᵀBᵀ 가 항상 성립한다.', ans: 'X' },
+  { tag: '선형대수 OX', q: '행렬 A의 계수(rank)와 전치행렬 Aᵀ의 계수는 항상 같다.', ans: 'O' },
+  { tag: '선형대수 OX', q: '선형변환 T: ℝ³ → ℝ² 는 단사(일대일) 함수가 될 수 있다.', ans: 'X' },
+  { tag: '선형대수 OX', q: '실행렬 A의 대각합 tr(A)는 모든 고유값의 합(중복 포함)과 같다.', ans: 'O' },
+  { tag: '선형대수 OX', q: '행렬 곱셈은 일반적으로 교환법칙(AB = BA)이 성립한다.', ans: 'X' },
+  { tag: '선형대수 OX', q: '직교행렬 Q(QᵀQ = I)의 행렬식 det(Q)는 1 또는 -1이다.', ans: 'O' },
+  { tag: '선형대수 OX', q: '벡터공간의 두 부분공간의 교집합은 항상 부분공간이다.', ans: 'O' },
+  // 현대대수
+  { tag: '현대대수 OX', q: '모든 순환군(Cyclic Group)은 아벨군(가환군)이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '모든 아벨군은 순환군이다.', ans: 'X' },
+  { tag: '현대대수 OX', q: '대칭군 S₃ 의 위수(|S₃|)는 6이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '대칭군 S₃ 는 아벨군(가환군)이다.', ans: 'X' },
+  { tag: '현대대수 OX', q: '라그랑주 정리에 의해 유한군 G의 부분군 H의 위수는 |G|의 약수이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '모든 체(Field)는 정역(Integral Domain)이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '모든 정역(Integral Domain)은 체(Field)이다.', ans: 'X' },
+  { tag: '현대대수 OX', q: '유한 정역(Finite Integral Domain)은 항상 체(Field)이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '정수환 ℤₙ 이 체(Field)가 될 필요충분조건은 n이 소수인 것이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '아벨군의 모든 부분군은 정규부분군이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '위수가 소수 p인 군은 항상 순환군이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '위수가 4인 군은 모두 아벨군이다.', ans: 'O' },
+  { tag: '현대대수 OX', q: '군 준동형사상 φ: G → H 의 핵(Ker φ)은 G의 정규부분군이다.', ans: 'O' },
+  // 대학 미적분
+  { tag: '대학미적분 OX', q: '닫힌구간에서 연속인 함수는 그 구간에서 항상 미분가능하다.', ans: 'X' },
+  { tag: '대학미적분 OX', q: '어떤 점에서 미분가능한 함수는 그 점에서 항상 연속이다.', ans: 'O' },
+  { tag: '대학미적분 OX', q: '조화급수 ∑(1/n) (n=1→∞)은 수렴한다.', ans: 'X' },
+  { tag: '대학미적분 OX', q: '교대조화급수 ∑(-1)ⁿ⁺¹/n (n=1→∞)은 수렴한다.', ans: 'O' },
+  { tag: '대학미적분 OX', q: '무한급수 ∑aₙ 이 수렴하면 lim(n→∞) aₙ = 0 이다.', ans: 'O' },
+  { tag: '대학미적분 OX', q: 'lim(n→∞) aₙ = 0 이면 무한급수 ∑aₙ 은 항상 수렴한다.', ans: 'X' },
 ]
 
 const topic = ref('ALL')
@@ -34,10 +59,34 @@ const solved = ref(0)
 const correct = ref(0)
 const currentQ = ref(null)
 const flash = ref('') // 'ok' | 'wrong' | ''
+const inputLocked = ref(false)
+const pickedOpt = ref(null)
+const feedbackMsg = ref('')
+let univOxDeck = []
 let timerId = null
+let nextTimerId = null
 
 function rInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min
+}
+
+function gcd(a, b) {
+  let x = Math.abs(a)
+  let y = Math.abs(b)
+  while (y !== 0) {
+    const t = x % y
+    x = y
+    y = t
+  }
+  return x
+}
+
+function lcm(a, b) {
+  return Math.abs(a * b) / gcd(a, b)
+}
+
+function refillUnivDeck() {
+  univOxDeck = [...UNIV_OX_POOL].sort(() => Math.random() - 0.5)
 }
 
 function makeChoices(answer, deltas) {
@@ -46,7 +95,11 @@ function makeChoices(answer, deltas) {
     if (set.size >= 4) break
     set.add(answer + d)
   }
-  while (set.size < 4) set.add(answer + rInt(-9, 9))
+  let guard = 0
+  while (set.size < 4 && guard < 40) {
+    guard += 1
+    set.add(answer + rInt(-8, 8))
+  }
   return [...set].sort(() => Math.random() - 0.5).map(String)
 }
 
@@ -127,12 +180,90 @@ function genGeoStat() {
   }
 }
 
+function genUnivCalc() {
+  const kind = rInt(0, 4)
+  if (kind === 0) {
+    const a = rInt(-4, 5)
+    const b = rInt(-4, 5)
+    const c = rInt(-4, 5)
+    const d = rInt(-4, 5)
+    const ans = a * d - b * c
+    return {
+      tag: '선형대수·행렬식',
+      q: `2×2 행렬  A = [[${a}, ${b}], [${c}, ${d}]]  의 행렬식 det(A)는?`,
+      ans: String(ans),
+      options: makeChoices(ans, [2 * b * c || 4, -2, 2, 4]),
+    }
+  }
+  if (kind === 1) {
+    const a = rInt(-6, 7)
+    const b = rInt(-5, 5)
+    const c = rInt(-5, 5)
+    const d = rInt(-6, 7)
+    const ans = a + d
+    return {
+      tag: '선형대수·고유값',
+      q: `2×2 행렬  A = [[${a}, ${b}], [${c}, ${d}]]  의 두 고유값의 합(tr A)은?`,
+      ans: String(ans),
+      options: makeChoices(ans, [b + c - ans || 3, -2, 2, 1]),
+    }
+  }
+  if (kind === 2) {
+    const u = [rInt(-3, 4), rInt(-3, 4), rInt(-3, 4)]
+    const v = [rInt(-3, 4), rInt(-3, 4), rInt(-3, 4)]
+    const ans = u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+    return {
+      tag: '선형대수·내적',
+      q: `두 벡터 u = (${u.join(', ')}), v = (${v.join(', ')}) 의 내적 u · v 는?`,
+      ans: String(ans),
+      options: makeChoices(ans, [-3, -1, 2, 4]),
+    }
+  }
+  if (kind === 3) {
+    const ns = [8, 10, 12, 15, 16, 18, 20]
+    const n = ns[rInt(0, ns.length - 1)]
+    const k = rInt(1, n - 1)
+    const ans = n / gcd(n, k)
+    const divisors = [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 18, 20].filter((x) => n % x === 0 && x !== ans)
+    const set = new Set([ans])
+    for (const d of divisors.sort(() => Math.random() - 0.5)) {
+      if (set.size >= 4) break
+      set.add(d)
+    }
+    while (set.size < 4) set.add(ans + rInt(1, 5))
+    return {
+      tag: '현대대수·순환군',
+      q: `덧셈군 ℤ_${n} 에서 원소 ${k} 의 위수(order)는?`,
+      ans: String(ans),
+      options: [...set].sort(() => Math.random() - 0.5).map(String),
+    }
+  }
+  const pairs = [[2, 3], [2, 4], [3, 4], [2, 5], [3, 5], [4, 6], [3, 6], [4, 5]]
+  const [l1, l2] = pairs[rInt(0, pairs.length - 1)]
+  const ans = lcm(l1, l2)
+  return {
+    tag: '현대대수·대칭군',
+    q: `대칭군에서 길이가 각각 ${l1}, ${l2}인 서로소 두 사이클의 곱의 위수는?`,
+    ans: String(ans),
+    options: makeChoices(ans, [l1 + l2 - ans || 2, l1 * l2 - ans || -2, 1, 3]),
+  }
+}
+
 function genUniv() {
-  const item = UNIV_OX_POOL[rInt(0, UNIV_OX_POOL.length - 1)]
-  return { tag: '대학수학 OX', q: item.q, ans: item.ans, options: ['O', 'X'] }
+  if (Math.random() < 0.5) {
+    if (univOxDeck.length === 0) refillUnivDeck()
+    const item = univOxDeck.pop()
+    return { tag: item.tag, q: item.q, ans: item.ans, options: ['O', 'X'] }
+  }
+  return genUnivCalc()
 }
 
 function nextQuestion() {
+  pickedOpt.value = null
+  feedbackMsg.value = ''
+  flash.value = ''
+  inputLocked.value = false
+
   let pool = topic.value
   if (pool === 'ALL') {
     const keys = ['ALGEBRA', 'FUNC', 'GEO_STAT', 'UNIV']
@@ -144,15 +275,20 @@ function nextQuestion() {
   else currentQ.value = genUniv()
 }
 
-function stopTimer() {
+function clearTimers() {
   if (timerId !== null) {
     window.clearInterval(timerId)
     timerId = null
   }
+  if (nextTimerId !== null) {
+    window.clearTimeout(nextTimerId)
+    nextTimerId = null
+  }
 }
 
 function startSprint() {
-  stopTimer()
+  clearTimers()
+  refillUnivDeck()
   phase.value = 'playing'
   timeLeft.value = 60
   score.value = 0
@@ -160,13 +296,13 @@ function startSprint() {
   maxCombo.value = 0
   solved.value = 0
   correct.value = 0
-  flash.value = ''
   nextQuestion()
 
   timerId = window.setInterval(() => {
     timeLeft.value -= 1
     if (timeLeft.value <= 0) {
-      stopTimer()
+      clearTimers()
+      inputLocked.value = false
       phase.value = 'done'
       emit('record', { game: 'sprint', score: score.value, maxCombo: maxCombo.value })
     }
@@ -174,24 +310,36 @@ function startSprint() {
 }
 
 function choose(opt) {
-  if (phase.value !== 'playing' || !currentQ.value) return
+  if (phase.value !== 'playing' || !currentQ.value || inputLocked.value) return
+  inputLocked.value = true
+  pickedOpt.value = opt
   solved.value += 1
+
+  const isOx = currentQ.value.options.length === 2
   if (opt === currentQ.value.ans) {
     correct.value += 1
     combo.value += 1
     if (combo.value > maxCombo.value) maxCombo.value = combo.value
-    score.value += 10 + Math.min(20, combo.value * 2)
+    const gained = 10 + Math.min(20, combo.value * 2)
+    score.value += gained
     flash.value = 'ok'
+    feedbackMsg.value = `정답! +${gained}점`
+    nextTimerId = window.setTimeout(() => {
+      if (phase.value === 'playing') nextQuestion()
+    }, 150)
   } else {
     combo.value = 0
-    score.value = Math.max(0, score.value - 3)
+    const penalty = isOx ? 15 : 8
+    score.value = Math.max(0, score.value - penalty)
     flash.value = 'wrong'
+    feedbackMsg.value = `오답! 정답은 '${currentQ.value.ans}' (-${penalty}점 · 잠시 대기)`
+    nextTimerId = window.setTimeout(() => {
+      if (phase.value === 'playing') nextQuestion()
+    }, 850)
   }
-  window.setTimeout(() => { flash.value = '' }, 220)
-  nextQuestion()
 }
 
-onBeforeUnmount(stopTimer)
+onBeforeUnmount(clearTimers)
 </script>
 
 <template>
@@ -200,7 +348,8 @@ onBeforeUnmount(stopTimer)
       <div>
         <h2 class="game-title">60초 수리 콤보 스프린트</h2>
         <p class="game-desc">
-          원하는 수학 영역을 고르고 60초 안에 연속 정답 콤보를 쌓아보세요! (연속 정답 시 가산점)
+          원하는 수학 영역을 고르고 60초 안에 연속 정답 콤보를 쌓아보세요!
+          (오답 시 4지선다 -8점 · OX -15점 및 0.85초 대기)
         </p>
       </div>
       <div v-if="phase === 'playing'" class="hud-row">
@@ -228,8 +377,14 @@ onBeforeUnmount(stopTimer)
       :class="{ 'fl-ok': flash === 'ok', 'fl-wrong': flash === 'wrong' }">
       <span class="q-tag">{{ currentQ.tag }}</span>
       <p class="q-text">{{ currentQ.q }}</p>
+      <p class="fb-line" :class="{ 'fb-ok': flash === 'ok', 'fb-wrong': flash === 'wrong' }">
+        {{ feedbackMsg || '\u00A0' }}
+      </p>
       <div class="opt-grid" :class="{ 'opt-ox': currentQ.options.length === 2 }">
-        <button v-for="opt in currentQ.options" :key="opt" type="button" class="opt-btn" @click="choose(opt)">
+        <button v-for="opt in currentQ.options" :key="opt" type="button" class="opt-btn" :class="{
+          'opt-correct': inputLocked && opt === currentQ.ans,
+          'opt-wrong': inputLocked && pickedOpt === opt && opt !== currentQ.ans,
+        }" :disabled="inputLocked" @click="choose(opt)">
           {{ opt }}
         </button>
       </div>
@@ -355,8 +510,8 @@ onBeforeUnmount(stopTimer)
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding: 28px 22px;
+  gap: 12px;
+  padding: 26px 22px;
   border-radius: 16px;
   border: 2px solid var(--color-border);
   background: #ffffff;
@@ -391,6 +546,21 @@ onBeforeUnmount(stopTimer)
   max-width: 560px;
 }
 
+.fb-line {
+  margin: 0;
+  min-height: 20px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.fb-ok {
+  color: var(--color-success);
+}
+
+.fb-wrong {
+  color: var(--color-danger);
+}
+
 .opt-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -411,14 +581,30 @@ onBeforeUnmount(stopTimer)
   transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.08s ease;
 }
 
-.opt-btn:hover {
+.opt-btn:hover:not(:disabled) {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
   color: var(--color-primary);
 }
 
-.opt-btn:active {
+.opt-btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+.opt-btn:disabled {
+  cursor: default;
+}
+
+.opt-correct {
+  border-color: #10b981 !important;
+  background: #ecfdf5 !important;
+  color: var(--color-success) !important;
+}
+
+.opt-wrong {
+  border-color: #ef4444 !important;
+  background: #fef2f2 !important;
+  color: var(--color-danger) !important;
 }
 
 .done-kicker {

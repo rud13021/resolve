@@ -20,7 +20,7 @@ class Settings:
         "GMS_GEMINI_BASE_URL",
         "https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com/v1beta",
     )
-    GMS_TEXT_MODEL: str = os.getenv("GMS_TEXT_MODEL", "gpt-5-mini")
+    GMS_TEXT_MODEL: str = os.getenv("GMS_TEXT_MODEL", "gpt-5.4-mini")
     GMS_VISION_MODEL: str = os.getenv("GMS_VISION_MODEL", "gemini-3.5-flash")
 
     # 2순위: SSAFY 공용 Gemini Gateway (네이티브 REST API — 텍스트 & Vision 모두 지원)
