@@ -31,6 +31,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Clock;
+import java.time.ZoneId;
+
 
 /**
  * 문제 제출 · 쌍둥이 극복 → 챌린지 진행도 호출 교체 (설계 §5-2, C6). 챌린지 쪽 규칙은 ChallengeProgressServiceTest 에서 본다.
@@ -52,7 +55,11 @@ class StudyChallengeHookTest {
         problemMapper = mock(ProblemMapper.class);
         wrongNoteMapper = mock(WrongNoteMapper.class);
         progress = mock(ChallengeProgressService.class);
-        studyLogService = new StudyLogService(studyLogMapper, problemMapper, progress);
+        Clock fixedClock = Clock.fixed(
+                java.time.Instant.parse("2026-12-20T00:00:00Z"),
+                ZoneId.of("Asia/Seoul")
+        );
+        studyLogService = new StudyLogService(studyLogMapper, problemMapper, progress, fixedClock);
         wrongNoteService = new WrongNoteService(wrongNoteMapper, problemMapper, mock(ProblemService.class),
                 studyLogService, progress);
 
