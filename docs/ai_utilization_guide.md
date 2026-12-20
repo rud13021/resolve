@@ -1,4 +1,4 @@
-# 🤖 Re:Solve AI 활용 · 모델 라우팅 및 프롬프트 엔지니어링 가이드 (`v1.1`)
+# 🤖 Re:Solve AI 활용 · 모델 라우팅 및 프롬프트 엔지니어링 가이드 (`v1.2`)
 
 > **문서 목적**: `ai-server` (`Python FastAPI v0.2.3`)에서 구현한 AI 4대 기능의 아키텍처, 모델 선정 근거, 3중 프로바이더 자동 폴백 구조, 프롬프트 템플릿 원문, 환각(Hallucination) 방지 가드레일, JSON/LaTeX 파싱 복구 메커니즘을 정리한 기술 문서입니다.  
 > **관련 소스**: `ai-server/app/main.py`, `ai-server/app/core/llm_client.py`, `ai-server/app/core/config.py`, `ai-server/app/core/db.py`, `backend/.../domain/ai/service/AiService.java`
@@ -20,27 +20,29 @@
 [Python FastAPI AI Server :8000]
    ├─ MySQL 8.4 (WITH RECURSIVE 선수 개념 트리 · 학습 통계 조회)
    └─ Async 3-Tier Multi-Provider LLM Client (llm_client.py)
-        ├─ 1순위: SSAFY GMS (텍스트: gpt-5-mini / Vision: gemini-3.5-flash)
+        ├─ 1순위: SSAFY GMS (텍스트: gpt-5.4-mini / Vision: gemini-3.5-flash)
         ├─ 2순위: SSAFY 공용 Gemini Gateway (네이티브 REST /v1/generate & /v1/generate/vision)
         └─ 3순위: 개인 Gemini API (OpenAI 호환 엔드포인트 · gemini-flash-latest)
 ```
 
 ### 핵심 설계 원칙
+
 1. **프론트엔드 직접 호출 금지**: 모든 AI 요청은 Spring Boot를 경유해 인증·쿼터·로그 영속화를 중앙 통제합니다.
 2. **비동기 블로킹 격리**: FastAPI 엔드포인트에서 PyMySQL 동기 DB 쿼리는 `asyncio.to_thread()`로 워커 스레드에 격리하고, LLM HTTP 요청은 `AsyncOpenAI` / `httpx.AsyncClient` 비동기 I/O로 처리해 동시 요청 처리량을 확보합니다.
-3. **역할별 모델 이원화 & 3중 무중단 폴백**: 텍스트 수학 추론(`gpt-5-mini`)과 멀티모달 손글씨 OCR·검산(`gemini-3.5-flash`)의 강점을 분리 배치하고, GMS 한도 소진이나 일시 장애 시 공용 `gemini-gateway` → 개인 Gemini API로 무중단 자동 전환합니다.
+3. **역할별 모델 이원화 & 3중 무중단 폴백**: 텍스트 수학 추론(`gpt-5.4-mini`)과 멀티모달 손글씨 OCR·검산(`gemini-3.5-flash`)의 강점을 분리 배치하고, GMS 모델 변경·한도 소진이나 일시 장애 시 공용 `gemini-gateway` → 개인 Gemini API로 무중단 자동 전환합니다.
 
 ---
 
 ## 2. 모델 선정 근거 및 3중 프로바이더 라우팅 (`llm_client.py`, `config.py`)
 
-| 기능 영역 | 1순위 (SSAFY GMS) | 2순위 (공용 Gemini Gateway) | 3순위 (개인 Gemini API) | 선정 및 튜닝 근거 |
-| :--- | :--- | :--- | :--- | :--- |
-| **RAG 튜터 (`POST /api/ai/tutor/diagnose`)** | `gpt-5-mini` (OpenAI Chat Completions, 추론 모델 `temperature` 자동 생략) | `POST /v1/generate` (`gateway/gemini-web`) | `gemini-flash-latest` | 기존 경량 모델(`gpt-4o-mini`)에서 발생한 순열 곱셈 위수 오계산·정답 끼워맞춤 환각을 추론 모델 전환으로 해소 |
-| **손글씨 Vision 채점 (`POST /api/ai/vision/grade`)** | `gemini-3.5-flash` (Gemini `generateContent` REST, `temperature=0.0` 고정) | `POST /v1/generate/vision` (`gateway/gemini-web`, base64 이미지 직접 전달) | `gemini-flash-latest` | 첨자(`a₆` vs `a₅`)·손글씨 숫자 판독 정확도 우수, `detail: "high"` 및 `responseMimeType: "application/json"` 적용, `thought` 파트 자동 필터링 |
-| **AI 주간 리포트 (`POST /api/ai/report/weekly`)** | `gpt-5-mini` (OpenAI Chat Completions) | `POST /v1/generate` (`gateway/gemini-web`) | `gemini-flash-latest` | JSON 통계 기반 근거 요약 및 한국어 학습 루틴 처방 품질 우수 |
+| 기능 영역                                            | 1순위 (SSAFY GMS)                                                           | 2순위 (공용 Gemini Gateway)                                                | 3순위 (개인 Gemini API) | 선정 및 튜닝 근거                                                                                                                                    |
+| :--------------------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------- | :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **RAG 튜터 (`POST /api/ai/tutor/diagnose`)**         | `gpt-5.4-mini` (OpenAI Chat Completions, 추론 모델 `temperature` 자동 생략) | `POST /v1/generate` (`gateway/gemini-web`)                                 | `gemini-flash-latest`   | 기존 `gpt-4o-mini`의 순열 위수 오계산·환각을 추론 모델로 해소하고, `gpt-5-mini` 지원 종료(Deprecated)에 대응해 직계 후속 `gpt-5.4-mini`로 업그레이드 |
+| **손글씨 Vision 채점 (`POST /api/ai/vision/grade`)** | `gemini-3.5-flash` (Gemini `generateContent` REST, `temperature=0.0` 고정)  | `POST /v1/generate/vision` (`gateway/gemini-web`, base64 이미지 직접 전달) | `gemini-flash-latest`   | 첨자(`a₆` vs `a₅`)·손글씨 숫자 판독 정확도 우수, `detail: "high"` 및 `responseMimeType: "application/json"` 적용, `thought` 파트 자동 필터링         |
+| **AI 주간 리포트 (`POST /api/ai/report/weekly`)**    | `gpt-5.4-mini` (OpenAI Chat Completions)                                    | `POST /v1/generate` (`gateway/gemini-web`)                                 | `gemini-flash-latest`   | JSON 통계 기반 근거 요약 및 한국어 학습 루틴 처방 품질 우수                                                                                          |
 
 ### 프로토콜 어댑터 구현 포인트 (`llm_client.py`)
+
 - **추론 모델 호환 (`_is_reasoning_openai_model`)**: 모델명이 `gpt-5`, `gpt-6`, `o1`, `o3`, `o4`로 시작하면 API 오류를 유발하는 `temperature` 파라미터를 자동으로 생략합니다.
 - **OpenAI → Gemini 페이로드 자동 변환 (`_convert_messages_to_gemini_payload`)**: `system` 메시지를 `system_instruction`으로, `data:<mime>;base64,<data>` 이미지 URL을 Gemini `inline_data`로 변환하며, 응답에서 모델의 내부 사고 토큰(`part.thought == True`)을 제외하고 최종 텍스트만 추출합니다.
 - **공용 Gemini Gateway 네이티브 연동 (`_call_gemini_gateway`)**: OpenAI 호환 엔드포인트의 멀티모달(이미지) 미지원과 Cloudflare `User-Agent` 403 차단 제약을 우회하기 위해 `httpx`에 커스텀 `User-Agent: resolve-ai-server/0.2.3`를 설정하고 네이티브 `/v1/generate` 및 `/v1/generate/vision` 경로를 호출하며, `image/jpg`를 표준 `image/jpeg`로 정규화합니다.
@@ -62,6 +64,7 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 ### 4-1. 선수 개념 역추적 AI RAG 튜터 (`POST /api/ai/tutor/diagnose`)
 
 #### 적용된 5대 환각 방지 가드레일
+
 1. **독립 검산 우선**: 제공된 정답에 억지 끼워맞춤 금지, 정의 기반 단계별 직접 계산 강제
 2. **결손 문항 정직 안내**: 조건/수식 누락 문항은 가정을 지어내지 않고 결손 사실을 명확히 안내
 3. **선수 개념 트리 선별 활용**: 대학수학(현대대수·선형대수 등)에 중·고등 트리가 무관하게 매핑된 경우 억지 인용을 차단하고 정확한 대학수학 정의를 직접 설명
@@ -69,6 +72,7 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 5. **KaTeX 수식 규격 통일**: `$...$` / `$$...$$`만 허용 (`\(...\)`, `\[...\]` 금지)
 
 #### System Prompt 원문
+
 ```text
 당신은 한국 중·고·대학 수학 전문 AI 튜터 'Re:Solve'입니다.
 다음 수학적 엄밀성 및 환각 방지 원칙을 반드시 지키세요.
@@ -82,6 +86,7 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 ```
 
 #### User Prompt 템플릿
+
 ```text
 [문제 정보]
 - 학년/영역/난이도: {school} {grade} / {category} / {difficulty}
@@ -108,6 +113,7 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 ### 4-2. 손글씨 풀이 노트 & 웹 연습장 Vision 과정 채점 (`POST /api/ai/vision/grade`)
 
 #### 전처리 & 출력 안정성 설계
+
 - **입력 이미지 전처리 (Frontend)**:
   - **웹 손글씨 연습장 (`HandwritingPad.vue`)**: 화면 가이드 격자·줄선을 제외하고 **순백(`#FFFFFF`) 배경 위 필기만 1.5x 고해상도 PNG**로 합성 전송해 OCR 오독 방지
   - **공책 사진 업로드 (`ProblemSolveView.vue`)**: 최대 25MB 스마트폰 촬영본을 Canvas에서 사용자 회전각 적용 + 최대 변 2000px 리사이즈/압축 후 전송
@@ -115,6 +121,7 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 - **부분점수 정규화 (`safe_parse_score`)**: LLM이 `"85점"`, `"85/100"`, `85.4` 등을 반환해도 `0~100` 범위 정수로 안전 변환합니다.
 
 #### System Prompt 원문
+
 ```text
 당신은 한국 수학 교사 AI 'Re:Solve Vision 채점관'입니다. 다음 3단계를 엄격히 지켜 채점하고 반드시 유효한 JSON 객체만 출력하세요.
 [1단계 정밀 OCR] 모범 해설이나 정답을 절대 베끼거나 추측해 보정하지 말고, 오직 사진 속에 학생이 실제로 적은 글씨·숫자·첨자(예: a_6 vs a_5, 14 vs 17)·부호·등식만 있는 그대로 한 줄씩 판독하세요. 사진이 회전되어 있다면 정방향으로 돌려 끝까지 빠짐없이 읽고, 애매한 숫자는 앞뒤 수식의 문맥이 아니라 실제 획 모양을 우선 확인하세요.
@@ -124,6 +131,7 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 ```
 
 #### User Prompt & JSON 스키마
+
 ```text
 [문제 정보]
 - 문제: {question_text}
@@ -148,11 +156,13 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 ### 4-3. AI 주간 메타인지 학습 리포트 (`POST /api/ai/report/weekly`)
 
 #### System Prompt 원문
+
 ```text
 당신은 수학 학습 메타인지 코치 AI 'Re:Solve'입니다. 제공된 실제 풀이 통계 수치만 근거로(없는 기록을 지어내지 말고) 격려와 객관적 진단을 담은 주간 메타인지 리포트와 다음 주 실천 루틴을 Markdown으로 작성하세요. 수식이 필요할 때는 `$...$`만 사용하세요.
 ```
 
 #### User Prompt 템플릿
+
 ```text
 [학생 프로필]
 - 닉네임: {nickname} ({school_level} {grade})
@@ -176,11 +186,12 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 
 ## 5. 비용 방어 · 가용성 및 트러블슈팅 성과
 
-| 항목 | 직면한 문제 | 해결 및 성과 |
-| :--- | :--- | :--- |
-| **수학 추론 환각** | 경량 모델이 서로소가 아닌 순열 곱의 위수·지수를 오계산하고 정답에 억지 끼워맞춤 | `gpt-5-mini` 전환 + "독립 검산 우선 · 결손 문항 정직 안내" 프롬프트 가드레일로 해소 |
-| **손글씨 첨자 오독** | 모범 해설을 먼저 보고 학생 풀이의 틀린 첨자(`a₅`→`a₆`)를 임의 보정하는 문제 | `gemini-3.5-flash` + `temperature=0.0` + "획 모양 우선 정밀 OCR · 모범 해설 복사 금지" 3단계 지침 적용 |
-| **JSON/LaTeX 파싱 오류** | Vision JSON 응답 내 `\frac`, `\times`가 JSON 제어문자로 깨져 응답 실패 | `_LATEX_COLLISION_RE` 자동 이스케이프 복구 파서 및 `safe_parse_score` 도입으로 파싱 실패 0건 달성 |
-| **쿼터 소진 · 장애 대비** | 발표/테스트 중 단일 키(GMS) 한도 초과 시 AI 시연 중단 위험 | `GMS → 공용 gemini-gateway(네이티브) → 개인 Gemini API` **3중 자동 폴백** 구축 |
-| **응답 대기 이탈** | LLM/Vision 추론에 10~25초 소요되어 사용자가 멈춘 것으로 오해 | 프론트엔드 3단계 실시간 진행 메시지 + 스켈레톤 로딩 카드 도입 |
-| **API 원가 방어 (BM)** | 무제한 AI 호출 시 토큰 비용 급증 우려 | KST 자정 기준 매일 무료 5회 + 영구 크레딧 + 토스페이먼츠 PRO 무제한 패스(`402 AI_QUOTA_EXCEEDED`)로 원가 통제 및 수익 모델 통합 |
+| 항목                                                           | 직면한 문제                                                                                                   | 해결 및 성과                                                                                                                                                                                 |
+| :------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **수학 추론 환각**                                             | 경량 모델(`gpt-4o-mini`)이 서로소가 아닌 순열 곱의 위수·지수를 오계산하고 정답에 억지 끼워맞춤                | `gpt-5.4-mini` 추론 모델 전환 + "독립 검산 우선 · 결손 문항 정직 안내" 프롬프트 가드레일로 해소                                                                                              |
+| **손글씨 첨자 오독**                                           | 모범 해설을 먼저 보고 학생 풀이의 틀린 첨자(`a₅`→`a₆`)를 임의 보정하는 문제                                   | `gemini-3.5-flash` + `temperature=0.0` + "획 모양 우선 정밀 OCR · 모범 해설 복사 금지" 3단계 지침 적용                                                                                       |
+| **JSON/LaTeX 파싱 오류**                                       | Vision JSON 응답 내 `\frac`, `\times`가 JSON 제어문자로 깨져 응답 실패                                        | `_LATEX_COLLISION_RE` 자동 이스케이프 복구 파서 및 `safe_parse_score` 도입으로 파싱 실패 0건 달성                                                                                            |
+| **쿼터 소진 · 장애 대비**                                      | 발표/테스트 중 단일 키(GMS) 한도 초과 시 AI 시연 중단 위험                                                    | `GMS → 공용 gemini-gateway(네이티브) → 개인 Gemini API` **3중 자동 폴백** 구축                                                                                                               |
+| **실전 모델 Deprecated · Gateway 동시 장애 극복 (2026-12-20)** | QA 중 1순위 `gpt-5-mini` 지원 종료(`404 model_not_found`)와 2순위 공용 Gateway 일시 장애(`503`)가 동시에 발생 | 3중 폴백이 자동으로 3순위 개인 Gemini API로 전환해 주간 리포트 `200 OK` 무중단 응답 실전 검증 완료 후, `config.py` 및 `.env` 1순위 모델을 `gpt-5.4-mini`로 즉시 교체하여 1순위 `200 OK` 복구 |
+| **응답 대기 이탈**                                             | LLM/Vision 추론에 10~25초 소요되어 사용자가 멈춘 것으로 오해                                                  | 프론트엔드 3단계 실시간 진행 메시지 + 스켈레톤 로딩 카드 도입                                                                                                                                |
+| **API 원가 방어 (BM)**                                         | 무제한 AI 호출 시 토큰 비용 급증 우려                                                                         | KST 자정 기준 매일 무료 5회 + 영구 크레딧 + 토스페이먼츠 PRO 무제한 패스(`402 AI_QUOTA_EXCEEDED`)로 원가 통제 및 수익 모델 통합                                                              |

@@ -1,4 +1,4 @@
-# 🖥️ Re:Solve 화면 설계서 (`v1.2`)
+# 🖥️ Re:Solve 화면 설계서 (`v1.3`)
 
 > **문서 목적**: Vue 3 Mobile-First 웹 애플리케이션의 전체 정보 구조(IA), 공통 레이아웃, 화면별 구성 요소·사용자 흐름·연동 API를 정의합니다.  
 > **디자인 시스템**: `Pretendard` 타이포그래피, `word-break: keep-all`, 시맨틱 컬러(코발트 블루 `#2f54eb`=학습 / 바이올렛 `#6d28d9`=AI·PRO / 에메랄드=정복 완료 / 앰버=취약 진단 / 레드=오답·구멍)
@@ -13,7 +13,8 @@ Re:Solve (/)
  ├── 인증 · 회원 · 소셜
  │    ├── /login (LoginView) — 이메일/아이디 로그인 · Google OAuth · 탈퇴 계정 복구 모달
  │    ├── /signup (SignupView) — 이메일 6자리 인증번호 · 아이디/닉네임 중복확인 · 학교급/목표 설정
- │    ├── /mypage (MyPageView) — 프로필/목표/비밀번호/최초 아이디 관리 · 탈퇴
+ │    ├── /mypage (MyPageView) — 프로필/목표/비밀번호/최초 아이디 관리 · 탈퇴 · 좋아요한 글 진입
+ │    ├── /mypage/likes (MyLikedBoardsView) — 내가 좋아요한 커뮤니티 게시글 목록
  │    ├── /mypage/follows (FollowListView) — 내 팔로잉/팔로워 목록(닉네임 검색·맞팔 배지·팔로워 삭제)
  │    ├── /members/search (MemberSearchView) — 닉네임 기반 학습 메이트 검색 · 즉시 팔로우
  │    └── /members/:memberId (MemberProfileView) & /follows — 회원 공개 프로필 · 맞팔로우 표시
@@ -29,8 +30,8 @@ Re:Solve (/)
  │    │    └── /wrong-notes/:detailId (WrongNoteDetailView) — 3단계 오답 처방전 · 쌍둥이 극복 졸업
  │    └── /dashboard (DashboardView) — 4탭 입체 대시보드(학습요약·16주 잔디·45종 뱃지·AI 리포트·학습일지)
  ├── 커뮤니티 · 챌린지 · 결제 · 관리자
- │    ├── /boards (BoardListView) / /boards/new, :id/edit (BoardFormView) / /boards/:id (BoardDetailView · 댓글 즉시 팔로우)
- │    ├── /challenges (ChallengeListView) / /challenges/new (ChallengeFormView) / /challenges/:challengeId (ChallengeDetailView)
+ │    ├── /boards (BoardListView · 인기순 정렬) / /boards/new, :id/edit (BoardFormView · 수식 툴바·분할 미리보기·이미지 첨부) / /boards/:id (BoardDetailView · 좋아요·댓글 이미지/수식·즉시 팔로우)
+ │    ├── /challenges (ChallengeListView) / /challenges/new (ChallengeFormView · 추천 템플릿 칩·배너 미리보기) / /challenges/:challengeId (ChallengeDetailView · 바로 학습 CTA·완주 인증글 공유)
  │    ├── /pricing (PricingView) — 요금제 5종 · 토스 결제창 · 결제 내역/영수증/취소
  │    │    ├── /payments/success (PaymentSuccessView) — 서버 승인 및 PRO/크레딧 지급 확인
  │    │    └── /payments/fail (PaymentFailView) — 결제 실패/취소 안내
@@ -71,13 +72,14 @@ Re:Solve (/)
 - **주요 구성**: 모눈종이 배경 Hero 섹션(핵심 가치 카피 + `3분 개념 진단 시작하기` / `개념 트레일 보기` CTA) + 우측 **실시간 AI 검산 라이브 프리뷰 카드** + 로그인 시 `오늘 학습 현황` KPI 4카드 및 **참여 중인 챌린지 요약 배너**.
 - **연동 API**: 로그인 시 `GET /api/dashboard/summary`, `GET /api/challenges?joined=true`.
 
-### SCR-02. 회원가입 · 로그인 · 탈퇴 복구 · 소셜 (`SignupView`, `LoginView`, `MemberSearchView`, `FollowListView`)
+### SCR-02. 회원가입 · 로그인 · 탈퇴 복구 · 소셜 (`SignupView`, `LoginView`, `MyPageView`, `MyLikedBoardsView`, `MemberSearchView`, `FollowListView`)
 
 - **주요 구성**:
   - 회원가입: 이메일 중복 확인 → 6자리 인증번호 발송(60초 쿨다운 타이머) 및 검증 → 아이디·비밀번호(실시간 규칙 체크)·닉네임·학교급·학년·일일 목표·약관 동의.
   - 로그인: 아이디/이메일 통합 입력 + Google OAuth 버튼. `403 WITHDRAWN_MEMBER` 수신 시 탈퇴 계정 복구 모달 자동 팝업, `403 SUSPENDED_ACCOUNT` 수신 시 정지 사유 안내.
+  - 마이페이지 & 좋아요한 글: 프로필·목표·비밀번호·최초 아이디 설정, 탈퇴, **`좋아요한 글`(`/mypage/likes`)** 바로가기.
   - 회원 검색 & 팔로우: 닉네임 검색, `맞팔로우` 관계 배지(`FollowRelationBadge`), 팔로잉/팔로워 목록 내 닉네임 검색 및 팔로워 삭제.
-- **연동 API**: `POST /api/auth/*`, `GET /api/members/search`, `GET/POST/DELETE /api/members/*/follow*`.
+- **연동 API**: `POST /api/auth/*`, `GET /api/members/search`, `GET /api/members/me/likes`, `GET/POST/DELETE /api/members/*/follow*`.
 
 ### SCR-03. 3분 빠른 개념 진단 (`DiagnosticView.vue` · `/diagnostic`)
 
@@ -113,7 +115,7 @@ Re:Solve (/)
 │ [ 선수 개념 · 추천 ]         [ AI 개념 역추적 튜터 ]         [ 손글씨 Vision 채점 ]      │
 │ ────────────────────────────────────────────────────────────────────────────────────── │
 │ • TAB 1: 인터랙티브 지식 그래프 (드래그·줌·구멍 펄스·노드 클릭 영상) + 쌍둥이/징검다리   │
-│ • TAB 2: AI 쿼터 바 + 질문 입력 + 3단계 로딩 UX + gpt-5-mini Markdown/LaTeX 해설       │
+│ • TAB 2: AI 쿼터 바 + 질문 입력 + 3단계 로딩 UX + gpt-5.4-mini Markdown/LaTeX 해설     │
 │ • TAB 3: AI 쿼터 바 + [웹 손글씨·수식 연습장 | 공책 사진 업로드] 전환 + 부분점수/첨삭    │
 │ • 하단 : 이 문제의 과거 AI 코칭 · Vision 첨삭 아코디언 이력                              │
 └────────────────────────────────────────────────────────────────────────────────────────┘
@@ -148,8 +150,8 @@ Re:Solve (/)
 ### SCR-10. 학습 습관 챌린지 (`ChallengeListView`, `ChallengeFormView`, `ChallengeDetailView`)
 
 - **목록 (`/challenges`)**: 상태 탭(`진행 중`/`시작 전`/`끝난 챌린지`/`내 챌린지`) + 영역 드롭다운 + 5종 목표 유형 필터(`문제 풀기`/`정답 맞히기`/`매일 출석`/`오답 극복`/`연속 풀기`) + 공식 챌린지 상단 고정 카드(`ChallengeCard`).
-- **개설 (`/challenges/new`)**: 5종 목표 유형 선택 카드, 대상 영역, 시작일/종료일, 목표 수치, 하루 최소 문제 수(`STUDY_DAYS`/`STREAK_SOLVE`), 정원, 제목·설명·배너 URL 입력 + 우측 실시간 카드 미리보기.
-- **상세 (`/challenges/:challengeId`)**: 상단 배너·메타 정보, 목표 안내, **활동/출석 달력(`ChallengeAttendanceCalendar`)**, **참여자 랭킹(`ChallengeRanking`)**, 우측 **내 진행 카드**(진행률 바·현재 순위·연속 기록·**브론즈~마스터 등급 사다리 `ChallengeTierLadder`**·진행도 새로고침·참여/취소·개설자 삭제). 공식 챌린지 `GOLD(+1)`·`완주(+2)` 달성 시 AI 크레딧 자동 적립.
+- **개설 (`/challenges/new`)**: 상단 **원클릭 추천 템플릿 칩 6종(`challengeTemplates.js`)**, 5종 목표 유형 선택 카드, 대상 영역, 시작일/종료일, 목표 수치, 하루 최소 문제 수(`STUDY_DAYS`/`STREAK_SOLVE`), 정원, 제목·설명·배너 URL 입력(**`ChallengeBanner` 실시간 미리보기 & 로드 실패 시 유형별 기본 배너 대체**) + 우측 실시간 카드 미리보기.
+- **상세 (`/challenges/:challengeId`)**: 상단 배너(`ChallengeBanner`)·메타 정보, 목표 안내, **활동/출석 달력(`ChallengeAttendanceCalendar`)**, **참여자 랭킹(`ChallengeRanking`)**, 우측 **내 진행 카드**(진행률 바·현재 순위·연속 기록·**브론즈~마스터 등급 사다리 `ChallengeTierLadder`**·**바로 학습하러 가기 주 CTA**·진행도 새로고침·참여/취소·**완주 인증글 공유(`/boards/new?fromChallenge=`)**·개설자 삭제). 공식 챌린지 `GOLD(+1)`·`완주(+2)` 달성 시 AI 크레딧 자동 적립.
 - **연동 API**: `GET/POST/DELETE /api/challenges*`, `POST /join`, `DELETE /leave`, `PATCH /progress`.
 
 ### SCR-11. 멤버십 · AI 크레딧 · 토스페이먼츠 결제 (`PricingView`, `PaymentSuccessView`, `PaymentFailView`)
@@ -163,9 +165,11 @@ Re:Solve (/)
 
 ### SCR-12. 커뮤니티 · 관리자 (`Board/*`, `AdminBoardListView`)
 
-- **커뮤니티**: 유형(`질문`/`풀이공유`/`자유`)·키워드·`팔로잉 피드` 필터, 문제 ID 태그 연동 카드, LaTeX 본문·댓글 CRUD, 댓글 작성자 옆 즉시 팔로우 버튼, 숨김 댓글 안내 처리.
-- **관리자 (`/admin/boards`)**: 숨김 포함 전체 게시글 검색, 1클릭 숨김/해제 및 강제 삭제(`ROLE_ADMIN` 전용).
-- **연동 API**: `GET/POST/PUT/DELETE /api/boards*`, `/api/comments*`, `GET/PATCH/DELETE /api/admin/boards*`, `/api/admin/comments*`.
+- **커뮤니티 목록 (`/boards`)**: 유형(`질문`/`풀이공유`/`자유`)·키워드·`팔로잉 피드` 필터 + **정렬(`최신순`/`인기순` `sort=likes`)**, `BoardListItem` 좋아요·댓글·조회수 표시.
+- **커뮤니티 작성/수정 (`/boards/new`, `/boards/:id/edit`)**: **LaTeX 수식 템플릿 툴바(`MathToolbar.vue`, 그리스 문자·기호 포함, IME 조합 안전 삽입)**, **좌우 분할 실시간 KaTeX·이미지 미리보기**, **이미지 첨부(`ImageAttachButton.vue` — 파일 선택·붙여넣기·드래그 앤 드롭, 작성 칸 `![사진 N]` 축약 토큰 & 하단 본문 썸네일)**, 챌린지 완주 인증글 자동 초안(`?fromChallenge=`).
+- **커뮤니티 상세 (`/boards/:id`)**: 문제 ID 태그 연동 카드, **게시글 좋아요 토글(`LikeButton.vue`)**, `MathContent` 본문·첨부 이미지 안전 렌더링, 댓글 수식 툴바·이미지 첨부(최대 2장)·작성자 옆 즉시 팔로우 버튼·숨김 댓글 안내 처리.
+- **관리자 (`/admin/boards`)**: 숨김 포함 전체 게시글 검색, 1클릭 숨김/해제 및 강제 삭제(`ROLE_ADMIN` 전용, 숨긴 글·댓글의 첨부 이미지도 `404` 차단).
+- **연동 API**: `GET/POST/PUT/DELETE /api/boards*`, `POST/DELETE /api/boards/{id}/like`, `POST/GET /api/community/images*`, `/api/comments*`, `GET/PATCH/DELETE /api/admin/boards*`, `/api/admin/comments*`.
 
 ### SCR-13. 수학 사고력 아케이드 (`ArcadeView.vue` · `/arcade`)
 
@@ -185,5 +189,5 @@ Re:Solve (/)
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **주요 구성**: 5대 영역 트레일과 1:1 매핑된 인터랙티브 수학 게임 5종(`MathleGame`, `GraphSniperGame`, `GeoTransformGame`, `StatsBalanceGame`, `SprintGame`), `?game=` 쿼리 파라미터 동기화, 회원별 로컬 최고기록 저장(`arcadeStorage.js`), 하단 대응 개념 트레일·문제은행 직행 배너, 대시보드 아케이드 성취 뱃지 3종 자동 연동.
+- **주요 구성**: 5대 영역 트레일과 1:1 매핑된 인터랙티브 수학 게임 5종(`MathleGame`, `GraphSniperGame`, `GeoTransformGame` — 4종 도형·`y=x` 대칭/시계 90° 회전·Par 난이도 상승, `StatsBalanceGame`, `SprintGame` — 대학수학 32 OX 비복원 덱 + 5종 동적 계산·오답 감점/잠금 연타 방지), `?game=` 쿼리 파라미터 동기화, 회원별 로컬 최고기록 저장(`arcadeStorage.js`), 하단 대응 개념 트레일·문제은행 직행 배너, 대시보드 아케이드 성취 뱃지 3종 자동 연동.
 - **연동 저장소 / 라우트**: `localStorage` (`resolve:arcade:v1:{memberId|guest}`), `/trails/:category`, `/problems?category=`.

@@ -1,8 +1,8 @@
-# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.4`)
+# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.5`)
 
-> **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD(17개 테이블), 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
-> **관련 파일**: `docs/schema.sql`, `docs/migrations/004_admin.sql`, `docs/migrations/005_payment.sql`, `docs/migrations/006_challenge.sql`, `docs/migrations/007_challenge_tier_streak.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
-> **최종 데이터 버전**: `v2.3` (2026-12-10 5차 정밀 QA SQL 일괄 정제 완료 — **1,951문항** · 2026-12-11 `005_payment.sql` · 2026-12-14 `006_challenge.sql` & `007_challenge_tier_streak.sql` 반영)
+> **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD(19개 테이블), 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
+> **관련 파일**: `docs/schema.sql`, `docs/migrations/004_admin.sql`, `005_payment.sql`, `006_challenge.sql`, `007_challenge_tier_streak.sql`, `008_board_like.sql`, `009_community_image.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
+> **최종 데이터 버전**: `v2.4` (2026-12-20 6차 정밀 QA SQL 일괄 정제 완료 — **1,951문항** · `005_payment` ~ `009_community_image` 반영)
 
 ---
 
@@ -11,7 +11,7 @@
 - **DBMS**: MySQL 8.4 (InnoDB)
 - **Database Name**: `resolve_db`
 - **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 수학 꺾쇠 `⟨p⟩`, 유니코드 위·아래첨자 `²`, `ᶜ`, `ₙ` 원형 보존)
-- **마스터 데이터 적재 현황 (`v2.3` 최종)**:
+- **마스터 데이터 적재 현황 (`v2.4` 최종)**:
   - `math_concepts`: **1,631건** (초·중·고 수학 개념 사전)
   - `math_concept_edges`: **3,446건** (상위 → 선수 개념 지식 그래프)
   - `math_problems`: **1,951건** (중학교 800 / 고등학교 950 / 대학교 201)
@@ -36,15 +36,16 @@
    - `category`는 총 11개 정제 영역으로 통일되어 있습니다. (`문자와 식`, `확률과 통계`, `고등심화(대수/미적분)`, `문자와 식(대수)`, `수와 연산`, `대학수학(미적분/선형대수)`, `대학수학(현대대수)`, `함수와 수열`, `기하`, `함수`, `미적분`)
    - 슬래시(`/`)가 포함된 영역명(`고등심화(대수/미적분)`, `대학수학(미적분/선형대수)`) 조회 시 URL Path 인코딩 차단을 피하기 위해 쿼리 파라미터 엔드포인트(`GET /api/trails/detail?category=...`)를 사용합니다.
    - `study_log_detail` 테이블은 오답노트 및 영역별 취약점 대시보드 조회 성능(`JOIN` 최소화)을 위해 `member_id` 컬럼을 의도적으로 포함(역정규화)했습니다.
-5. **챌린지 진행 원장 · 등급 불변식 및 잠금 순서**
+5. **챌린지 진행 원장 · 등급 불변식 및 커뮤니티 이미지 정리 규칙**
    - `challenge_progress_log`(`UNIQUE(participant_id, unit_key)`)과 `challenge_tier_log`(`UNIQUE(participant_id, tier)`)는 `INSERT IGNORE` 영향 행 수(1)일 때만 진행도·등급·공식 챌린지 크레딧 보상을 반영합니다.
    - 쓰기 경로의 행 잠금 순서는 교착 방지를 위해 항상 `challenge → challenge_participant → challenge_progress_log → challenge_tier_log` 순을 유지합니다.
+   - `community_image`는 글·댓글 삭제 시 파일 경로 유실을 막기 위해 `ON DELETE SET NULL`로 연결만 끊고, 주기적 배치(`CommunityImageCleanupJob`)가 디스크 파일과 DB 행을 함께 삭제합니다.
 6. **스키마 변경 시 데이터 보존 주의**
-   - `docs/schema.sql` 상단에는 기본 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장 시에는 `docs/migrations/004_admin.sql ~ 007_challenge_tier_streak.sql` 멱등 마이그레이션 파일로 점진 적용하며, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 순서(DDL → `005_payment.sql` → Python CSV 적재 → `clean_math_problems.sql`)를 지켜 수행합니다.
+   - `docs/schema.sql` 상단에는 기본 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장 시에는 `docs/migrations/004_admin.sql ~ 009_community_image.sql` 멱등 마이그레이션 파일로 점진 적용하며, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 순서(DDL → `005_payment.sql` → Python CSV 적재 → `clean_math_problems.sql`)를 지켜 수행합니다.
 
 ---
 
-## 🗺️ 3. 전체 ERD (기본 13개 + 결제 2개 + 챌린지 원장·등급 2개 = 총 17개 테이블)
+## 🗺️ 3. 전체 ERD (기본 13개 + 결제 2개 + 챌린지 2개 + 커뮤니티 확장 2개 = 총 19개 테이블)
 
 ```mermaid
 erDiagram
@@ -60,7 +61,9 @@ erDiagram
     member ||--o{ challenge : "creates"
     member ||--o{ challenge_participant : "joins"
     member ||--o{ board : "posts"
+    member ||--o{ board_like : "likes"
     member ||--o{ comment : "comments"
+    member ||--o{ community_image : "uploads"
     member ||--o{ ai_coaching_log : "receives"
     member ||--o{ ai_weekly_report : "receives"
     member ||--o| member_membership : "has"
@@ -76,6 +79,9 @@ erDiagram
     challenge_participant ||--o{ challenge_progress_log : "counts"
     challenge_participant ||--o{ challenge_tier_log : "reaches"
     board ||--o{ comment : "has"
+    board ||--o{ board_like : "liked_by"
+    board ||--o{ community_image : "attaches"
+    comment ||--o{ community_image : "attaches"
 ```
 
 _(참고: 이메일 인증번호 SHA-256 해시 저장용 `email_verification` 테이블은 비회원 가입·계정 복구 단계에서도 동작하는 독립 보조 테이블로 함께 운영됩니다.)_
@@ -98,7 +104,9 @@ _(참고: 이메일 인증번호 SHA-256 해시 저장용 `email_verification` �
 | **챌린지**      | `challenge_progress_log` | 챌린지 진행 원장 (`participant_id` + `unit_key` 유니크로 같은 단위 중복 집계 방지, `activity_date` 출석 캘린더, `source_detail_id`) — `006_challenge.sql`                                                                                                  | F1313                                 |
 | **챌린지**      | `challenge_tier_log`     | 챌린지 등급 도달 기록 (`participant_id` + `tier` 유니크, `BRONZE`/`SILVER`/`GOLD`/`MASTER`, `reached_at` NULL = 이관분, 알림·보상 훅 1회 보장) — `007_challenge_tier_streak.sql`                                                                           | F1313                                 |
 | **커뮤니티**    | `board`                  | 수학 질문방/풀이 공유 (`board_type`: `QUESTION`/`SOLUTION`/`FREE`, `problem_id` 태그, `is_hidden` 관리자 숨김, `is_notice` 공지)                                                                                                                           | F1314, F1319                          |
+| **커뮤니티**    | `board_like`             | 게시글 좋아요 (`board_id` + `member_id` UNIQUE `uk_board_like`, 인기순 정렬 · 내가 좋아요한 글 목록, 탈퇴 회원 좋아요 집계 제외) — `008_board_like.sql`                                                                                                    | F1314                                 |
 | **커뮤니티**    | `comment`                | 게시글 댓글 (`board_id`, `member_id`, `content`, `is_hidden` 관리자 숨김)                                                                                                                                                                                  | F1315, F1319                          |
+| **커뮤니티**    | `community_image`        | 글·댓글 첨부 이미지 메타데이터 (`file_name` UNIQUE, `storage_key`, `content_type`, `width`/`height`, `board_id`/`comment_id` `ON DELETE SET NULL`, `status`: `TEMP`/`ATTACHED`, `status_at` 배치 정리 기준) — `009_community_image.sql`                    | F1314~F1315                           |
 | **AI 심화**     | `ai_coaching_log`        | RAG 튜터 & Vision 손글씨 채점 로그 (`coaching_type`: `RAG_TUTOR`/`VISION_GRADING`, `traced_concept_ids` JSON, `partial_score`)                                                                                                                             | F1316~F1317                           |
 | **AI 심화**     | `ai_weekly_report`       | 주간 메타인지 리포트 (`weak_category`, `root_concept_id`, `summary_json` JSON, `ai_report_content`)                                                                                                                                                        | 주간 AI 리포트                        |
 | **결제/멤버십** | `member_membership`      | 회원별 멤버십 · AI 쿼터 (`member_id` PK/FK, `plan_type`: `FREE`/`PRO`, `pro_expires_at`, `ai_credits`, `daily_free_used`, `daily_usage_date`) — `005_payment.sql`                                                                                          | 토스페이먼츠 PRO · 공식 챌린지 크레딧 |
@@ -142,7 +150,7 @@ ORDER BY depth ASC, concept_id ASC;
 ### Case A. 로컬 DB를 처음 세팅하거나 `schema.sql`을 재실행하는 경우 (3분 완료)
 
 1. **최신 코드 받기**: `git pull origin main`
-2. **스키마 및 테이블 생성**: MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 기본·챌린지 원장·등급 테이블 생성)
+2. **스키마 및 테이블 생성**: MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 기본·챌린지·커뮤니티 좋아요/이미지 테이블 생성)
 3. **결제·멤버십 테이블 생성**: MySQL Workbench에서 `docs/migrations/005_payment.sql` 전체 실행 (`CREATE TABLE IF NOT EXISTS` 멱등 실행)
 4. **Python 패키지 설치**:
    ```bash
@@ -154,8 +162,8 @@ ORDER BY depth ASC, concept_id ASC;
    winpty python load_csv_to_mysql.py   # Windows Git Bash
    # python load_csv_to_mysql.py        # PowerShell / CMD / macOS
    ```
-6. **3~5차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행
-7. _(선택)_ 시연용 챌린지·커뮤니티·팔로우 샘플 데이터가 필요하면 `docs/dummy_data.sql` 실행
+6. **3~6차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 (`v2.4`)
+7. _(선택)_ 시연용 챌린지·커뮤니티·좋아요·팔로우 샘플 데이터가 필요하면 `docs/dummy_data.sql` 실행
 
 ### Case B. 기존 `v2.0` ~ `v2.3` DB를 이미 적재해 둔 경우 (10초 갱신 — 권장)
 
@@ -168,16 +176,19 @@ ORDER BY depth ASC, concept_id ASC;
    - `docs/migrations/005_payment.sql`
    - `docs/migrations/006_challenge.sql`
    - `docs/migrations/007_challenge_tier_streak.sql`
+   - `docs/migrations/008_board_like.sql`
+   - `docs/migrations/009_community_image.sql`
 
 ### ✅ 최종 정상 적재 확인 (공통)
 
 ```text
-=== DB 적재 최종 검증 (v2.4) ===
+=== DB 적재 최종 검증 (v2.5) ===
  - math_concepts: 1,631건
  - math_concept_edges: 3,446건
- - math_problems: 1,951건 (중학교 800 / 고등학교 950 / 대학교 201)
+ - math_problems: 1,951건 (중학교 800 / 고등학교 950 / 대학교 201 · v2.4 회귀 검증 0건)
  - 결제/멤버십 테이블: member_membership, payment_order 생성 확인
  - 챌린지 확장 테이블: challenge_progress_log, challenge_tier_log 및 006/007 컬럼 확인
+ - 커뮤니티 확장 테이블: board_like, community_image 생성 확인
 ```
 
 > _(참고: 기존 로컬 DB에 삭제 대상 문항의 테스트 풀이·AI 로그가 남아 있으면 FK 보호로 해당 문항만 삭제가 보류될 수 있으며, 해당 테스트 로그를 정리한 뒤 재실행하면 정확히 1,951건이 됩니다.)_
@@ -218,3 +229,11 @@ ORDER BY depth ASC, concept_id ASC;
 - **`007_challenge_tier_streak` (2026-12-14)**: 챌린지 등급 · 연속 풀기 확장 (`docs/migrations/007_challenge_tier_streak.sql`)
   - `chk_challenge_goal_type` CHECK 제약에 `STREAK_SOLVE`(N일 연속 문제 풀기) 추가
   - 등급 도달 기록 `challenge_tier_log`(`BRONZE`/`SILVER`/`GOLD`/`MASTER`, `UNIQUE(participant_id, tier)`) 신설 및 기존 참여 등급 이관
+- **`008_board_like` (2026-12-16)**: 커뮤니티 게시글 좋아요 테이블 신설 (`docs/migrations/008_board_like.sql`)
+  - `board_like`(`UNIQUE(board_id, member_id)`) 추가 및 인기순 정렬(`sort=likes`), 내가 좋아요한 글 조회 지원
+- **`009_community_image` (2026-12-18)**: 커뮤니티 글·댓글 이미지 첨부 테이블 신설 (`docs/migrations/009_community_image.sql`)
+  - `community_image`(`file_name` UNIQUE, `status`: `TEMP`/`ATTACHED`, `ON DELETE SET NULL`) 추가 및 미사용/삭제 이미지 자동 정리 배치 연동
+- **`v2.4` (2026-12-20)**: 대학수학·고등심화 ASCII 수식 및 화폐 `$` 충돌 6차 SQL 일괄 정제 (`clean_math_problems.sql`)
+  - KMMLU 누락 위·아래첨자 7건(`+4m²+`, `log₃(-n³+15n²...)`, `R³`, `a₀~a₁₀`, `m₁, m₂` 등) 개별 정제
+  - MMMLU 대학수학(`abstract_algebra`, `college_mathematics`) 및 고등심화 평문 ASCII 수식(`sqrt()`, `^`, `_`, 이중 첨자 `a_{i_k}`, 극한 `\lim`) KaTeX 일괄 정제
+  - MMMLU 화폐 달러(`$`)·이스케이프(`\$`)·퍼센트(`%`) KaTeX 충돌 8건 교정 (`question_odd_dollar`, `raw_sqrt` 포함 최종 0건 회귀 검증 통과)
