@@ -18,7 +18,9 @@ import com.ssafy.resolve.domain.study.mapper.StudyLogMapper;
 import com.ssafy.resolve.domain.study.util.AnswerGrader;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,9 +35,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class StudyLogService {
 
+    private static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
+
     private final StudyLogMapper studyLogMapper;
     private final ProblemMapper problemMapper;
     private final ChallengeProgressService challengeProgressService;
+    private final Clock clock;
 
     public List<StudyLogSummaryResponse> getMyLogs(Long memberId, LocalDate fromDate, LocalDate toDate) {
         return studyLogMapper.findLogsByMember(memberId, fromDate, toDate);
@@ -53,7 +58,7 @@ public class StudyLogService {
 
     @Transactional
     public Long createLog(Long memberId, StudyLogRequest request) {
-        LocalDate date = request.studyDate() != null ? request.studyDate() : LocalDate.now();
+        LocalDate date = request.studyDate() != null ? request.studyDate() : todayKst();
         String title = (request.title() == null || request.title().isBlank())
                 ? date + " 수학 학습"
                 : request.title().trim();
@@ -131,7 +136,7 @@ public class StudyLogService {
 
     @Transactional
     public DiagnosticSubmitResponse submitDiagnostic(Long memberId, DiagnosticSubmitRequest request) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = todayKst();
         StudyLog diagnosticLog = StudyLog.builder()
                 .memberId(memberId)
                 .studyDate(today)
@@ -204,7 +209,7 @@ public class StudyLogService {
         if (requestedLogId != null) {
             return getOwnedLog(memberId, requestedLogId).getLogId();
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = todayKst();
         StudyLog existing = studyLogMapper.findLatestByMemberAndDate(memberId, today);
         if (existing != null) {
             return existing.getLogId();
@@ -216,5 +221,9 @@ public class StudyLogService {
                 .build();
         studyLogMapper.insertLog(created);
         return created.getLogId();
+    }
+
+    private LocalDate todayKst() {
+        return LocalDate.now(clock.withZone(KOREA_ZONE));
     }
 }
