@@ -13,6 +13,7 @@ import { hasEmptySlot, useMathInsert } from '@/composables/useMathInsert'
 import ImageAttachButton from '@/components/board/ImageAttachButton.vue'
 import WriterLink from '@/components/board/WriterLink.vue'
 import FollowButton from '@/components/member/FollowButton.vue'
+import ReportModal from '@/components/report/ReportModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
 import { getAdminErrorMessage, getErrorMessage } from '@/utils/error'
@@ -130,6 +131,16 @@ defineExpose({ setWriterFollowed })
 
 // 관리자이고 남의 댓글이면 숨기기 / 숨김 해제 · 삭제를 보여 준다. (본인 댓글은 일반 수정 · 삭제)
 const canModerate = (comment) => auth.isAdmin && !isMine(comment)
+// 신고: 로그인한 일반 회원이 남의 보이는 댓글에만. (숨긴 댓글은 이미 관리자가 처리했다)
+const canReport = (comment) =>
+  auth.isLoggedIn && !auth.isAdmin && !isMine(comment) && !comment.hidden
+const reportTargetId = ref(null)
+const reportOpen = computed({
+  get: () => reportTargetId.value !== null,
+  set: (value) => {
+    if (!value) reportTargetId.value = null
+  },
+})
 
 // 관리자 삭제 확인 모달에 띄울 댓글
 const deleteTarget = ref(null)
@@ -327,6 +338,11 @@ async function remove(comment) {
               삭제
             </button>
           </span>
+          <span v-else-if="canReport(comment)" class="comment-actions">
+            <button type="button" class="link-btn" @click="reportTargetId = comment.commentId">
+              신고
+            </button>
+          </span>
         </div>
 
         <form
@@ -438,6 +454,7 @@ async function remove(comment) {
         </button>
       </template>
     </AppModal>
+    <ReportModal v-model:open="reportOpen" target-type="COMMENT" :target-id="reportTargetId" />
   </section>
 </template>
 
