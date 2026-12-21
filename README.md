@@ -47,9 +47,9 @@
 | 계층              | 기술 스택                                                                                                                                                                    |
 | :---------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Frontend**      | Vue 3 (Composition API), Vite, Pinia, Vue Router, Axios, KaTeX, DOMPurify, HTML5 Canvas (Pointer Events), SVG 인터랙티브 그래픽, Toss Payments SDK v2, YouTube Data API v3   |
-| **Backend**       | Java 17+, Spring Boot, Gradle, MyBatis, Spring Security / JWT, Google OAuth, JavaMailSender, RestClient (FastAPI · Toss Payments), Swagger, ImageIO/WebP · Scheduled Cleanup |
+| **Backend**       | Java 17+ (Gradle Toolchain: JDK 21), Spring Boot, Gradle, MyBatis, Spring Security / JWT, Google OAuth, JavaMailSender, RestClient (FastAPI · Toss Payments), Swagger, ImageIO/WebP · Scheduled Cleanup, KST `Clock` 통일 |
 | **AI Server**     | Python 3.11+, FastAPI (`v0.2.3`), Uvicorn, AsyncOpenAI / httpx (SSAFY GMS `gpt-5.4-mini` · `gemini-3.5-flash` → 공용 `gemini-gateway` → 개인 Gemini API 3중 폴백)            |
-| **Database**      | MySQL 8.4 (InnoDB, `utf8mb4`), Recursive CTE (`WITH RECURSIVE`), PyMySQL (총 19개 테이블)                                                                                    |
+| **Database**      | MySQL 8.4 (InnoDB, `utf8mb4`), Recursive CTE (`WITH RECURSIVE`), PyMySQL (총 19개 테이블 / 통합 DDL 기준 20개 테이블)                                                         |
 | **Data Pipeline** | Python (pandas, scikit-learn TF-IDF), SQL 6차 정제(`v2.4`), AI Hub / KMMLU / Orca-Math / MMMLU                                                                               |
 
 ---
@@ -82,7 +82,10 @@ resolve/
       ├── challenge_design.md           # 학습 습관 챌린지 상세 설계서 (진행 원장 · 등급 · 연속 기록 · §15 피드백)
       ├── design/community_image.md     # 커뮤니티 글 · 댓글 이미지 첨부 설계서
       ├── migrations/                   # 운영 DB 점진 반영 SQL (004_admin ~ 009_community_image)
-      └── schema.sql                    # MySQL 8.4 DDL (챌린지 · 커뮤니티 확장 테이블 포함)
+      ├── demo_seed.sql                 # 최종 발표·라이브 시연용 상태 세팅 SQL (@demo_member_id 변수 지정)
+      ├── generate_presentation.py      # 최종 발표 자료(PPTX) 자동 생성 스크립트
+      ├── ReSolve_Final_Presentation.pptx # 최종 발표 자료 (PPTX)
+      └── schema.sql                    # MySQL 8.4 DDL (챌린지 · 커뮤니티 · 결제/멤버십 통합 테이블 포함)
 ```
 
 ---
@@ -100,7 +103,7 @@ resolve/
 
 ### 1. 데이터베이스 구축 (MySQL 8.4)
 
-1. MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 기본·챌린지·커뮤니티 테이블 생성)
+1. MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 기본·챌린지·커뮤니티 테이블 생성 — 최신 통합 DDL은 결제/멤버십 2개 테이블 포함 20개 테이블 일괄 생성)
 2. 마스터 CSV 3종 일괄 적재:
    ```bash
    pip install pandas pymysql cryptography
@@ -109,7 +112,7 @@ resolve/
    ```
 3. SQL 일괄 정제 및 추가 마이그레이션 실행:
    - `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(최종 검증 `v2.4`: 개념 1,631 / 엣지 3,446 / 문제 1,951 · 회귀 검증 0건)_
-   - `docs/migrations/005_payment.sql` 실행 (결제·멤버십 테이블 2개 생성)
+   - `docs/migrations/005_payment.sql` 실행 (결제·멤버십 테이블 2개 생성 — 통합 `schema.sql`로 신규 구축 시 생략 가능)
    - 기존 DB 업데이트 시 `004_admin.sql` ~ `009_community_image.sql` 순서대로 실행 (모두 멱등 SQL)
 
 ### 2. AI 서버 실행 (FastAPI · `http://localhost:8000`)
@@ -124,7 +127,7 @@ python -m uvicorn app.main:app --reload --port 8000
 
 ### 3. 백엔드 실행 (Spring Boot · `http://localhost:8080`)
 
-`backend/src/main/resources/application-secret.yml`(Git 제외)에 MySQL 계정, JWT 시크릿, Google Client ID, SMTP 메일 설정, 토스페이먼츠 시크릿 키(`app.toss.secret-key`)를 입력한 뒤 실행합니다.
+`backend/src/main/resources/application-secret.yml`(Git 제외)에 MySQL 계정, JWT 시크릿, Google Client ID, SMTP 메일 설정, 토스페이먼츠 시크릿 키(`app.toss.secret-key`)를 입력한 뒤 실행합니다. _(Gradle Toolchain은 **JDK 21**을 요구합니다.)_
 
 ```bash
 cd backend
@@ -138,6 +141,12 @@ cd frontend
 npm install
 npm run dev
 ```
+
+### 5. 최종 발표 · 라이브 시연 시드 세팅 (선택)
+
+1. 웹(`http://localhost:5173`)에서 실제 시연에 사용할 계정을 회원가입(또는 Google 로그인)합니다.
+2. MySQL에서 `SELECT member_id, email, nickname FROM member;`로 생성된 계정의 `member_id`를 확인합니다.
+3. `docs/demo_seed.sql` 상단의 `SET @demo_member_id = 1;`을 본인 시연 계정의 `member_id`로 변경한 뒤 전체 실행하면 AI 무료 4/5 소진 상태 및 공식 챌린지 3/4 달성 상태가 즉시 세팅됩니다.
 
 ---
 
@@ -179,3 +188,6 @@ npm run dev
 - [학습 습관 챌린지 상세 설계서 (`docs/challenge_design.md`)](docs/challenge_design.md)
 - [커뮤니티 글 · 댓글 이미지 첨부 설계서 (`docs/design/community_image.md`)](docs/design/community_image.md)
 - [MySQL 8.4 DDL (`docs/schema.sql`)](docs/schema.sql)
+- [최종 발표 자료 (`docs/ReSolve_Final_Presentation.pptx`)](docs/ReSolve_Final_Presentation.pptx)
+- [발표 자료 생성 스크립트 (`docs/generate_presentation.py`)](docs/generate_presentation.py)
+- [최종 발표 · 라이브 시연 시드 SQL (`docs/demo_seed.sql`)](docs/demo_seed.sql)
