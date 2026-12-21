@@ -231,4 +231,32 @@ class ChallengeServiceCommandTest {
     void 없는_챌린지_삭제는_404() {
         assertThat(codeOf(() -> service.deleteChallenge(CREATOR, 99L))).isEqualTo(ErrorCode.CHALLENGE_NOT_FOUND);
     }
+
+    @Test
+    void 공식_개설은_상한을_보지_않고_관리자는_참여하지_않는다() {
+        when(mapper.findProblemCategories()).thenReturn(java.util.List.of("함수"));
+        when(mapper.countOpenCreatedBy(ME, TODAY)).thenReturn(99);
+        com.ssafy.resolve.domain.challenge.dto.ChallengeCreateRequest request =
+                new com.ssafy.resolve.domain.challenge.dto.ChallengeCreateRequest("공식 챌린지", null, "함수", 10, null,
+                        TODAY, TODAY.plusDays(6), null, null, null);
+
+        service.createOfficialChallenge(ME, request);
+
+        ArgumentCaptor<Challenge> captor = ArgumentCaptor.forClass(Challenge.class);
+        verify(mapper).insertChallenge(captor.capture());
+        assertThat(captor.getValue().isOfficial()).isTrue();
+        assertThat(captor.getValue().getCreatorId()).isEqualTo(ME);
+        verify(mapper, never()).insertParticipant(any());
+        verify(mapper, never()).countOpenCreatedBy(any(), any());
+    }
+
+    @Test
+    void 공식_개설도_입력_검증은_일반_개설과_같다() {
+        com.ssafy.resolve.domain.challenge.dto.ChallengeCreateRequest request =
+                new com.ssafy.resolve.domain.challenge.dto.ChallengeCreateRequest("공식", null, null, 10, null,
+                        TODAY.minusDays(1), TODAY.plusDays(6), null, null, null);
+        assertThat(codeOf(() -> service.createOfficialChallenge(ME, request)))
+                .isEqualTo(ErrorCode.INVALID_CHALLENGE_PERIOD);
+        verify(mapper, never()).insertChallenge(any());
+    }
 }

@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 결제 조회 (F1333). 조회만 한다: 환불 · 취소 · 크레딧 지급 같은 변경 쿼리는 두지 않는다.
+     매출 = 지금 DONE 인 주문의 금액 (승인일 기준), 취소 = CANCELED 주문 (취소일 기준). -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminPaymentMapper">
+
+    <resultMap id="paymentMap" type="AdminPaymentResponse">
+        <constructor>
+            <arg column="payment_id" javaType="java.lang.Long"/>
+            <arg column="order_id" javaType="java.lang.String"/>
+            <arg column="member_id" javaType="java.lang.Long"/>
+            <arg column="member_nickname" javaType="java.lang.String"/>
+            <arg column="member_email" javaType="java.lang.String"/>
+            <arg column="plan_code" javaType="java.lang.String"/>
+            <arg column="order_name" javaType="java.lang.String"/>
+            <arg column="amount" javaType="_int"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="method" javaType="java.lang.String"/>
+            <arg column="cancel_reason" javaType="java.lang.String"/>
+            <arg column="approved_at" javaType="java.time.LocalDateTime"/>
+            <arg column="canceled_at" javaType="java.time.LocalDateTime"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="totalMap" type="AdminPaymentTotal">
+        <constructor>
+            <arg column="amount" javaType="_long"/>
+            <arg column="orders" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="dailyMap" type="AdminPaymentDailyRow">
+        <constructor>
+            <arg column="stat_date" javaType="java.time.LocalDate"/>
+            <arg column="amount" javaType="_long"/>
+            <arg column="orders" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="planMap" type="AdminPlanRevenueRow">
+        <constructor>
+            <arg column="plan_code" javaType="java.lang.String"/>
+            <arg column="orders" javaType="_long"/>
+            <arg column="revenue" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="membershipMap" type="AdminMembershipRow">
+        <constructor>
+            <arg column="plan_type" javaType="java.lang.String"/>
+            <arg column="pro_expires_at" javaType="java.time.LocalDateTime"/>
+            <arg column="ai_credits" javaType="_int"/>
+            <arg column="daily_free_used" javaType="_int"/>
+            <arg column="daily_usage_date" javaType="java.time.LocalDate"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="searchWhere">
+        <where>
+            <if test="status != null">AND o.status = #{status}</if>
+            <if test="planCode != null">AND o.plan_code = #{planCode}</if>
+            <if test="memberId != null">AND o.member_id = #{memberId}</if>
+            <if test="from != null">AND o.created_at &gt;= #{from}</if>
+            <if test="to != null">AND o.created_at &lt; #{to}</if>
+            <if test="keyword != null">
+                AND (o.order_id = #{keyword}
+                     OR m.email LIKE CONCAT('%', #{keyword}, '%')
+                     OR m.nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="findAll" resultMap="paymentMap">
+        SELECT o.payment_id, o.order_id, o.member_id, m.nickname AS member_nickname, m.email AS member_email,
+               o.plan_code, o.order_name, o.amount, o.status, o.method, o.cancel_reason,
+               o.approved_at, o.canceled_at, o.created_at
+        FROM payment_order o
+        LEFT JOIN member m ON m.member_id = o.member_id
+        <include refid="searchWhere"/>
+        ORDER BY o.created_at DESC, o.payment_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        FROM payment_order o
+        LEFT JOIN member m ON m.member_id = o.member_id
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="sumPaid" resultMap="totalMap">
+        SELECT COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS orders
+        FROM payment_order
+        WHERE status = 'DONE' AND approved_at &gt;= #{from} AND approved_at &lt; #{to}
+    </select>
+
+    <select id="sumCanceled" resultMap="totalMap">
+        SELECT COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS orders
+        FROM payment_order
+        WHERE status = 'CANCELED' AND canceled_at &gt;= #{from} AND canceled_at &lt; #{to}
+    </select>
+
+    <select id="dailyPaid" resultMap="dailyMap">
+        SELECT DATE(approved_at) AS stat_date, COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS orders
+        FROM payment_order
+        WHERE status = 'DONE' AND approved_at &gt;= #{from} AND approved_at &lt; #{to}
+        GROUP BY DATE(approved_at)
+    </select>
+
+    <select id="dailyCanceled" resultMap="dailyMap">
+        SELECT DATE(canceled_at) AS stat_date, COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS orders
+        FROM payment_order
+        WHERE status = 'CANCELED' AND canceled_at &gt;= #{from} AND canceled_at &lt; #{to}
+        GROUP BY DATE(canceled_at)
+    </select>
+
+    <select id="revenueByPlan" resultMap="planMap">
+        SELECT plan_code, COUNT(*) AS orders, COALESCE(SUM(amount), 0) AS revenue
+        FROM payment_order
+        WHERE status = 'DONE' AND approved_at &gt;= #{from} AND approved_at &lt; #{to}
+        GROUP BY plan_code
+        ORDER BY revenue DESC, plan_code
+    </select>
+
+    <select id="countProActive" resultType="long">
+        SELECT COUNT(*) FROM member_membership WHERE plan_type = 'PRO' AND pro_expires_at &gt; #{now}
+    </select>
+
+    <select id="existsMember" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM member WHERE member_id = #{memberId})
+    </select>
+
+    <select id="findMembership" resultMap="membershipMap">
+        SELECT plan_type, pro_expires_at, ai_credits, daily_free_used, daily_usage_date
+        FROM member_membership
+        WHERE member_id = #{memberId}
+    </select>
+
+    <select id="sumPaidByMember" resultMap="totalMap">
+        SELECT COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS orders
+        FROM payment_order
+        WHERE member_id = #{memberId} AND status = 'DONE'
+    </select>
+</mapper>

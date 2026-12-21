@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 문제 데이터 관리 (F1320 목록 · 상세 · 활성 · 수정, F1326 오류 신고, F1327 품질 지표).
+     is_active 와 관계없이 모든 문제를 다룬다. 제출 수 · 정답률은 study_log_detail 기준 (idx_detail_problem). -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminProblemMapper">
+
+    <resultMap id="summaryMap" type="AdminProblemSummaryResponse">
+        <constructor>
+            <arg column="problem_id" javaType="java.lang.Long"/>
+            <arg column="problem_code" javaType="java.lang.String"/>
+            <arg column="school" javaType="java.lang.String"/>
+            <arg column="grade" javaType="java.lang.String"/>
+            <arg column="category" javaType="java.lang.String"/>
+            <arg column="problem_type" javaType="java.lang.String"/>
+            <arg column="difficulty" javaType="java.lang.String"/>
+            <arg column="concept_id" javaType="java.lang.Integer"/>
+            <arg column="concept_name" javaType="java.lang.String"/>
+            <arg column="active" javaType="_boolean"/>
+            <arg column="attempt_count" javaType="_long"/>
+            <arg column="correct_rate" javaType="java.lang.Double"/>
+            <arg column="pending_report_count" javaType="_long"/>
+            <arg column="report_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="detailMap" type="AdminProblemDetailResponse">
+        <constructor>
+            <arg column="problem_id" javaType="java.lang.Long"/>
+            <arg column="problem_code" javaType="java.lang.String"/>
+            <arg column="school" javaType="java.lang.String"/>
+            <arg column="grade" javaType="java.lang.String"/>
+            <arg column="semester" javaType="java.lang.String"/>
+            <arg column="category" javaType="java.lang.String"/>
+            <arg column="problem_type" javaType="java.lang.String"/>
+            <arg column="difficulty" javaType="java.lang.String"/>
+            <arg column="achievement_standard" javaType="java.lang.String"/>
+            <arg column="question_text" javaType="java.lang.String"/>
+            <arg column="choices" javaType="java.lang.String"/>
+            <arg column="answer" javaType="java.lang.String"/>
+            <arg column="solution" javaType="java.lang.String"/>
+            <arg column="concept_id" javaType="java.lang.Integer"/>
+            <arg column="concept_name" javaType="java.lang.String"/>
+            <arg column="active" javaType="_boolean"/>
+            <arg column="attempt_count" javaType="_long"/>
+            <arg column="correct_count" javaType="_long"/>
+            <arg column="pending_report_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="reporterMap" type="WriterResponse">
+        <constructor>
+            <arg column="reporter_id" javaType="java.lang.Long"/>
+            <arg column="reporter_nickname" javaType="java.lang.String"/>
+            <arg column="reporter_withdrawn" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="reportMap" type="AdminProblemReportResponse">
+        <constructor>
+            <arg column="problem_report_id" javaType="java.lang.Long"/>
+            <arg column="problem_id" javaType="java.lang.Long"/>
+            <arg column="problem_code" javaType="java.lang.String"/>
+            <arg column="problem_active" javaType="_boolean"/>
+            <arg resultMap="reporterMap" javaType="WriterResponse"/>
+            <arg column="reason" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="handled_by_nickname" javaType="java.lang.String"/>
+            <arg column="handled_at" javaType="java.time.LocalDateTime"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 문제별 제출 · 신고 집계. 바깥 쿼리에서 s / pr 로 LEFT JOIN 한다. -->
+    <sql id="statsJoin">
+        LEFT JOIN (SELECT d.problem_id, COUNT(*) AS attempts, SUM(d.is_correct) AS corrects
+                   FROM study_log_detail d
+                   GROUP BY d.problem_id) s ON s.problem_id = p.problem_id
+        LEFT JOIN (SELECT r.problem_id, COUNT(*) AS total, SUM(r.status = 'PENDING') AS pending
+                   FROM problem_report r
+                   GROUP BY r.problem_id) pr ON pr.problem_id = p.problem_id
+    </sql>
+
+    <sql id="summaryColumns">
+        p.problem_id, p.problem_code, p.school, p.grade, p.category, p.problem_type, p.difficulty,
+        p.concept_id, mc.name AS concept_name, p.is_active AS active,
+        COALESCE(s.attempts, 0) AS attempt_count,
+        CASE WHEN COALESCE(s.attempts, 0) = 0 THEN NULL ELSE ROUND(s.corrects * 100.0 / s.attempts, 1) END AS correct_rate,
+        COALESCE(pr.pending, 0) AS pending_report_count,
+        COALESCE(pr.total, 0) AS report_count
+    </sql>
+
+    <sql id="searchWhere">
+        <where>
+            <if test="school != null">AND p.school = #{school}</if>
+            <if test="grade != null">AND p.grade = #{grade}</if>
+            <if test="category != null">AND p.category = #{category}</if>
+            <if test="difficulty != null">AND p.difficulty = #{difficulty}</if>
+            <if test="problemType != null">AND p.problem_type = #{problemType}</if>
+            <if test="conceptId != null">AND p.concept_id = #{conceptId}</if>
+            <if test="active != null">AND p.is_active = #{active}</if>
+            <if test="reported != null and reported">
+                AND EXISTS (SELECT 1 FROM problem_report r2 WHERE r2.problem_id = p.problem_id AND r2.status = 'PENDING')
+            </if>
+            <if test="keyword != null">
+                AND (p.problem_code LIKE CONCAT('%', #{keyword}, '%')
+                     OR p.question_text LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="findAll" resultMap="summaryMap">
+        SELECT <include refid="summaryColumns"/>
+        FROM math_problems p
+        JOIN math_concepts mc ON mc.concept_id = p.concept_id
+        <include refid="statsJoin"/>
+        <include refid="searchWhere"/>
+        ORDER BY p.problem_id
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        FROM math_problems p
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="findDetailById" resultMap="detailMap">
+        SELECT p.problem_id, p.problem_code, p.school, p.grade, p.semester, p.category, p.problem_type,
+               p.difficulty, p.achievement_standard, p.question_text, p.choices, p.answer, p.solution,
+               p.concept_id, mc.name AS concept_name, p.is_active AS active,
+               (SELECT COUNT(*) FROM study_log_detail d WHERE d.problem_id = p.problem_id) AS attempt_count,
+               (SELECT COUNT(*) FROM study_log_detail d WHERE d.problem_id = p.problem_id AND d.is_correct = 1)
+                   AS correct_count,
+               (SELECT COUNT(*) FROM problem_report r WHERE r.problem_id = p.problem_id AND r.status = 'PENDING')
+                   AS pending_report_count
+        FROM math_problems p
+        JOIN math_concepts mc ON mc.concept_id = p.concept_id
+        WHERE p.problem_id = #{problemId}
+    </select>
+
+    <update id="updateActive">
+        UPDATE math_problems SET is_active = #{active} WHERE problem_id = #{problemId}
+    </update>
+
+    <update id="updateContent">
+        UPDATE math_problems
+        SET question_text = #{questionText}, choices = #{choices}, answer = #{answer}, solution = #{solution}
+        WHERE problem_id = #{problemId}
+    </update>
+
+    <select id="findLowAccuracy" resultMap="summaryMap">
+        SELECT <include refid="summaryColumns"/>
+        FROM math_problems p
+        JOIN math_concepts mc ON mc.concept_id = p.concept_id
+        <include refid="statsJoin"/>
+        WHERE s.attempts &gt;= #{minAttempts}
+          AND s.corrects * 100.0 / s.attempts &lt; #{maxCorrectRate}
+        ORDER BY s.corrects / s.attempts, s.attempts DESC, p.problem_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="findMostReported" resultMap="summaryMap">
+        SELECT <include refid="summaryColumns"/>
+        FROM math_problems p
+        JOIN math_concepts mc ON mc.concept_id = p.concept_id
+        <include refid="statsJoin"/>
+        WHERE pr.total &gt; 0
+        ORDER BY pr.total DESC, pr.pending DESC, p.problem_id
+        LIMIT #{limit}
+    </select>
+
+    <sql id="reportColumns">
+        r.problem_report_id, r.problem_id, p.problem_code, p.is_active AS problem_active,
+        r.reason, r.status, r.handled_at, r.created_at,
+        rm.member_id AS reporter_id,
+        CASE WHEN rm.status = 'INACTIVE' THEN '탈퇴한 회원' ELSE rm.nickname END AS reporter_nickname,
+        (rm.status = 'INACTIVE') AS reporter_withdrawn,
+        hm.nickname AS handled_by_nickname
+    </sql>
+
+    <sql id="reportFrom">
+        FROM problem_report r
+        JOIN math_problems p ON p.problem_id = r.problem_id
+        JOIN member rm ON rm.member_id = r.reporter_id
+        LEFT JOIN member hm ON hm.member_id = r.handled_by
+    </sql>
+
+    <sql id="reportWhere">
+        <where>
+            <if test="status != null">AND r.status = #{status}</if>
+            <if test="problemId != null">AND r.problem_id = #{problemId}</if>
+        </where>
+    </sql>
+
+    <!-- 대기 중은 오래된 순(먼저 들어온 것부터), 그 밖은 최신순 -->
+    <select id="findReports" resultMap="reportMap">
+        SELECT <include refid="reportColumns"/>
+        <include refid="reportFrom"/>
+        <include refid="reportWhere"/>
+        <choose>
+            <when test="status == 'PENDING'">ORDER BY r.created_at, r.problem_report_id</when>
+            <otherwise>ORDER BY r.created_at DESC, r.problem_report_id DESC</otherwise>
+        </choose>
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countReports" resultType="long">
+        SELECT COUNT(*) FROM problem_report r
+        <include refid="reportWhere"/>
+    </select>
+
+    <select id="findReportById" resultMap="reportMap">
+        SELECT <include refid="reportColumns"/>
+        <include refid="reportFrom"/>
+        WHERE r.problem_report_id = #{problemReportId}
+    </select>
+
+    <update id="handleReport">
+        UPDATE problem_report
+        SET status = #{status}, handled_by = #{adminId}, handled_at = #{handledAt}
+        WHERE problem_report_id = #{problemReportId} AND status = 'PENDING'
+    </update>
+</mapper>

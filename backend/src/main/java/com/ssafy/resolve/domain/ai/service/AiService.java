@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.resolve.domain.ai.dto.AiCallType;
 import com.ssafy.resolve.domain.ai.dto.AiCoachingLog;
 import com.ssafy.resolve.domain.ai.dto.AiCoachingLogResponse;
 import com.ssafy.resolve.domain.ai.dto.AiCoachingLogRow;
@@ -59,6 +60,7 @@ public class AiService {
     private final WrongNoteMapper wrongNoteMapper;
     private final ObjectMapper objectMapper;
     private final PaymentService paymentService;
+    private final AiCallRecorder aiCallRecorder;
 
     /**
      * 1. 선수 개념 역추적 RAG 튜터 진단 호출 및 로그 저장
@@ -73,7 +75,7 @@ public class AiService {
         payload.put("submitted_answer", cleanOptionalString(request.submittedAnswer()));
         payload.put("student_question", cleanOptionalString(request.studentQuestion()));
 
-        FastApiDtos.TutorResponse aiRes = callTutorEndpoint(payload);
+        FastApiDtos.TutorResponse aiRes = callTutorEndpoint(memberId, payload);
 
         List<Integer> tracedIds = aiRes.tracedConceptIds() != null ? aiRes.tracedConceptIds() : List.of();
         AiCoachingLog logEntity = AiCoachingLog.builder()
@@ -147,7 +149,7 @@ public class AiService {
         };
         multipartBody.add("image", new HttpEntity<>(fileResource, fileHeaders));
 
-        FastApiDtos.VisionResponse aiRes = callVisionEndpoint(multipartBody);
+        FastApiDtos.VisionResponse aiRes = callVisionEndpoint(memberId, multipartBody);
 
         List<Integer> tracedIds = aiRes.tracedConceptIds() != null ? aiRes.tracedConceptIds() : List.of();
         AiCoachingLog logEntity = AiCoachingLog.builder()
@@ -188,7 +190,7 @@ public class AiService {
                 "member_id", memberId,
                 "days", days
         );
-        FastApiDtos.WeeklyReportResponse aiRes = callWeeklyReportEndpoint(payload);
+        FastApiDtos.WeeklyReportResponse aiRes = callWeeklyReportEndpoint(memberId, payload);
 
         LocalDate weekStart = LocalDate.parse(aiRes.weekStartDate());
         LocalDate weekEnd = LocalDate.parse(aiRes.weekEndDate());
@@ -250,14 +252,16 @@ public class AiService {
         return toWeeklyReportResponse(row, null);
     }
 
-    private FastApiDtos.TutorResponse callTutorEndpoint(Map<String, Object> payload) {
+    private FastApiDtos.TutorResponse callTutorEndpoint(Long memberId, Map<String, Object> payload) {
         try {
-            FastApiDtos.TutorResponse response = aiServerRestClient.post()
-                    .uri("/api/ai/tutor/diagnose")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(payload)
-                    .retrieve()
-                    .body(FastApiDtos.TutorResponse.class);
+            FastApiDtos.TutorResponse response = aiCallRecorder.call(memberId, AiCallType.RAG_TUTOR,
+                    () -> aiServerRestClient.post()
+                            .uri("/api/ai/tutor/diagnose")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(payload)
+                            .retrieve()
+                            .body(FastApiDtos.TutorResponse.class),
+                    FastApiDtos.TutorResponse::usedModel);
             if (response == null) {
                 throw new BusinessException(ErrorCode.AI_SERVER_ERROR);
             }
@@ -274,14 +278,16 @@ public class AiService {
         }
     }
 
-    private FastApiDtos.VisionResponse callVisionEndpoint(MultiValueMap<String, Object> multipartBody) {
+    private FastApiDtos.VisionResponse callVisionEndpoint(Long memberId, MultiValueMap<String, Object> multipartBody) {
         try {
-            FastApiDtos.VisionResponse response = aiServerRestClient.post()
-                    .uri("/api/ai/vision/grade")
-                    .contentType(MediaType.MULTIPART_FORM_DATA)
-                    .body(multipartBody)
-                    .retrieve()
-                    .body(FastApiDtos.VisionResponse.class);
+            FastApiDtos.VisionResponse response = aiCallRecorder.call(memberId, AiCallType.VISION_GRADING,
+                    () -> aiServerRestClient.post()
+                            .uri("/api/ai/vision/grade")
+                            .contentType(MediaType.MULTIPART_FORM_DATA)
+                            .body(multipartBody)
+                            .retrieve()
+                            .body(FastApiDtos.VisionResponse.class),
+                    FastApiDtos.VisionResponse::usedModel);
             if (response == null) {
                 throw new BusinessException(ErrorCode.AI_SERVER_ERROR);
             }
@@ -301,14 +307,16 @@ public class AiService {
         }
     }
 
-    private FastApiDtos.WeeklyReportResponse callWeeklyReportEndpoint(Map<String, Object> payload) {
+    private FastApiDtos.WeeklyReportResponse callWeeklyReportEndpoint(Long memberId, Map<String, Object> payload) {
         try {
-            FastApiDtos.WeeklyReportResponse response = aiServerRestClient.post()
-                    .uri("/api/ai/report/weekly")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(payload)
-                    .retrieve()
-                    .body(FastApiDtos.WeeklyReportResponse.class);
+            FastApiDtos.WeeklyReportResponse response = aiCallRecorder.call(memberId, AiCallType.WEEKLY_REPORT,
+                    () -> aiServerRestClient.post()
+                            .uri("/api/ai/report/weekly")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(payload)
+                            .retrieve()
+                            .body(FastApiDtos.WeeklyReportResponse.class),
+                    FastApiDtos.WeeklyReportResponse::usedModel);
             if (response == null) {
                 throw new BusinessException(ErrorCode.AI_SERVER_ERROR);
             }

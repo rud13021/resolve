@@ -8,7 +8,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyMap;
 
+import com.ssafy.resolve.domain.admin.dto.AdminActionType;
 import com.ssafy.resolve.domain.admin.dto.AdminMemberDetailResponse;
 import com.ssafy.resolve.domain.admin.dto.AdminMemberStatusRequest;
 import com.ssafy.resolve.domain.admin.mapper.AdminMemberMapper;
@@ -33,12 +35,14 @@ class AdminMemberServiceTest {
 
     private AdminMemberMapper mapper;
     private AdminMemberService service;
+    private AdminAuditService audit;
 
     @BeforeEach
     void setUp() {
         mapper = mock(AdminMemberMapper.class);
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-        service = new AdminMemberService(mapper, clock);
+        audit = mock(AdminAuditService.class);
+        service = new AdminMemberService(mapper, audit, clock);
     }
 
     private static AdminMemberDetailResponse member(Long id, String role, String status) {
@@ -122,6 +126,8 @@ class AdminMemberServiceTest {
         service.changeStatus(ADMIN_ID, MEMBER_ID, suspend("  욕설 게시글 반복  "));
 
         verify(mapper).suspend(MEMBER_ID, "욕설 게시글 반복", NOW, ADMIN_ID);
+        verify(audit).record(ADMIN_ID, AdminActionType.MEMBER_SUSPEND, MEMBER_ID,
+                AdminAuditService.detail("reason", "욕설 게시글 반복"));
     }
 
     @Test
@@ -133,6 +139,9 @@ class AdminMemberServiceTest {
 
         verify(mapper).activate(MEMBER_ID);
         verify(mapper, never()).suspend(anyLong(), any(), any(), any());
+        // 해제 사유는 회원 정보에는 남기지 않고 활동 로그에만 남긴다
+        verify(audit).record(ADMIN_ID, AdminActionType.MEMBER_UNSUSPEND, MEMBER_ID,
+                AdminAuditService.detail("previousReason", "사유", "reason", "무시되는 사유"));
     }
 
     @Test
@@ -142,6 +151,7 @@ class AdminMemberServiceTest {
 
         assertThat(service.changeStatus(ADMIN_ID, MEMBER_ID, suspend("새 사유"))).isEqualTo(suspended);
         verify(mapper, never()).suspend(anyLong(), any(), any(), any());
+        verify(audit, never()).record(any(), any(AdminActionType.class), any(), anyMap());
     }
 
     @Test
