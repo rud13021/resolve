@@ -10,6 +10,7 @@ import WriterLink from '@/components/board/WriterLink.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import MathContent from '@/components/common/MathContent.vue'
 import FollowButton from '@/components/member/FollowButton.vue'
+import ReportModal from '@/components/report/ReportModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
 import { getAdminErrorMessage, getErrorMessage } from '@/utils/error'
@@ -31,6 +32,9 @@ const isMine = computed(
 )
 // 관리자이고 남의 글이면 숨기기 · 관리자 삭제만 보여 준다. (관리자도 남의 글은 수정하지 않는다)
 const showAdminActions = computed(() => !!board.value && auth.isAdmin && !isMine.value)
+// 신고: 로그인한 일반 회원이 남의 글을 볼 때만. (관리자는 바로 숨길 수 있으므로 신고 버튼을 두지 않는다)
+const canReport = computed(() => !!board.value && auth.isLoggedIn && !auth.isAdmin && !isMine.value)
+const reportOpen = ref(false)
 
 /**
  * 확인 모달에 띄울 작업. null 이면 닫힌 상태.
@@ -248,6 +252,9 @@ function goBack() {
             삭제(관리자)
           </button>
         </footer>
+        <footer v-else-if="canReport" class="post-actions">
+          <button type="button" class="btn btn-secondary" @click="reportOpen = true">신고</button>
+        </footer>
       </article>
 
       <div class="card">
@@ -259,6 +266,13 @@ function goBack() {
         />
       </div>
     </template>
+
+    <ReportModal
+      v-if="board"
+      v-model:open="reportOpen"
+      target-type="BOARD"
+      :target-id="board.boardId"
+    />
 
     <AppModal v-model:open="confirmOpen" :title="pending?.title ?? ''">
       <p class="confirm-message">{{ pending?.message }}</p>

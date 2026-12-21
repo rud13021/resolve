@@ -1,11 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 import HomeView from '@/views/HomeView.vue'
+
+/** 관리자 화면 공통 meta. layout: 'admin' 이면 App.vue 가 일반 헤더 · 푸터 대신 AdminLayout 을 렌더링한다. */
+const ADMIN_META = { requiresAuth: true, requiresAdmin: true, layout: 'admin' }
 
 /**
  * meta.requiresAuth: true  → 로그인 필요 (없으면 로그인 페이지로)
  * meta.guestOnly: true     → 비로그인 전용 (로그인 상태면 홈으로)
- * meta.requiresAdmin: true → 관리자 전용 (관리자가 아니면 홈으로. 화면 보호용이고 실제 권한은 서버가 확인한다)
+ * meta.requiresAdmin: true → 관리자 전용 (관리자가 아니면 홈으로 + 토스트. 화면 보호용이고 실제 권한은 서버가 확인한다)
+ * meta.layout: 'admin'     → 관리자 레이아웃 (App.vue)
  * 각 화면은 담당자가 구현하면서 placeholder 를 교체한다.
  */
 const router = createRouter({
@@ -155,10 +160,98 @@ const router = createRouter({
     },
     // 관리자 (김영효)
     {
-      path: '/admin/boards',
-      name: 'admin-boards',
-      component: () => import('@/views/admin/AdminBoardListView.vue'),
-      meta: { requiresAuth: true, requiresAdmin: true },
+      // 관리자 화면: 일반 헤더 · 푸터 대신 AdminLayout (App.vue 가 meta.layout 을 본다). 모두 lazy-load
+      path: '/admin',
+      children: [
+        {
+          path: '',
+          name: 'admin-dashboard',
+          component: () => import('@/views/admin/AdminDashboardView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '대시보드' },
+        },
+        {
+          path: 'members',
+          name: 'admin-members',
+          component: () => import('@/views/admin/AdminMemberListView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '회원 관리' },
+        },
+        {
+          path: 'boards',
+          name: 'admin-boards',
+          component: () => import('@/views/admin/AdminBoardListView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '커뮤니티 관리' },
+        },
+        {
+          // 공지 작성은 일반 글쓰기 폼을 그대로 쓴다. (BoardFormView 가 라우트 이름으로 공지 모드를 켠다)
+          path: 'boards/notice/new',
+          name: 'admin-notice-new',
+          component: () => import('@/views/community/BoardFormView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '공지 작성' },
+        },
+        {
+          path: 'reports',
+          name: 'admin-reports',
+          component: () => import('@/views/admin/AdminReportListView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '신고 처리' },
+        },
+        {
+          // 탭(tab 쿼리): 문제 목록 · 오류 신고 · 품질 지표
+          path: 'problems',
+          name: 'admin-problems',
+          component: () => import('@/views/admin/AdminProblemListView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '문제 관리' },
+        },
+        {
+          path: 'problems/:problemId(\\d+)/edit',
+          name: 'admin-problem-edit',
+          component: () => import('@/views/admin/AdminProblemEditView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '문제 수정' },
+        },
+        {
+          path: 'ai',
+          name: 'admin-ai',
+          component: () => import('@/views/admin/AdminAiView.vue'),
+          meta: { ...ADMIN_META, adminTitle: 'AI 모니터링' },
+        },
+        {
+          path: 'learning',
+          name: 'admin-learning',
+          component: () => import('@/views/admin/AdminLearningView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '학습 통계' },
+        },
+        {
+          path: 'challenges',
+          name: 'admin-challenges',
+          component: () => import('@/views/admin/AdminChallengeListView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '챌린지 관리' },
+        },
+        {
+          // 공식 챌린지 개설은 일반 챌린지 폼을 그대로 쓴다. (ChallengeFormView 가 라우트 이름으로 공식 모드를 켠다)
+          path: 'challenges/new',
+          name: 'admin-challenge-new',
+          component: () => import('@/views/challenge/ChallengeFormView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '공식 챌린지 개설' },
+        },
+        {
+          path: 'payments',
+          name: 'admin-payments',
+          component: () => import('@/views/admin/AdminPaymentListView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '결제 조회' },
+        },
+        {
+          // 탭(tab 쿼리): 공지 배너 · 금칙어
+          path: 'operations',
+          name: 'admin-operations',
+          component: () => import('@/views/admin/AdminOperationsView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '운영 도구' },
+        },
+        {
+          path: 'audit-logs',
+          name: 'admin-audit-logs',
+          component: () => import('@/views/admin/AdminAuditLogListView.vue'),
+          meta: { ...ADMIN_META, adminTitle: '활동 로그' },
+        },
+      ],
     },
     // 3분 개념 진단 (최경환)
     {
@@ -213,6 +306,7 @@ router.beforeEach((to) => {
     return { name: 'login', query: { redirect: to.fullPath, reason } }
   }
   if (to.meta.requiresAdmin && !auth.isAdmin) {
+    useToastStore().error('관리자만 접근할 수 있습니다.')
     return { name: 'home' }
   }
   if (to.meta.guestOnly && auth.isLoggedIn) {

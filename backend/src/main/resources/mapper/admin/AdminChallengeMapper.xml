@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 챌린지 관리 (F1320). 단계(phase)는 공개 API 와 같이 오늘(KST)과 기간으로 계산한다. -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminChallengeMapper">
+
+    <resultMap id="summaryMap" type="AdminChallengeSummaryResponse">
+        <constructor>
+            <arg column="challenge_id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="creator_id" javaType="java.lang.Long"/>
+            <arg column="creator_nickname" javaType="java.lang.String"/>
+            <arg column="official" javaType="_boolean"/>
+            <arg column="goal_type" javaType="java.lang.String"/>
+            <arg column="category" javaType="java.lang.String"/>
+            <arg column="target_count" javaType="_int"/>
+            <arg column="start_date" javaType="java.time.LocalDate"/>
+            <arg column="end_date" javaType="java.time.LocalDate"/>
+            <arg column="phase" javaType="java.lang.String"/>
+            <arg column="in_progress_count" javaType="_long"/>
+            <arg column="completed_count" javaType="_long"/>
+            <arg column="dropped_count" javaType="_long"/>
+            <arg column="participant_count" javaType="_long"/>
+            <arg column="completion_rate" javaType="java.lang.Double"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="summarySelect">
+        SELECT c.challenge_id, c.title, c.creator_id, m.nickname AS creator_nickname, c.is_official AS official,
+               c.goal_type, c.category, c.target_count, c.start_date, c.end_date,
+               CASE WHEN c.start_date &gt; #{today} THEN 'upcoming'
+                    WHEN c.end_date &lt; #{today} THEN 'ended'
+                    ELSE 'ongoing' END                                        AS phase,
+               COALESCE(p.in_progress, 0)                                     AS in_progress_count,
+               COALESCE(p.completed, 0)                                       AS completed_count,
+               COALESCE(p.dropped, 0)                                         AS dropped_count,
+               COALESCE(p.in_progress, 0) + COALESCE(p.completed, 0)          AS participant_count,
+               ROUND(p.completed * 100.0 / NULLIF(p.in_progress + p.completed, 0), 1) AS completion_rate,
+               c.created_at
+        FROM challenge c
+        LEFT JOIN member m ON m.member_id = c.creator_id
+        LEFT JOIN (SELECT challenge_id,
+                          SUM(status = 'IN_PROGRESS') AS in_progress,
+                          SUM(status = 'COMPLETED')   AS completed,
+                          SUM(status = 'DROPPED')     AS dropped
+                   FROM challenge_participant
+                   GROUP BY challenge_id) p ON p.challenge_id = c.challenge_id
+    </sql>
+
+    <sql id="searchWhere">
+        <where>
+            <choose>
+                <when test="phase == 'upcoming'">AND c.start_date &gt; #{today}</when>
+                <when test="phase == 'ended'">AND c.end_date &lt; #{today}</when>
+                <when test="phase == 'ongoing'">AND c.start_date &lt;= #{today} AND c.end_date &gt;= #{today}</when>
+            </choose>
+            <if test="official != null">AND c.is_official = #{official}</if>
+            <if test="keyword != null">
+                AND (c.title LIKE CONCAT('%', #{keyword}, '%')
+                     OR c.creator_id IN (SELECT member_id FROM member WHERE nickname LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+    </sql>
+
+    <select id="findAll" resultMap="summaryMap">
+        <include refid="summarySelect"/>
+        <include refid="searchWhere"/>
+        ORDER BY c.challenge_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM challenge c
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="findSummaryById" resultMap="summaryMap">
+        <include refid="summarySelect"/>
+        WHERE c.challenge_id = #{challengeId}
+    </select>
+
+    <update id="updateEndDate">
+        UPDATE challenge SET end_date = #{endDate} WHERE challenge_id = #{challengeId}
+    </update>
+</mapper>

@@ -19,6 +19,7 @@ import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.domain.moderation.service.BannedWordService;
 import com.ssafy.resolve.global.common.PageResponse;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
@@ -47,7 +48,8 @@ class BoardLikeServiceTest {
         boardLikeMapper = mock(BoardLikeMapper.class);
         memberService = mock(MemberService.class);
         BoardService boardService = new BoardService(boardMapper, mock(CommentMapper.class), memberService,
-                mock(FollowMapper.class), mock(CommunityImageService.class));
+                mock(FollowMapper.class), mock(CommunityImageService.class),
+                mock(BannedWordService.class));
         boardLikeService = new BoardLikeService(boardLikeMapper, boardService, memberService);
     }
 

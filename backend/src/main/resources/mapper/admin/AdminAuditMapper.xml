@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 활동 로그 (F1330 · F1331). admin_id · target_id 는 FK 가 없어 관리자 · 대상이 지워져도 남는다. -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminAuditMapper">
+
+    <resultMap id="logRowMap" type="AdminAuditLogRow">
+        <constructor>
+            <arg column="log_id" javaType="java.lang.Long"/>
+            <arg column="admin_id" javaType="java.lang.Long"/>
+            <arg column="admin_nickname" javaType="java.lang.String"/>
+            <arg column="action_type" javaType="java.lang.String"/>
+            <arg column="target_type" javaType="java.lang.String"/>
+            <arg column="target_id" javaType="java.lang.Long"/>
+            <arg column="detail" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="activityMap" type="AdminActivityResponse">
+        <constructor>
+            <arg column="type" javaType="java.lang.String"/>
+            <arg column="occurred_at" javaType="java.time.LocalDateTime"/>
+            <arg column="member_id" javaType="java.lang.Long"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="action_type" javaType="java.lang.String"/>
+            <arg column="target_type" javaType="java.lang.String"/>
+            <arg column="target_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="ownerMap" type="AdminContentOwner">
+        <constructor>
+            <arg column="writer_id" javaType="java.lang.Long"/>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insert" parameterType="AdminActionLog">
+        INSERT INTO admin_action_log (admin_id, action_type, target_type, target_id, detail)
+        VALUES (#{adminId}, #{actionType}, #{targetType}, #{targetId}, #{detail})
+    </insert>
+
+    <sql id="logColumns">
+        l.log_id, l.admin_id, a.nickname AS admin_nickname, l.action_type, l.target_type, l.target_id,
+        CAST(l.detail AS CHAR) AS detail, l.created_at
+    </sql>
+
+    <sql id="logWhere">
+        <where>
+            <if test="adminId != null">AND l.admin_id = #{adminId}</if>
+            <if test="actionType != null">AND l.action_type = #{actionType}</if>
+            <if test="targetType != null">AND l.target_type = #{targetType}</if>
+            <if test="targetId != null">AND l.target_id = #{targetId}</if>
+            <if test="from != null">AND l.created_at &gt;= #{from}</if>
+            <if test="to != null">AND l.created_at &lt; #{to}</if>
+        </where>
+    </sql>
+
+    <select id="findAll" parameterType="AdminAuditSearchCondition" resultMap="logRowMap">
+        SELECT <include refid="logColumns"/>
+        FROM admin_action_log l
+        LEFT JOIN member a ON a.member_id = l.admin_id
+        <include refid="logWhere"/>
+        ORDER BY l.created_at DESC, l.log_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" parameterType="AdminAuditSearchCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM admin_action_log l
+        <include refid="logWhere"/>
+    </select>
+
+    <select id="findMemberHistory" resultMap="logRowMap">
+        SELECT <include refid="logColumns"/>
+        FROM admin_action_log l
+        LEFT JOIN member a ON a.member_id = l.admin_id
+        WHERE (l.target_type = 'MEMBER' AND l.target_id = #{memberId})
+           OR (l.target_type IN ('BOARD', 'COMMENT')
+               AND l.action_type NOT IN ('NOTICE_SET', 'NOTICE_UNSET', 'NOTICE_CREATE')
+               AND JSON_EXTRACT(l.detail, '$.writerId') = #{memberId})
+        ORDER BY l.created_at DESC, l.log_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="existsMember" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM member WHERE member_id = #{memberId})
+    </select>
+
+    <select id="findRecentActivities" resultMap="activityMap">
+        SELECT t.type, t.occurred_at, t.member_id, t.nickname, t.action_type, t.target_type, t.target_id
+        FROM ((SELECT 'SIGNUP' AS type, m.created_at AS occurred_at, m.member_id, m.nickname,
+                      NULL AS action_type, NULL AS target_type, NULL AS target_id, m.member_id AS sort_id
+               FROM member m
+               ORDER BY m.created_at DESC, m.member_id DESC
+               LIMIT #{limit})
+              UNION ALL
+              (SELECT 'ADMIN_ACTION', l.created_at, l.admin_id, a.nickname,
+                      l.action_type, l.target_type, l.target_id, l.log_id
+               FROM admin_action_log l
+               LEFT JOIN member a ON a.member_id = l.admin_id
+               ORDER BY l.created_at DESC, l.log_id DESC
+               LIMIT #{limit})) t
+        ORDER BY t.occurred_at DESC, t.sort_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findBoardOwner" resultMap="ownerMap">
+        SELECT b.member_id AS writer_id, b.board_id, b.title
+        FROM board b
+        WHERE b.board_id = #{boardId}
+    </select>
+
+    <select id="findCommentOwner" resultMap="ownerMap">
+        SELECT c.member_id AS writer_id, c.board_id, b.title
+        FROM comment c
+        JOIN board b ON b.board_id = c.board_id
+        WHERE c.comment_id = #{commentId}
+    </select>
+</mapper>

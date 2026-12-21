@@ -15,6 +15,7 @@ import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.domain.moderation.service.BannedWordService;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
 import java.util.List;
@@ -33,7 +34,8 @@ class BoardServiceFeedTest {
     void setUp() {
         boardMapper = mock(BoardMapper.class);
         boardService = new BoardService(boardMapper, mock(CommentMapper.class), mock(MemberService.class),
-                mock(FollowMapper.class), mock(CommunityImageService.class));
+                mock(FollowMapper.class), mock(CommunityImageService.class),
+                mock(BannedWordService.class));
         when(boardMapper.findAll(any())).thenReturn(List.of());
     }
 
@@ -77,7 +79,8 @@ class BoardServiceFeedTest {
 
         boardMapper = mock(BoardMapper.class);
         boardService = new BoardService(boardMapper, mock(CommentMapper.class), mock(MemberService.class),
-                mock(FollowMapper.class), mock(CommunityImageService.class));
+                mock(FollowMapper.class), mock(CommunityImageService.class),
+                mock(BannedWordService.class));
         boardService.getBoards(BoardType.FREE, 3L, "적분", true, " LIKES ", 1L, 0, 20);
         BoardSearchCondition condition = capturedCondition();
         assertThat(condition.sort()).isEqualTo("likes");

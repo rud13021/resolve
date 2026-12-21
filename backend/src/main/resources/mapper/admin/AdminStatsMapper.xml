@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 통계 (F1321). COUNT 집계만 한다. 일별 쿼리는 [from, to) 를 날짜별로 묶는다. (0 건인 날은 서비스가 채운다) -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminStatsMapper">
+
+    <resultMap id="dailyCountMap" type="AdminDailyCount">
+        <constructor>
+            <arg column="stat_date" javaType="java.time.LocalDate"/>
+            <arg column="cnt" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="memberCountsMap" type="AdminMemberCounts">
+        <constructor>
+            <arg column="total" javaType="_long"/>
+            <arg column="active" javaType="_long"/>
+            <arg column="suspended" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="countMembers" resultMap="memberCountsMap">
+        SELECT COUNT(*)                                           AS total,
+               COALESCE(SUM(status = 'ACTIVE'), 0)                AS active,
+               COALESCE(SUM(status = 'SUSPENDED'), 0)             AS suspended
+        FROM member
+    </select>
+
+    <select id="countHiddenBoards" resultType="long">
+        SELECT COUNT(*) FROM board WHERE is_hidden = 1
+    </select>
+
+    <select id="countHiddenComments" resultType="long">
+        SELECT COUNT(*) FROM comment WHERE is_hidden = 1
+    </select>
+
+    <select id="countPendingReportTargets" resultType="long">
+        SELECT COUNT(*)
+        FROM (SELECT 1 FROM report WHERE status = 'PENDING' GROUP BY target_type, target_id) g
+    </select>
+
+    <select id="countPendingProblemReports" resultType="long">
+        SELECT COUNT(*) FROM problem_report WHERE status = 'PENDING'
+    </select>
+
+    <select id="countDailyNewMembers" resultMap="dailyCountMap">
+        SELECT DATE(created_at) AS stat_date, COUNT(*) AS cnt
+        FROM member
+        WHERE created_at &gt;= #{from} AND created_at &lt; #{to}
+        GROUP BY DATE(created_at)
+    </select>
+
+    <select id="countDailySolved" resultMap="dailyCountMap">
+        SELECT DATE(solved_at) AS stat_date, COUNT(*) AS cnt
+        FROM study_log_detail
+        WHERE solved_at &gt;= #{from} AND solved_at &lt; #{to}
+        GROUP BY DATE(solved_at)
+    </select>
+
+    <!-- 숨긴 글도 센다. (작성된 글 수) -->
+    <select id="countDailyBoards" resultMap="dailyCountMap">
+        SELECT DATE(created_at) AS stat_date, COUNT(*) AS cnt
+        FROM board
+        WHERE created_at &gt;= #{from} AND created_at &lt; #{to}
+        GROUP BY DATE(created_at)
+    </select>
+
+    <select id="countDailyAiCalls" resultMap="dailyCountMap">
+        SELECT t.stat_date, COUNT(*) AS cnt
+        FROM (SELECT DATE(created_at) AS stat_date
+              FROM ai_coaching_log
+              WHERE created_at &gt;= #{from} AND created_at &lt; #{to}
+              UNION ALL
+              SELECT DATE(created_at) AS stat_date
+              FROM ai_weekly_report
+              WHERE created_at &gt;= #{from} AND created_at &lt; #{to}) t
+        GROUP BY t.stat_date
+    </select>
+</mapper>

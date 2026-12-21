@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { createNotice } from '@/api/admin'
 import { createBoard, getBoard, updateBoard } from '@/api/board'
 import { getChallenge } from '@/api/challenge'
 import { MAX_BOARD_IMAGES, communityImageSrc } from '@/api/communityImage'
@@ -25,10 +26,17 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-/** /boards/new → 작성, /boards/:boardId/edit → 수정 */
+/** /boards/new → 작성, /boards/:boardId/edit → 수정, /admin/boards/notice/new → 관리자 공지 작성 */
 const isEdit = computed(() => route.name === 'board-edit')
+// 공지 작성은 관리자 화면 안에서 같은 폼을 쓰고, 저장만 공지 API 로 보낸다. (공지로 고정된 글이 된다)
+const isNotice = computed(() => route.name === 'admin-notice-new')
 
-const form = reactive({ boardType: 'QUESTION', title: '', problemId: '', content: '' })
+const form = reactive({
+  boardType: isNotice.value ? 'FREE' : 'QUESTION',
+  title: '',
+  problemId: '',
+  content: '',
+})
 const errors = reactive({})
 const initialSnapshot = ref('')
 const loading = ref(false)
@@ -162,7 +170,7 @@ async function init() {
 watch(
   () => [route.name, route.params.boardId],
   ([name]) => {
-    if (name === 'board-new' || name === 'board-edit') init()
+    if (name === 'board-new' || name === 'board-edit' || name === 'admin-notice-new') init()
   },
   { immediate: true },
 )
@@ -226,6 +234,12 @@ async function save() {
   submitting.value = true
   try {
     let boardId = route.params.boardId
+    if (isNotice.value) {
+      const { data } = await createNotice(payload)
+      saved = true
+      router.replace({ name: 'admin-boards', query: { detail: data.boardId } })
+      return
+    }
     if (isEdit.value) {
       await updateBoard(boardId, payload)
     } else {
@@ -242,7 +256,9 @@ async function save() {
 }
 
 function cancel() {
-  if (isEdit.value) router.push({ name: 'board-detail', params: { boardId: route.params.boardId } })
+  if (isNotice.value) router.push({ name: 'admin-boards' })
+  else if (isEdit.value)
+    router.push({ name: 'board-detail', params: { boardId: route.params.boardId } })
   else router.push({ name: 'boards' })
 }
 
@@ -255,7 +271,11 @@ onBeforeRouteLeave(() => {
 
 <template>
   <section class="form-page">
-    <h1 class="page-title">{{ isEdit ? '게시글 수정' : '글쓰기' }}</h1>
+    <h1 class="page-title">{{ isNotice ? '공지 작성' : isEdit ? '게시글 수정' : '글쓰기' }}</h1>
+    <p v-if="isNotice" class="alert alert-info notice-info">
+      등록하면 공지로 고정되어 게시글 목록 첫 페이지 맨 위에 보여요. 작성자는 관리자 본인으로
+      표시돼요.
+    </p>
     <p class="page-desc">
       수식은 <code>$x^2$</code> 처럼 $ 로, 한 줄 수식은 <code>$$...$$</code> 로 감싸 주세요. 아래
       버튼으로 수식을 넣고 Tab 으로 빈칸을 이동할 수 있어요. 사진은 버튼 · 붙여넣기 · 끌어 놓기로
@@ -468,6 +488,10 @@ onBeforeRouteLeave(() => {
 .form-page {
   max-width: var(--content-width);
   margin: 0 auto;
+}
+
+.notice-info {
+  margin: 0 0 12px;
 }
 
 /* 넓은 화면: 왼쪽 작성 · 오른쪽 미리보기 */

@@ -90,6 +90,32 @@ public enum ErrorCode {
     // 문제
     PROBLEM_NOT_FOUND(HttpStatus.NOT_FOUND, "문제를 찾을 수 없습니다."),
 
+    // 신고 (게시글 · 댓글 · 문제 오류)
+    REPORT_OWN_CONTENT(HttpStatus.BAD_REQUEST, "내가 쓴 글 · 댓글은 신고할 수 없습니다."),
+    REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 신고한 글 · 댓글입니다."),
+    REPORT_TARGET_HIDDEN(HttpStatus.CONFLICT, "이미 관리자가 숨긴 댓글입니다."),
+    REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고 내역을 찾을 수 없습니다."),
+    REPORT_NOT_PENDING(HttpStatus.CONFLICT, "처리할 대기 중 신고가 없습니다. 목록을 다시 불러와 주세요."),
+    REPORT_TARGET_GONE(HttpStatus.CONFLICT, "신고 대상이 이미 삭제되어 숨김 · 복구 · 작성자 정지를 할 수 없습니다."),
+    PROBLEM_REPORT_DUPLICATE(HttpStatus.CONFLICT, "이 문제에 대해 처리 중인 오류 신고가 이미 있습니다."),
+    PROBLEM_REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "문제 오류 신고를 찾을 수 없습니다."),
+    PROBLEM_REPORT_ALREADY_HANDLED(HttpStatus.CONFLICT, "이미 처리된 오류 신고입니다."),
+    /** 관리자 강제 종료: 오늘 시작했거나 시작 전이면 기간을 어제로 당길 수 없다 */
+    CHALLENGE_CLOSE_NOT_ALLOWED(HttpStatus.CONFLICT, "오늘 시작했거나 시작 전인 챌린지는 종료할 수 없어요. 삭제해 주세요."),
+    SITE_NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "공지 배너를 찾을 수 없습니다."),
+    BANNED_WORD_NOT_FOUND(HttpStatus.NOT_FOUND, "금칙어를 찾을 수 없습니다."),
+    BANNED_WORD_DUPLICATE(HttpStatus.CONFLICT, "이미 등록된 금칙어입니다.", "word"),
+    /** 게시글 · 댓글에 금칙어가 들어 있다. 어떤 단어인지는 알려 주지 않는다. data.code 로 다른 400 과 구분한다. */
+    BANNED_WORD_INCLUDED(HttpStatus.BAD_REQUEST, "사용할 수 없는 표현이 들어 있어요. 내용을 고쳐 주세요.", null, true),
+
+    // 관리자 문제 데이터 관리
+    PROBLEM_NO_CHANGES(HttpStatus.BAD_REQUEST, "바꿀 내용이 없습니다."),
+    PROBLEM_TEXT_REQUIRED(HttpStatus.BAD_REQUEST, "문제 본문을 입력해 주세요.", "questionText"),
+    PROBLEM_ANSWER_REQUIRED(HttpStatus.BAD_REQUEST, "정답을 입력해 주세요.", "answer"),
+    PROBLEM_CHOICE_ANSWER_INVALID(HttpStatus.BAD_REQUEST, "객관식 정답은 ①~⑤ 중 하나로 입력해 주세요.", "answer"),
+    PROBLEM_CHOICES_REQUIRED(HttpStatus.BAD_REQUEST, "객관식 문제는 보기를 비울 수 없습니다.", "choices"),
+    PROBLEM_CHOICES_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "주관식 문제에는 보기를 넣을 수 없습니다.", "choices"),
+
     // 커뮤니티
     BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다."),
     NOT_BOARD_WRITER(HttpStatus.FORBIDDEN, "본인이 작성한 게시글만 수정 · 삭제할 수 있습니다."),

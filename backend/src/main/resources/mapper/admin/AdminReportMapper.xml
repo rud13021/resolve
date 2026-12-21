@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 관리자 신고 처리 (F1324). report 는 대상에 FK 가 없으므로 대상이 삭제돼도 신고가 남는다 (LEFT JOIN 으로 삭제 여부를 본다). -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminReportMapper">
+
+    <resultMap id="adminReportRowMap" type="AdminReportRow">
+        <constructor>
+            <arg column="target_type" javaType="java.lang.String"/>
+            <arg column="target_id" javaType="java.lang.Long"/>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_title" javaType="java.lang.String"/>
+            <arg column="preview" javaType="java.lang.String"/>
+            <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="target_hidden" javaType="_boolean"/>
+            <arg column="target_deleted" javaType="_boolean"/>
+            <arg column="report_count" javaType="_long"/>
+            <arg column="reason_types" javaType="java.lang.String"/>
+            <arg column="first_reported_at" javaType="java.time.LocalDateTime"/>
+            <arg column="last_reported_at" javaType="java.time.LocalDateTime"/>
+            <arg column="handled_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="adminReportTargetMap" type="AdminReportTarget">
+        <constructor>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_title" javaType="java.lang.String"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="hidden" javaType="_boolean"/>
+            <arg column="board_hidden" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="reporterMap" type="WriterResponse">
+        <constructor>
+            <arg column="reporter_id" javaType="java.lang.Long"/>
+            <arg column="reporter_nickname" javaType="java.lang.String"/>
+            <arg column="reporter_withdrawn" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="adminReportItemMap" type="AdminReportItem">
+        <constructor>
+            <arg column="report_id" javaType="java.lang.Long"/>
+            <arg resultMap="reporterMap" javaType="WriterResponse"/>
+            <arg column="reason_type" javaType="java.lang.String"/>
+            <arg column="reason_detail" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="handled_by_nickname" javaType="java.lang.String"/>
+            <arg column="handled_at" javaType="java.time.LocalDateTime"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="groupWhere">
+        WHERE r.status = #{status}
+        <if test="targetType != null">AND r.target_type = #{targetType}</if>
+    </sql>
+
+    <!-- 대기 중은 신고 많은 순 → 최근 신고순, 처리된 것은 최근 처리순 -->
+    <select id="findGroups" resultMap="adminReportRowMap">
+        SELECT g.target_type, g.target_id, g.report_count, g.reason_types,
+               g.first_reported_at, g.last_reported_at, g.handled_at,
+               COALESCE(b.board_id, c.board_id) AS board_id,
+               COALESCE(b.title, cb.title) AS board_title,
+               LEFT(COALESCE(b.content, c.content), 120) AS preview,
+               (b.board_id IS NULL AND c.comment_id IS NULL) AS target_deleted,
+               COALESCE(b.is_hidden, c.is_hidden, FALSE) AS target_hidden,
+               m.member_id AS writer_id,
+               CASE WHEN m.member_id IS NULL THEN NULL
+                    ELSE <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> END
+                   AS writer_nickname,
+               CASE WHEN m.member_id IS NULL THEN NULL ELSE (m.status = 'INACTIVE') END AS writer_withdrawn
+        FROM (SELECT r.target_type, r.target_id, COUNT(*) AS report_count,
+                     GROUP_CONCAT(DISTINCT r.reason_type ORDER BY r.reason_type) AS reason_types,
+                     MIN(r.created_at) AS first_reported_at, MAX(r.created_at) AS last_reported_at,
+                     MAX(r.handled_at) AS handled_at
+              FROM report r
+              <include refid="groupWhere"/>
+              GROUP BY r.target_type, r.target_id) g
+        LEFT JOIN board b ON g.target_type = 'BOARD' AND b.board_id = g.target_id
+        LEFT JOIN comment c ON g.target_type = 'COMMENT' AND c.comment_id = g.target_id
+        LEFT JOIN board cb ON cb.board_id = c.board_id
+        LEFT JOIN member m ON m.member_id = COALESCE(b.member_id, c.member_id)
+        <choose>
+            <when test="status == 'PENDING'">
+                ORDER BY g.report_count DESC, g.last_reported_at DESC, g.target_id DESC
+            </when>
+            <otherwise>
+                ORDER BY g.handled_at DESC, g.target_id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countGroups" resultType="long">
+        SELECT COUNT(*)
+        FROM (SELECT 1 FROM report r <include refid="groupWhere"/> GROUP BY r.target_type, r.target_id) g
+    </select>
+
+    <select id="findTarget" resultMap="adminReportTargetMap">
+        <choose>
+            <when test="targetType == 'BOARD'">
+                SELECT b.board_id, b.title AS board_title, b.content,
+                       b.is_hidden AS hidden, b.is_hidden AS board_hidden,
+                       m.member_id AS writer_id,
+                       <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
+                       (m.status = 'INACTIVE') AS writer_withdrawn
+                FROM board b
+                JOIN member m ON m.member_id = b.member_id
+                WHERE b.board_id = #{targetId}
+            </when>
+            <otherwise>
+                SELECT c.board_id, b.title AS board_title, c.content,
+                       c.is_hidden AS hidden, b.is_hidden AS board_hidden,
+                       m.member_id AS writer_id,
+                       <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
+                       (m.status = 'INACTIVE') AS writer_withdrawn
+                FROM comment c
+                JOIN board b ON b.board_id = c.board_id
+                JOIN member m ON m.member_id = c.member_id
+                WHERE c.comment_id = #{targetId}
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="findReports" resultMap="adminReportItemMap">
+        SELECT r.report_id, r.reason_type, r.reason_detail, r.status, r.handled_at, r.created_at,
+               rm.member_id AS reporter_id,
+               CASE WHEN rm.status = 'INACTIVE' THEN '탈퇴한 회원' ELSE rm.nickname END AS reporter_nickname,
+               (rm.status = 'INACTIVE') AS reporter_withdrawn,
+               hm.nickname AS handled_by_nickname
+        FROM report r
+        JOIN member rm ON rm.member_id = r.reporter_id
+        LEFT JOIN member hm ON hm.member_id = r.handled_by
+        WHERE r.target_type = #{targetType} AND r.target_id = #{targetId}
+        ORDER BY r.created_at DESC, r.report_id DESC
+    </select>
+
+    <select id="countPending" resultType="long">
+        SELECT COUNT(*) FROM report
+        WHERE target_type = #{targetType} AND target_id = #{targetId} AND status = 'PENDING'
+    </select>
+
+    <update id="handlePending">
+        UPDATE report
+        SET status = #{status}, handled_by = #{adminId}, handled_at = #{handledAt}
+        WHERE target_type = #{targetType} AND target_id = #{targetId} AND status = 'PENDING'
+    </update>
+</mapper>

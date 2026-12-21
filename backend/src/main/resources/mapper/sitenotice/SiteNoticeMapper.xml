@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 서비스 공지 배너 (F1334). 노출 중 = starts_at <= now < ends_at -->
+<mapper namespace="com.ssafy.resolve.domain.sitenotice.mapper.SiteNoticeMapper">
+
+    <sql id="columns">
+        n.notice_id, n.message, n.level, n.starts_at, n.ends_at, n.created_by, n.updated_by,
+        m.nickname AS created_by_nickname, n.created_at, n.updated_at
+    </sql>
+
+    <sql id="phaseWhere">
+        <where>
+            <choose>
+                <when test="phase == 'ACTIVE'">n.starts_at &lt;= #{now} AND n.ends_at &gt; #{now}</when>
+                <when test="phase == 'SCHEDULED'">n.starts_at &gt; #{now}</when>
+                <when test="phase == 'ENDED'">n.ends_at &lt;= #{now}</when>
+            </choose>
+        </where>
+    </sql>
+
+    <select id="findActive" resultType="SiteNotice">
+        SELECT n.notice_id, n.message, n.level, n.starts_at, n.ends_at
+        FROM site_notice n
+        WHERE n.starts_at &lt;= #{now} AND n.ends_at &gt; #{now}
+        ORDER BY n.starts_at DESC, n.notice_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findAll" resultType="SiteNotice">
+        SELECT <include refid="columns"/>
+        FROM site_notice n
+        LEFT JOIN member m ON m.member_id = n.created_by
+        <include refid="phaseWhere"/>
+        ORDER BY n.starts_at DESC, n.notice_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM site_notice n
+        <include refid="phaseWhere"/>
+    </select>
+
+    <select id="findById" resultType="SiteNotice">
+        SELECT <include refid="columns"/>
+        FROM site_notice n
+        LEFT JOIN member m ON m.member_id = n.created_by
+        WHERE n.notice_id = #{noticeId}
+    </select>
+
+    <insert id="insert" parameterType="SiteNotice" useGeneratedKeys="true" keyProperty="noticeId">
+        INSERT INTO site_notice (message, level, starts_at, ends_at, created_by)
+        VALUES (#{message}, #{level}, #{startsAt}, #{endsAt}, #{createdBy})
+    </insert>
+
+    <update id="update" parameterType="SiteNotice">
+        UPDATE site_notice
+        SET message = #{message}, level = #{level}, starts_at = #{startsAt}, ends_at = #{endsAt},
+            updated_by = #{updatedBy}
+        WHERE notice_id = #{noticeId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM site_notice WHERE notice_id = #{noticeId}
+    </delete>
+</mapper>

@@ -43,6 +43,9 @@ springdoc:
 app:
   cors:
     allowed-origins: http://localhost:5173
+  report:
+    # 같은 글 · 댓글에 대기 중(PENDING) 신고가 이 수 이상 쌓이면 자동으로 숨긴다.
+    auto-hide-threshold: 5
   upload:
     # 커뮤니티 글 · 댓글 이미지 (docs/design/community_image.md). 저장 폴더는 git 에 올리지 않는다(.gitignore uploads/).
     dir: ${UPLOAD_DIR:./uploads}

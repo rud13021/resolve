@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { RouterLink, onBeforeRouteLeave, useRouter } from 'vue-router'
+import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { createAdminChallenge } from '@/api/admin'
 import { createChallenge } from '@/api/challenge'
 import ChallengeBanner from '@/components/challenge/ChallengeBanner.vue'
 import ChallengeCard from '@/components/challenge/ChallengeCard.vue'
@@ -27,7 +28,12 @@ import {
 import { getErrorField, getErrorMessage } from '@/utils/error'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
+
+// 관리자 공식 챌린지 개설(/admin/challenges/new)도 같은 폼을 쓴다. 개설 상한이 없고, 관리자는 참여하지 않는다.
+const isOfficial = route.name === 'admin-challenge-new'
+const listRoute = isOfficial ? { name: 'admin-challenges' } : { name: 'challenges' }
 const toast = useToastStore()
 
 const today = todayKst()
@@ -180,6 +186,13 @@ async function submit() {
   if (!validate()) return
   submitting.value = true
   try {
+    if (isOfficial) {
+      const { data } = await createAdminChallenge(payload())
+      saved = true
+      toast.success('공식 챌린지를 열었어요.')
+      router.push({ name: 'admin-challenges', query: { detail: data.challengeId } })
+      return
+    }
     const { data } = await createChallenge(payload())
     saved = true
     toast.success('챌린지를 열었어요. 나도 자동으로 참여했어요!')
@@ -203,8 +216,8 @@ const previewChallenge = computed(() => {
     dailyMin: Number(form.dailyMin) || 1,
     status: upcoming ? 'upcoming' : 'ongoing',
     daysLeft: upcoming ? periodDays(today, form.startDate) - 1 : Math.max(0, days.value - 1),
-    official: false,
-    participantCount: 1,
+    official: isOfficial,
+    participantCount: isOfficial ? 0 : 1,
     myParticipation: null,
     creator: { nickname: auth.member?.nickname ?? '나' },
   }
@@ -218,9 +231,13 @@ onBeforeRouteLeave(() => {
 
 <template>
   <section class="form-page">
-    <RouterLink :to="{ name: 'challenges' }" class="back-link">← 챌린지 목록</RouterLink>
-    <h1 class="page-title">챌린지 열기</h1>
-    <p class="page-desc">
+    <RouterLink :to="listRoute" class="back-link">← 챌린지 목록</RouterLink>
+    <h1 class="page-title">{{ isOfficial ? '공식 챌린지 열기' : '챌린지 열기' }}</h1>
+    <p v-if="isOfficial" class="page-desc">
+      공식 배지가 붙고, 등급 · 완주 보상으로 AI 크레딧이 지급돼요. 개설 수 제한이 없고, 관리자는
+      참여하지 않아요.
+    </p>
+    <p v-else class="page-desc">
       목표를 정하면 참여자들이 문제를 풀 때마다 진행도가 저절로 올라가요. 연 사람도 자동으로 참여해요.
     </p>
 
@@ -441,9 +458,9 @@ onBeforeRouteLeave(() => {
         <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
 
         <div class="form-actions">
-          <RouterLink :to="{ name: 'challenges' }" class="btn btn-secondary">취소</RouterLink>
+          <RouterLink :to="listRoute" class="btn btn-secondary">취소</RouterLink>
           <button type="submit" class="btn btn-primary" :disabled="submitting">
-            {{ submitting ? '여는 중…' : '챌린지 열기' }}
+            {{ submitting ? '여는 중…' : isOfficial ? '공식 챌린지 열기' : '챌린지 열기' }}
           </button>
         </div>
       </form>
