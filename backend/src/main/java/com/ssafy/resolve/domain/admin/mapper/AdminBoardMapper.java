@@ -1,5 +1,6 @@
 package com.ssafy.resolve.domain.admin.mapper;
 
+import com.ssafy.resolve.domain.admin.dto.AdminBoardDetailResponse;
 import com.ssafy.resolve.domain.admin.dto.AdminBoardSearchCondition;
 import com.ssafy.resolve.domain.admin.dto.AdminBoardSummaryResponse;
 import java.util.List;
@@ -17,7 +18,12 @@ public interface AdminBoardMapper {
 
     long countAll(AdminBoardSearchCondition condition);
 
+    /** 숨긴 글도 조회한다. 댓글은 숨긴 것도 원래 내용으로 담는다. 없는 글이면 null */
+    AdminBoardDetailResponse findDetailById(Long boardId);
+
     int updateBoardHidden(@Param("boardId") Long boardId, @Param("hidden") boolean hidden);
+
+    int updateBoardNotice(@Param("boardId") Long boardId, @Param("notice") boolean notice);
 
     /** 댓글은 FK CASCADE 로 함께 삭제된다. */
     int deleteBoard(Long boardId);

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼
 -- Target DBMS : MySQL 8.4 (utf8mb4 / InnoDB)
--- 신규 DB 일괄 구축용 통합 DDL (migrations 001 ~ 009 전체 반영)
+-- 신규 DB 일괄 구축용 통합 DDL (migrations 001 ~ 012 전체 반영)
 -- ============================================================================
 
 CREATE DATABASE IF NOT EXISTS resolve_db
@@ -12,6 +12,12 @@ USE resolve_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS banned_word;
+DROP TABLE IF EXISTS site_notice;
+DROP TABLE IF EXISTS admin_action_log;
+DROP TABLE IF EXISTS ai_call_log;
+DROP TABLE IF EXISTS problem_report;
+DROP TABLE IF EXISTS report;
 DROP TABLE IF EXISTS payment_order;
 DROP TABLE IF EXISTS member_membership;
 DROP TABLE IF EXISTS ai_weekly_report;
@@ -84,6 +90,7 @@ CREATE TABLE math_problems (
     answer               VARCHAR(255) NOT NULL COMMENT '표준화 정답 (객관식 ①~⑤, 주관식 숫자/수식)',
     solution             MEDIUMTEXT   NULL     COMMENT '모범 해설 (LaTeX 포함)',
     concept_id           INT          NOT NULL COMMENT '매핑된 핵심 개념 ID (FK)',
+    is_active            TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '활성 여부 (0: 관리자가 비활성화, 출제 · 목록에서 제외. 010 마이그레이션)',
     PRIMARY KEY (problem_id),
     UNIQUE KEY uk_problem_code (problem_code),
     INDEX idx_problem_filter (school, grade, category, difficulty),
@@ -466,3 +473,118 @@ CREATE TABLE payment_order (
         REFERENCES member (member_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='토스페이먼츠 결제 주문 및 승인·환불 이력';
+
+-- ============================================================================
+-- 8. 관리자 페이지: 신고 · AI 호출 기록 · 활동 로그 · 서비스 공지 · 금칙어 (010 ~ 012)
+-- 게시글 · 댓글 신고, 문제 오류 신고 (docs/migrations/010_report_problem_admin.sql)
+-- report 는 대상 종류가 둘(BOARD/COMMENT)이라 대상 FK 가 없다. 같은 사람이 같은 대상을 두 번 신고할 수 없다.
+-- problem_report 는 같은 사람이 같은 문제에 대기 중 신고를 하나만 둘 수 있다(서비스에서 확인).
+-- ============================================================================
+CREATE TABLE report (
+    report_id     BIGINT       NOT NULL AUTO_INCREMENT,
+    reporter_id   BIGINT       NOT NULL COMMENT '신고한 회원 ID',
+    target_type   VARCHAR(20)  NOT NULL COMMENT '신고 대상 종류 (BOARD/COMMENT)',
+    target_id     BIGINT       NOT NULL COMMENT '신고 대상 ID (board_id 또는 comment_id, FK 없음)',
+    reason_type   VARCHAR(20)  NOT NULL COMMENT '신고 사유 (ABUSE/SPAM/FLOOD/INAPPROPRIATE/ETC)',
+    reason_detail VARCHAR(200) NULL     COMMENT '신고 상세 사유 (선택)',
+    status        VARCHAR(20)  NOT NULL DEFAULT 'PENDING' COMMENT '처리 상태 (PENDING/RESOLVED/REJECTED)',
+    handled_by    BIGINT       NULL     COMMENT '처리한 관리자 회원 ID (FK 없음)',
+    handled_at    DATETIME     NULL     COMMENT '처리 시각',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (report_id),
+    UNIQUE KEY uk_report_reporter_target (reporter_id, target_type, target_id),
+    INDEX idx_report_target_status (target_type, target_id, status),
+    INDEX idx_report_status_created (status, created_at),
+    CONSTRAINT fk_content_report_reporter FOREIGN KEY (reporter_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='게시글 · 댓글 신고';
+
+CREATE TABLE problem_report (
+    problem_report_id BIGINT       NOT NULL AUTO_INCREMENT,
+    problem_id        BIGINT       NOT NULL COMMENT '신고된 문제 ID',
+    reporter_id       BIGINT       NOT NULL COMMENT '신고한 회원 ID',
+    reason            VARCHAR(500) NOT NULL COMMENT '오류 내용 (문제 · 정답 · 해설)',
+    status            VARCHAR(20)  NOT NULL DEFAULT 'PENDING' COMMENT '처리 상태 (PENDING/RESOLVED/REJECTED)',
+    handled_by        BIGINT       NULL     COMMENT '처리한 관리자 회원 ID (FK 없음)',
+    handled_at        DATETIME     NULL     COMMENT '처리 시각',
+    created_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (problem_report_id),
+    INDEX idx_problem_report_problem (problem_id, status),
+    INDEX idx_problem_report_status (status, created_at),
+    INDEX idx_problem_report_reporter (reporter_id, problem_id, status),
+    CONSTRAINT fk_problem_report_problem FOREIGN KEY (problem_id)
+        REFERENCES math_problems (problem_id) ON DELETE CASCADE,
+    CONSTRAINT fk_problem_report_reporter FOREIGN KEY (reporter_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='문제 오류 신고';
+
+-- ============================================================================
+-- AI 호출 기록, 관리자 활동 로그 (docs/migrations/011_ai_call_admin_action_log.sql)
+-- ai_call_log 는 FastAPI 호출마다 성공 · 실패를 남긴다(기록 실패는 사용자 요청에 영향 없음).
+-- admin_action_log 는 관리자 변경 API 마다 같은 트랜잭션으로 남긴다. 두 테이블 모두 이력용이라 FK 가 없다.
+-- ============================================================================
+CREATE TABLE ai_call_log (
+    call_id       BIGINT       NOT NULL AUTO_INCREMENT,
+    member_id     BIGINT       NULL     COMMENT '호출한 회원 ID (FK 없음, 회원이 지워져도 통계는 남는다)',
+    call_type     VARCHAR(30)  NOT NULL COMMENT '호출 유형 (RAG_TUTOR/VISION_GRADING/WEEKLY_REPORT)',
+    used_model    VARCHAR(100) NULL     COMMENT 'FastAPI 가 돌려준 사용 모델 (예: gms/gpt-5.4-mini, gemini/gemini-flash-latest). 실패하면 NULL',
+    success       TINYINT(1)   NOT NULL COMMENT '성공 여부 (1: 성공, 0: 실패)',
+    latency_ms    INT          NOT NULL COMMENT 'Spring Boot 에서 잰 FastAPI 응답 시간(ms)',
+    error_message VARCHAR(500) NULL     COMMENT '실패 요약 (HTTP 상태 · 예외 종류만. 요청 · 응답 본문은 담지 않는다)',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (call_id),
+    INDEX idx_ai_call_created (created_at),
+    INDEX idx_ai_call_type_created (call_type, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='AI 서버(FastAPI) 호출 기록 (성공 · 실패 모두, 관리자 AI 모니터링용)';
+
+CREATE TABLE admin_action_log (
+    log_id      BIGINT      NOT NULL AUTO_INCREMENT,
+    admin_id    BIGINT      NOT NULL COMMENT '처리한 관리자 회원 ID (FK 없음, 관리자가 지워져도 기록은 남는다)',
+    action_type VARCHAR(40) NOT NULL COMMENT '활동 종류 (MEMBER_SUSPEND, BOARD_HIDE, REPORT_RESOLVE, PROBLEM_UPDATE 등)',
+    target_type VARCHAR(20) NOT NULL COMMENT '대상 종류 (MEMBER/BOARD/COMMENT/PROBLEM/PROBLEM_REPORT)',
+    target_id   BIGINT      NOT NULL COMMENT '대상 ID (FK 없음, 대상이 지워져도 기록은 남는다)',
+    detail      JSON        NULL     COMMENT '사유 · 변경 전후 요약 (글 · 댓글 본문, 문제 본문 원문은 담지 않는다)',
+    created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (log_id),
+    INDEX idx_admin_log_created (created_at),
+    INDEX idx_admin_log_admin (admin_id, created_at),
+    INDEX idx_admin_log_action (action_type, created_at),
+    INDEX idx_admin_log_target (target_type, target_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='관리자 활동 로그 (관리자 변경 API 마다 같은 트랜잭션으로 한 줄)';
+
+-- ============================================================
+-- 관리자 4단계 (012): 서비스 공지 배너, 금칙어
+-- ============================================================
+
+-- 일반 화면 상단에 띄우는 서비스 공지. starts_at <= 지금 < ends_at 인 공지만 공개 API 가 돌려준다.
+CREATE TABLE IF NOT EXISTS site_notice (
+    notice_id  BIGINT       NOT NULL AUTO_INCREMENT,
+    message    VARCHAR(200) NOT NULL COMMENT '배너 문구 (일반 텍스트, HTML 아님)',
+    level      VARCHAR(20)  NOT NULL DEFAULT 'INFO' COMMENT 'INFO / WARNING',
+    starts_at  DATETIME     NOT NULL COMMENT '노출 시작 (KST)',
+    ends_at    DATETIME     NOT NULL COMMENT '노출 끝 (KST, 이 시각부터 안 보임)',
+    created_by BIGINT       NOT NULL COMMENT '작성한 관리자 ID',
+    updated_by BIGINT       NULL COMMENT '마지막으로 고친 관리자 ID',
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (notice_id),
+    KEY idx_site_notice_period (starts_at, ends_at),
+    CONSTRAINT chk_site_notice_level CHECK (level IN ('INFO', 'WARNING')),
+    CONSTRAINT chk_site_notice_period CHECK (ends_at > starts_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='서비스 공지 배너';
+
+-- 게시글 · 댓글 작성 · 수정 때 막는 단어. 비교는 대소문자 · 공백을 무시한 부분 일치.
+-- word 는 utf8mb4_0900_ai_ci 라 대소문자만 다른 같은 단어는 UNIQUE 에 걸린다.
+CREATE TABLE IF NOT EXISTS banned_word (
+    word_id    BIGINT      NOT NULL AUTO_INCREMENT,
+    word       VARCHAR(50) NOT NULL COMMENT '금칙어 (앞뒤 공백 제거, 2 ~ 50자)',
+    created_by BIGINT      NOT NULL COMMENT '등록한 관리자 ID',
+    created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (word_id),
+    UNIQUE KEY uk_banned_word (word)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='게시판 금칙어';

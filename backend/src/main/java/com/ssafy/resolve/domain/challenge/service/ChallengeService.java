@@ -77,7 +77,7 @@ public class ChallengeService {
     public Long createChallenge(Long memberId, ChallengeCreateRequest request) {
         memberService.getActiveMember(memberId);
         LocalDate today = ChallengeTime.today(clock);
-        Challenge challenge = toValidChallenge(memberId, request, today);
+        Challenge challenge = toValidChallenge(memberId, request, today, false);
 
         if (challengeMapper.countOpenCreatedBy(memberId, today) >= MAX_OPEN_CREATED) {
             throw new BusinessException(ErrorCode.CHALLENGE_CREATE_LIMIT_EXCEEDED);
@@ -97,7 +97,20 @@ public class ChallengeService {
         return challenge.getChallengeId();
     }
 
-    private Challenge toValidChallenge(Long memberId, ChallengeCreateRequest request, LocalDate today) {
+    /**
+     * 관리자 공식 챌린지 개설 (F1320, is_official = 1). 입력 검증은 일반 개설과 같다.
+     * 개설 상한 · 참여 상한은 보지 않고, 개설한 관리자는 자동으로 참여하지 않는다.
+     */
+    @Transactional
+    public Long createOfficialChallenge(Long adminId, ChallengeCreateRequest request) {
+        memberService.getActiveMember(adminId);
+        Challenge challenge = toValidChallenge(adminId, request, ChallengeTime.today(clock), true);
+        challengeMapper.insertChallenge(challenge);
+        return challenge.getChallengeId();
+    }
+
+    private Challenge toValidChallenge(Long memberId, ChallengeCreateRequest request, LocalDate today,
+                                       boolean official) {
         String title = request.title() == null ? "" : request.title().trim();
         if (title.length() < MIN_TITLE_LENGTH) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "챌린지 이름은 2 ~ 60자로 입력해 주세요.", "title");
@@ -160,7 +173,7 @@ public class ChallengeService {
                 .imageUrl(imageUrl)
                 .startDate(start)
                 .endDate(end)
-                .official(false)
+                .official(official)
                 .build();
     }
 

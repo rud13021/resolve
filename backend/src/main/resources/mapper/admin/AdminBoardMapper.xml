@@ -17,6 +17,34 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="adminCommentMap" type="AdminCommentResponse">
+        <constructor>
+            <arg column="comment_id" javaType="java.lang.Long"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="hidden" javaType="_boolean"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="adminBoardDetailMap" type="AdminBoardDetailResponse">
+        <constructor>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_type" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="problem_id" javaType="java.lang.Long"/>
+            <arg column="view_count" javaType="_int"/>
+            <arg column="hidden" javaType="_boolean"/>
+            <arg column="notice" javaType="_boolean"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+            <arg column="board_id" javaType="java.util.List" select="findCommentsByBoardId"/>
+        </constructor>
+    </resultMap>
+
     <!-- 숨긴 글도 포함한다. hidden 을 보내면 그 값으로만 거른다. -->
     <sql id="searchWhere">
         <where>
@@ -50,10 +78,42 @@
         <include refid="searchWhere"/>
     </select>
 
+    <!-- 관리자 상세: 숨긴 글도 조회하고 조회수는 올리지 않는다. -->
+    <select id="findDetailById" resultMap="adminBoardDetailMap">
+        SELECT b.board_id, b.board_type, b.title, b.content, b.problem_id, b.view_count,
+               b.is_hidden AS hidden, b.is_notice AS notice, b.created_at, b.updated_at,
+               m.member_id AS writer_id,
+               <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
+               (m.status = 'INACTIVE') AS writer_withdrawn
+        FROM board b
+        JOIN member m ON m.member_id = b.member_id
+        WHERE b.board_id = #{boardId}
+    </select>
+
+    <!-- 숨긴 댓글도 원래 내용 그대로. 작성 순 -->
+    <select id="findCommentsByBoardId" resultMap="adminCommentMap">
+        SELECT c.comment_id, c.content, c.is_hidden AS hidden, c.created_at, c.updated_at,
+               m.member_id AS writer_id,
+               <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
+               (m.status = 'INACTIVE') AS writer_withdrawn
+        FROM comment c
+        JOIN member m ON m.member_id = c.member_id
+        WHERE c.board_id = #{boardId}
+        ORDER BY c.created_at ASC, c.comment_id ASC
+    </select>
+
     <!-- 숨김은 글 내용 수정이 아니므로 updated_at 을 그대로 둔다. (ON UPDATE CURRENT_TIMESTAMP 방지) -->
     <update id="updateBoardHidden">
         UPDATE board
         SET is_hidden  = #{hidden},
+            updated_at = updated_at
+        WHERE board_id = #{boardId}
+    </update>
+
+    <!-- 공지 지정도 글 내용 수정이 아니므로 updated_at 을 그대로 둔다. -->
+    <update id="updateBoardNotice">
+        UPDATE board
+        SET is_notice  = #{notice},
             updated_at = updated_at
         WHERE board_id = #{boardId}
     </update>

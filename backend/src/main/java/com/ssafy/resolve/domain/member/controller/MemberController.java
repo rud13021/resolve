@@ -5,6 +5,7 @@ import com.ssafy.resolve.domain.member.dto.MemberProfileResponse;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
 import com.ssafy.resolve.domain.member.dto.MemberSearchResponse;
 import com.ssafy.resolve.domain.member.dto.MemberUpdateRequest;
+import com.ssafy.resolve.domain.member.dto.WithdrawRequest;
 import com.ssafy.resolve.domain.member.service.MemberService;
 import com.ssafy.resolve.global.auth.LoginMember;
 import com.ssafy.resolve.global.common.ApiResponse;
@@ -72,10 +73,14 @@ public class MemberController {
         return ApiResponse.ok(memberService.setLoginId(memberId, request.loginId()), "아이디가 설정되었습니다.");
     }
 
-    @Operation(summary = "회원 탈퇴", description = "F1309 · 계정을 비활성화(INACTIVE)합니다. 다시 로그인하면 가입한 이메일로 받은 인증번호로 계정을 복구할 수 있습니다. (F1310 복구)")
+    @Operation(summary = "회원 탈퇴",
+            description = "F1309 · 계정을 비활성화(INACTIVE)합니다. 다시 로그인하면 가입한 이메일로 받은 인증번호로 계정을 복구할 수 있습니다. (F1310 복구) "
+                    + "이메일 · 비밀번호 가입 회원은 본문 { currentPassword } 로 본인 확인을 합니다(비었으면 CURRENT_PASSWORD_REQUIRED, 틀리면 PASSWORD_MISMATCH, 모두 400 · data.field = currentPassword). "
+                    + "Google 가입 회원은 본문 없이 보낼 수 있습니다.")
     @DeleteMapping("/me")
-    public ApiResponse<Void> withdraw(@LoginMember Long memberId) {
-        memberService.withdraw(memberId);
+    public ApiResponse<Void> withdraw(@LoginMember Long memberId,
+                                      @RequestBody(required = false) WithdrawRequest request) {
+        memberService.withdraw(memberId, request != null ? request.currentPassword() : null);
         return ApiResponse.ok(null, "회원 탈퇴가 완료되었습니다.");
     }
 }

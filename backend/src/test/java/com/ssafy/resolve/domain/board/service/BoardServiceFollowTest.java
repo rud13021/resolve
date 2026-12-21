@@ -17,6 +17,7 @@ import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.domain.moderation.service.BannedWordService;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +40,8 @@ class BoardServiceFollowTest {
         CommentMapper commentMapper = mock(CommentMapper.class);
         followMapper = mock(FollowMapper.class);
         boardService = new BoardService(boardMapper, commentMapper, mock(MemberService.class), followMapper,
-                mock(CommunityImageService.class));
+                mock(CommunityImageService.class),
+                mock(BannedWordService.class));
         when(commentMapper.findByBoardId(eq(BOARD_ID), any())).thenReturn(List.of());
     }
 

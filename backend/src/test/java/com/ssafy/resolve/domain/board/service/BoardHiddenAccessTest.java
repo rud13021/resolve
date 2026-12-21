@@ -19,6 +19,7 @@ import com.ssafy.resolve.domain.board.mapper.BoardMapper;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.domain.moderation.service.BannedWordService;
 import com.ssafy.resolve.domain.follow.mapper.FollowMapper;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
@@ -49,8 +50,10 @@ class BoardHiddenAccessTest {
         commentMapper = mock(CommentMapper.class);
         MemberService memberService = mock(MemberService.class);
         boardService = new BoardService(boardMapper, commentMapper, memberService, mock(FollowMapper.class),
-                mock(CommunityImageService.class));
-        commentService = new CommentService(commentMapper, boardService, memberService, mock(CommunityImageService.class));
+                mock(CommunityImageService.class),
+                mock(BannedWordService.class));
+        commentService = new CommentService(commentMapper, boardService, memberService, mock(CommunityImageService.class),
+                mock(BannedWordService.class));
     }
 
     private void board(boolean hidden) {

@@ -41,7 +41,8 @@ public class SecurityConfig {
             "/api/community/images/*",
             "/api/members/search",
             "/api/members/{memberId:\\d+}", "/api/members/{memberId:\\d+}/follows",
-            "/api/payments/plans"
+            "/api/payments/plans",
+            "/api/site-notice"
     };
 
     private final JwtTokenProvider jwtTokenProvider;

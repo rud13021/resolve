@@ -41,6 +41,7 @@
                    COUNT(*) AS problem_count
             FROM math_problems p
             <where>
+                AND p.is_active = 1
                 <if test="category != null and category != ''">AND p.category = #{category}</if>
                 <if test="school != null and school != ''">AND p.school = #{school}</if>
             </where>
@@ -96,6 +97,7 @@
             GROUP BY problem_id
         ) s ON s.problem_id = p.problem_id
         WHERE p.concept_id = #{conceptId}
+          AND p.is_active = 1
         <if test="school != null and school != ''">AND p.school = #{school}</if>
         ORDER BY FIELD(p.difficulty, '하', '중', '상'), p.problem_id ASC
     </select>
