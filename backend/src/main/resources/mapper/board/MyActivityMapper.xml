@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.resolve.domain.board.mapper.MyActivityMapper">
+
+    <!-- 일반 목록의 boardSummaryMap 과 같은 열에 hidden 을 더했다. -->
+    <resultMap id="myBoardSummaryMap" type="MyBoardSummaryResponse">
+        <constructor>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_type" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="problem_id" javaType="java.lang.Long"/>
+            <arg resultMap="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerMap" javaType="WriterResponse"/>
+            <arg column="view_count" javaType="_int"/>
+            <arg column="comment_count" javaType="_int"/>
+            <arg column="like_count" javaType="_int"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="hidden" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="myCommentRowMap" type="MyCommentRow">
+        <constructor>
+            <arg column="comment_id" javaType="java.lang.Long"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg column="hidden" javaType="_boolean"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="board_id" javaType="java.lang.Long"/>
+            <arg column="board_title" javaType="java.lang.String"/>
+            <arg column="board_hidden" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 내 글: 관리자가 숨긴 글(is_hidden = 1)도 포함한다. 공지 고정 없이 최신순.
+         댓글 수 · 좋아요 수는 일반 목록과 같은 sql(BoardMapper.commentCount · likeCount)로 센다. -->
+    <sql id="myBoardsWhere">
+        WHERE b.member_id = #{memberId}
+        <if test="boardType != null">AND b.board_type = #{boardType}</if>
+    </sql>
+
+    <select id="findMyBoards" resultMap="myBoardSummaryMap">
+        SELECT b.board_id, b.board_type, b.title, b.problem_id, b.view_count, b.created_at,
+               b.is_hidden AS hidden,
+               m.member_id AS writer_id,
+               <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.writerNickname"/> AS writer_nickname,
+               (m.status = 'INACTIVE') AS writer_withdrawn,
+               <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.commentCount"/> AS comment_count,
+               <include refid="com.ssafy.resolve.domain.board.mapper.BoardMapper.likeCount"/> AS like_count
+        FROM board b
+        JOIN member m ON m.member_id = b.member_id
+        <include refid="myBoardsWhere"/>
+        ORDER BY b.created_at DESC, b.board_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countMyBoards" resultType="long">
+        SELECT COUNT(*)
+        FROM board b
+        <include refid="myBoardsWhere"/>
+    </select>
+
+    <!-- 내 댓글: 숨긴 댓글 · 숨긴 글에 단 댓글도 포함한다. 원문을 그대로 꺼내고, 안내 문구 · 원글 정보 감추기는 서비스가 맡는다. -->
+    <select id="findMyComments" resultMap="myCommentRowMap">
+        SELECT c.comment_id, c.content, c.is_hidden AS hidden, c.created_at,
+               b.board_id, b.title AS board_title, b.is_hidden AS board_hidden
+        FROM comment c
+        JOIN board b ON b.board_id = c.board_id
+        WHERE c.member_id = #{memberId}
+        ORDER BY c.created_at DESC, c.comment_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countMyComments" resultType="long">
+        SELECT COUNT(*)
+        FROM comment c
+        JOIN board b ON b.board_id = c.board_id
+        WHERE c.member_id = #{memberId}
+    </select>
+
+    <!-- 내 글(숨긴 글 포함)이 받은 좋아요 합. 목록의 likeCount 와 같이 탈퇴 회원의 좋아요는 뺀다. -->
+    <select id="sumReceivedLikes" resultType="long">
+        SELECT COUNT(*)
+        FROM board_like bl
+        JOIN board b ON b.board_id = bl.board_id
+        JOIN member lm ON lm.member_id = bl.member_id
+        WHERE b.member_id = #{memberId}
+          AND lm.status &lt;&gt; 'INACTIVE'
+    </select>
+</mapper>
