@@ -86,8 +86,8 @@ watch(() => route.fullPath, closeDrawer)
         <RouterLink v-for="menu in menus" :key="menu.name" :to="{ name: menu.name }" class="nav-link">
           {{ menu.label }}
         </RouterLink>
-        <RouterLink v-if="auth.isAdmin" :to="{ name: 'admin-boards' }" class="nav-link admin-link">
-          관리자
+        <RouterLink v-if="auth.isAdmin" :to="{ name: 'admin-dashboard' }" class="nav-link admin-link">
+          관리자 페이지
         </RouterLink>
       </nav>
 
@@ -177,9 +177,9 @@ watch(() => route.fullPath, closeDrawer)
 
           <div v-if="auth.isAdmin" class="drawer-section">
             <p class="drawer-label">관리자</p>
-            <RouterLink :to="{ name: 'admin-boards' }" class="drawer-item">
-              <strong>게시글 관리</strong>
-              <span>숨긴 글 확인 · 숨김 해제 · 삭제</span>
+            <RouterLink :to="{ name: 'admin-dashboard' }" class="drawer-item">
+              <strong>관리자 페이지</strong>
+              <span>대시보드 · 회원 · 커뮤니티 관리 (PC 권장)</span>
             </RouterLink>
           </div>
 

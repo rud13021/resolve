@@ -1,20 +1,34 @@
 <script setup>
-import { RouterView } from 'vue-router'
+import { computed, defineAsyncComponent } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
 import KakaoChatButton from '@/components/common/KakaoChatButton.vue'
 import AppToast from '@/components/common/AppToast.vue'
+import SiteNoticeBanner from '@/components/layout/SiteNoticeBanner.vue'
+
+// 관리자 레이아웃은 관리자 화면에서만 받아 온다. (일반 사용자 번들에 섞이지 않게)
+const AdminLayout = defineAsyncComponent(() => import('@/components/admin/AdminLayout.vue'))
+
+const route = useRoute()
+const isAdminLayout = computed(() => route.meta.layout === 'admin')
 </script>
 
 <template>
-  <div class="app-shell">
-    <AppHeader />
-    <main class="app-main">
-      <RouterView />
-    </main>
-    <AppFooter />
-  </div>
-  <KakaoChatButton />
+  <AdminLayout v-if="isAdminLayout">
+    <RouterView />
+  </AdminLayout>
+  <template v-else>
+    <div class="app-shell">
+      <SiteNoticeBanner />
+      <AppHeader />
+      <main class="app-main">
+        <RouterView />
+      </main>
+      <AppFooter />
+    </div>
+    <KakaoChatButton />
+  </template>
   <AppToast />
 </template>
 

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 학습 통계 (F1332). study_log_detail 전체 집계. 정답률은 % (소수 첫째 자리), 비활성 문제의 기록도 센다. -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminLearningStatsMapper">
+
+    <resultMap id="categoryMap" type="AdminCategoryAccuracy">
+        <constructor>
+            <arg column="category" javaType="java.lang.String"/>
+            <arg column="attempts" javaType="_long"/>
+            <arg column="correct" javaType="_long"/>
+            <arg column="correct_rate" javaType="_double"/>
+            <arg column="learners" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="conceptMap" type="AdminConceptAccuracy">
+        <constructor>
+            <arg column="concept_id" javaType="java.lang.Integer"/>
+            <arg column="concept_name" javaType="java.lang.String"/>
+            <arg column="semester" javaType="java.lang.String"/>
+            <arg column="attempts" javaType="_long"/>
+            <arg column="correct_rate" javaType="_double"/>
+            <arg column="learners" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="learnerMap" type="AdminLearnerGroup">
+        <constructor>
+            <arg column="school_level" javaType="java.lang.String"/>
+            <arg column="grade_label" javaType="java.lang.String"/>
+            <arg column="members" javaType="_long"/>
+            <arg column="active_learners" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findCategoryAccuracy" resultMap="categoryMap">
+        SELECT p.category,
+               COUNT(*)                                        AS attempts,
+               SUM(d.is_correct)                               AS correct,
+               ROUND(SUM(d.is_correct) * 100.0 / COUNT(*), 1)  AS correct_rate,
+               COUNT(DISTINCT d.member_id)                     AS learners
+        FROM study_log_detail d
+        JOIN math_problems p ON p.problem_id = d.problem_id
+        GROUP BY p.category
+        ORDER BY p.category
+    </select>
+
+    <select id="findWeakConcepts" resultMap="conceptMap">
+        SELECT c.concept_id,
+               c.name                                          AS concept_name,
+               c.semester,
+               COUNT(*)                                        AS attempts,
+               ROUND(SUM(d.is_correct) * 100.0 / COUNT(*), 1)  AS correct_rate,
+               COUNT(DISTINCT d.member_id)                     AS learners
+        FROM study_log_detail d
+        JOIN math_problems p ON p.problem_id = d.problem_id
+        JOIN math_concepts c ON c.concept_id = p.concept_id
+        GROUP BY c.concept_id, c.name, c.semester
+        HAVING COUNT(*) &gt;= #{minAttempts}
+        ORDER BY correct_rate, attempts DESC, c.concept_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="findLearnerGroups" resultMap="learnerMap">
+        SELECT m.school_level,
+               NULLIF(TRIM(m.grade), '')   AS grade_label,
+               COUNT(*)                    AS members,
+               COUNT(a.member_id)          AS active_learners
+        FROM member m
+        LEFT JOIN (SELECT DISTINCT member_id
+                   FROM study_log_detail
+                   WHERE solved_at &gt;= #{since}) a ON a.member_id = m.member_id
+        WHERE m.status = 'ACTIVE' AND m.role = 'ROLE_USER'
+        GROUP BY m.school_level, NULLIF(TRIM(m.grade), '')
+        ORDER BY FIELD(m.school_level, '중학교', '고등학교', '대학교') = 0, FIELD(m.school_level, '중학교', '고등학교', '대학교'),
+                 m.school_level, grade_label IS NULL, grade_label
+    </select>
+</mapper>

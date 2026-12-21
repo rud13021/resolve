@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 사용자 신고 저장 (F1323 게시글 · 댓글, F1325 문제 오류). docs/migrations/010_report_problem_admin.sql -->
+<mapper namespace="com.ssafy.resolve.domain.report.mapper.ReportMapper">
+
+    <insert id="insert" parameterType="Report" useGeneratedKeys="true" keyProperty="reportId">
+        INSERT INTO report (reporter_id, target_type, target_id, reason_type, reason_detail)
+        VALUES (#{reporterId}, #{targetType}, #{targetId}, #{reasonType}, #{reasonDetail})
+    </insert>
+
+    <select id="existsByReporter" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM report
+                       WHERE reporter_id = #{reporterId} AND target_type = #{targetType} AND target_id = #{targetId})
+    </select>
+
+    <select id="countPending" resultType="long">
+        SELECT COUNT(*) FROM report
+        WHERE target_type = #{targetType} AND target_id = #{targetId} AND status = 'PENDING'
+    </select>
+
+    <insert id="insertProblemReport" parameterType="ProblemReport" useGeneratedKeys="true"
+            keyProperty="problemReportId">
+        INSERT INTO problem_report (problem_id, reporter_id, reason)
+        VALUES (#{problemId}, #{reporterId}, #{reason})
+    </insert>
+
+    <select id="existsPendingProblemReport" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM problem_report
+                       WHERE reporter_id = #{reporterId} AND problem_id = #{problemId} AND status = 'PENDING')
+    </select>
+</mapper>

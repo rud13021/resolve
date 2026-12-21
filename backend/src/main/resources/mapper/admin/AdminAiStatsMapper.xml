@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- AI 모니터링 (F1328 · F1329). ai_call_log 집계만 한다. (회원 · 요청 내용은 읽지 않는다)
+     p95 는 nearest-rank: CUME_DIST() 가 0.95 이상인 첫 값. 응답 시간에는 실패한 호출도 들어간다. -->
+<mapper namespace="com.ssafy.resolve.domain.admin.mapper.AdminAiStatsMapper">
+
+    <resultMap id="typeStatMap" type="AdminAiTypeStat">
+        <constructor>
+            <arg column="call_type" javaType="java.lang.String"/>
+            <arg column="calls" javaType="_long"/>
+            <arg column="failures" javaType="_long"/>
+            <arg column="failure_rate" javaType="java.lang.Double"/>
+            <arg column="avg_latency_ms" javaType="java.lang.Long"/>
+            <arg column="p95_latency_ms" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="providerMap" type="AdminAiProviderStat">
+        <constructor>
+            <arg column="provider" javaType="java.lang.String"/>
+            <arg column="used_model" javaType="java.lang.String"/>
+            <arg column="calls" javaType="_long"/>
+            <arg column="ratio" javaType="_double"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="dailyMap" type="AdminAiDailyRow">
+        <constructor>
+            <arg column="stat_date" javaType="java.time.LocalDate"/>
+            <arg column="calls" javaType="_long"/>
+            <arg column="failures" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="failureMap" type="AdminAiFailureResponse">
+        <constructor>
+            <arg column="call_id" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="call_type" javaType="java.lang.String"/>
+            <arg column="used_model" javaType="java.lang.String"/>
+            <arg column="latency_ms" javaType="_int"/>
+            <arg column="error_message" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="rateColumns">
+        COUNT(*)                                                                   AS calls,
+        COALESCE(SUM(success = 0), 0)                                              AS failures,
+        CASE WHEN COUNT(*) = 0 THEN NULL ELSE ROUND(SUM(success = 0) * 100.0 / COUNT(*), 1) END AS failure_rate,
+        ROUND(AVG(latency_ms))                                                     AS avg_latency_ms
+    </sql>
+
+    <select id="aggregateByType" resultMap="typeStatMap">
+        SELECT a.call_type, a.calls, a.failures, a.failure_rate, a.avg_latency_ms, p.p95 AS p95_latency_ms
+        FROM (SELECT call_type, <include refid="rateColumns"/>
+              FROM ai_call_log
+              WHERE created_at &gt;= #{from} AND created_at &lt; #{to}
+              GROUP BY call_type) a
+        LEFT JOIN (SELECT r.call_type, MIN(r.latency_ms) AS p95
+                   FROM (SELECT call_type, latency_ms,
+                                CUME_DIST() OVER (PARTITION BY call_type ORDER BY latency_ms) AS cd
+                         FROM ai_call_log
+                         WHERE created_at &gt;= #{from} AND created_at &lt; #{to}) r
+                   WHERE r.cd &gt;= 0.95
+                   GROUP BY r.call_type) p ON p.call_type = a.call_type
+    </select>
+
+    <select id="aggregateOverall" resultMap="typeStatMap">
+        SELECT 'ALL' AS call_type, a.calls, a.failures, a.failure_rate, a.avg_latency_ms,
+               (SELECT MIN(r.latency_ms)
+                FROM (SELECT latency_ms, CUME_DIST() OVER (ORDER BY latency_ms) AS cd
+                      FROM ai_call_log
+                      WHERE created_at &gt;= #{from} AND created_at &lt; #{to}) r
+                WHERE r.cd &gt;= 0.95) AS p95_latency_ms
+        FROM (SELECT <include refid="rateColumns"/>
+              FROM ai_call_log
+              WHERE created_at &gt;= #{from} AND created_at &lt; #{to}) a
+    </select>
+
+    <select id="countByModel" resultMap="providerMap">
+        <!-- only_full_group_by: 모델 이름을 먼저 묶고, provider 는 묶인 값에서 계산한다 -->
+        SELECT SUBSTRING_INDEX(m.model, '/', 1) AS provider,
+               m.model                          AS used_model,
+               m.calls                          AS calls,
+               0                                AS ratio
+        FROM (SELECT COALESCE(used_model, 'unknown') AS model, COUNT(*) AS calls
+              FROM ai_call_log
+              WHERE success = 1 AND created_at &gt;= #{from} AND created_at &lt; #{to}
+              GROUP BY COALESCE(used_model, 'unknown')) m
+        ORDER BY m.calls DESC, m.model
+    </select>
+
+    <select id="countDaily" resultMap="dailyMap">
+        SELECT DATE(created_at) AS stat_date, COUNT(*) AS calls, COALESCE(SUM(success = 0), 0) AS failures
+        FROM ai_call_log
+        WHERE created_at &gt;= #{from} AND created_at &lt; #{to}
+        GROUP BY DATE(created_at)
+    </select>
+
+    <select id="findFailures" resultMap="failureMap">
+        SELECT call_id, created_at, call_type, used_model, latency_ms, error_message
+        FROM ai_call_log
+        WHERE success = 0
+        <if test="callType != null">AND call_type = #{callType}</if>
+        ORDER BY created_at DESC, call_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countFailures" resultType="long">
+        SELECT COUNT(*) FROM ai_call_log
+        WHERE success = 0
+        <if test="callType != null">AND call_type = #{callType}</if>
+    </select>
+
+    <select id="countFailuresBetween" resultType="long">
+        SELECT COUNT(*) FROM ai_call_log
+        WHERE success = 0 AND created_at &gt;= #{from} AND created_at &lt; #{to}
+    </select>
+</mapper>

@@ -7,6 +7,7 @@ import com.ssafy.resolve.domain.board.image.dto.ImageTarget;
 import com.ssafy.resolve.domain.board.image.service.CommunityImageService;
 import com.ssafy.resolve.domain.board.mapper.CommentMapper;
 import com.ssafy.resolve.domain.member.service.MemberService;
+import com.ssafy.resolve.domain.moderation.service.BannedWordService;
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
 import java.util.List;
@@ -23,6 +24,7 @@ public class CommentService {
     private final BoardService boardService;
     private final MemberService memberService;
     private final CommunityImageService communityImageService;
+    private final BannedWordService bannedWordService;
 
     /**
      * F1315 댓글 목록 (작성 순). 관리자가 숨긴 글이면 404
@@ -38,6 +40,7 @@ public class CommentService {
     public CommentResponse createComment(Long memberId, Long boardId, CommentRequest request) {
         memberService.getActiveMember(memberId);
         boardService.getVisibleBoardOrThrow(boardId);
+        bannedWordService.check("content", request.content());
 
         Comment comment = Comment.builder()
                 .boardId(boardId)
@@ -62,6 +65,7 @@ public class CommentService {
         if (comment.isHidden()) {
             throw new BusinessException(ErrorCode.HIDDEN_COMMENT_LOCKED);
         }
+        bannedWordService.check("content", request.content());
         comment.setContent(request.content());
         commentMapper.update(comment);
         communityImageService.syncImages(memberId, ImageTarget.comment(commentId), comment.getContent());

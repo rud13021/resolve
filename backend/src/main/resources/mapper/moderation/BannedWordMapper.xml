@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 금칙어 (F1335). 검사는 BannedWordService 가 메모리에서 한다. (단어 수가 적어 매번 읽는다) -->
+<mapper namespace="com.ssafy.resolve.domain.moderation.mapper.BannedWordMapper">
+
+    <resultMap id="bannedWordMap" type="BannedWord">
+        <constructor>
+            <arg column="word_id" javaType="java.lang.Long"/>
+            <arg column="word" javaType="java.lang.String"/>
+            <arg column="created_by" javaType="java.lang.Long"/>
+            <arg column="created_by_nickname" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="columns">
+        w.word_id, w.word, w.created_by, m.nickname AS created_by_nickname, w.created_at, w.updated_at
+    </sql>
+
+    <select id="findAllWords" resultType="string">
+        SELECT word FROM banned_word
+    </select>
+
+    <select id="findAll" resultMap="bannedWordMap">
+        SELECT <include refid="columns"/>
+        FROM banned_word w
+        LEFT JOIN member m ON m.member_id = w.created_by
+        <where>
+            <if test="keyword != null">w.word LIKE CONCAT('%', #{keyword}, '%')</if>
+        </where>
+        ORDER BY w.word_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM banned_word w
+        <where>
+            <if test="keyword != null">w.word LIKE CONCAT('%', #{keyword}, '%')</if>
+        </where>
+    </select>
+
+    <select id="findById" resultMap="bannedWordMap">
+        SELECT <include refid="columns"/>
+        FROM banned_word w
+        LEFT JOIN member m ON m.member_id = w.created_by
+        WHERE w.word_id = #{wordId}
+    </select>
+
+    <insert id="insert" parameterType="BannedWordInsert" useGeneratedKeys="true" keyProperty="wordId">
+        INSERT INTO banned_word (word, created_by) VALUES (#{word}, #{createdBy})
+    </insert>
+
+    <update id="update">
+        UPDATE banned_word SET word = #{word} WHERE word_id = #{wordId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM banned_word WHERE word_id = #{wordId}
+    </delete>
+</mapper>

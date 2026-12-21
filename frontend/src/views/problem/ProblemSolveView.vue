@@ -5,6 +5,7 @@ import { getCoachingLogs, requestAiTutor, requestVisionGrade } from '@/api/ai'
 import { getProblem, getProblemConcepts, getProblemRecommend } from '@/api/problem'
 import { submitProblem } from '@/api/study'
 import MathContent from '@/components/common/MathContent.vue'
+import ProblemReportModal from '@/components/report/ProblemReportModal.vue'
 import ConceptTreePanel from '@/components/study/ConceptTreePanel.vue'
 import HandwritingPad from '@/components/study/HandwritingPad.vue'
 import MarkdownMath from '@/components/study/MarkdownMath.vue'
@@ -17,6 +18,8 @@ import { useToastStore } from '@/stores/toast'
 
 const route = useRoute()
 const auth = useAuthStore()
+// 문제 오류 신고 모달 (F1325)
+const problemReportOpen = ref(false)
 const membership = useMembershipStore()
 const toast = useToastStore()
 
@@ -506,6 +509,9 @@ onBeforeUnmount(() => {
             <MathContent :content="problem.conceptName" inline />
           </span>
           <span class="problem-code">#{{ problem.problemId }}</span>
+          <button v-if="auth.isLoggedIn" type="button" class="report-problem-btn" @click="problemReportOpen = true">
+            문제 오류 신고
+          </button>
         </div>
 
         <p v-if="problem.achievementStandard" class="standard-text">
@@ -919,6 +925,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </template>
+    <ProblemReportModal v-if="problem" v-model:open="problemReportOpen" :problem-id="problem.problemId" />
   </section>
 </template>
 
@@ -1051,6 +1058,21 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   font-weight: 700;
   color: var(--color-text-muted);
+}
+
+.report-problem-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.report-problem-btn:hover {
+  color: var(--color-text-sub);
 }
 
 .standard-text {
