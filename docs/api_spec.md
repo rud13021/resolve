@@ -1,4 +1,4 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.7`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.11`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
 > **관련 문서**: `docs/db_design_guide.md` (`v2.5`), `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.4`), `docs/ai_utilization_guide.md` (`v1.2`), `docs/design/community_image.md`
@@ -221,6 +221,8 @@
 | F1314   | `GET`    | `/api/community/images/{fileName}` |  X   | 이미지 보기 (`fileName` = 32자리 소문자 hex + `.jpg`/`.png`). 이미지 바이트를 그대로 응답(`Content-Type: image/jpeg\|image/png`, `Cache-Control: max-age=3600, public`, `X-Content-Type-Options: nosniff`). 업로드 직후(아직 글에 안 붙음) · 공개 글/댓글의 이미지만 보이고, 숨긴 글 · 숨긴 댓글 · 지워진 글의 이미지와 잘못된 이름은 `404 IMAGE_NOT_FOUND`                                                                                                                                                                                                                           |
 
 > **관리자 숨김 · 공지 (8-2)**: 게시글 목록은 관리자가 숨긴 글을 빼고 공지(`is_notice = 1`)를 먼저, 그다음 최신순으로 보여 주며 `commentCount`는 숨긴 댓글을 세지 않습니다. 숨긴 글의 상세 · 댓글 목록 · 댓글 작성 · 수정은 `404`이고, 작성자의 삭제만 됩니다(8-2 표 참고). 댓글에는 `hidden` 필드가 있고, 숨긴 댓글은 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려갑니다.
+
+> **금칙어 (8-9)**: 게시글 · 댓글 작성 · 수정에 관리자가 등록한 금칙어가 들어 있으면 `400` + `data.code = "BANNED_WORD_INCLUDED"`(단어는 알려 주지 않음). 자세한 규칙은 8-9 끝의 "금칙어 적용"을 봅니다.
 >
 > **좋아요 (F1314)**: 좋아요 수는 `board`에 칸을 두지 않고 조회할 때 `board_like`에서 셉니다(목록 · 상세 · 좋아요 응답 모두 같은 식). 한 회원은 한 글에 한 번만(`uk_board_like`) 누를 수 있고, 탈퇴한 회원의 좋아요는 기록은 남지만 수에서 빠집니다. 정지 · 탈퇴 회원은 게시글 · 댓글 작성과 같이 거절됩니다. 예: `POST /api/boards/1/like` → `{ "success": true, "data": { "liked": true, "likeCount": 4 }, "message": "요청이 처리되었습니다." }`
 >
@@ -269,13 +271,17 @@
 
 ---
 
-## 🛡️ 8. 관리자 기능 (`F1318 ~ F1321`) — 담당: 김영효
+## 🛡️ 8. 관리자 기능 (`F1318 ~ F1336`) — 담당: 김영효
 
 > **접근 권한**: 이 장의 API는 모두 `/api/admin/**` 경로이며 `member.role = 'ROLE_ADMIN'`인 회원만 호출할 수 있습니다(`SecurityConfig`의 `hasRole("ADMIN")`). 토큰이 없으면 `401`, 일반 회원이면 `403`입니다. 관리자도 일반 회원 기능은 그대로 사용합니다.
 >
 > **관리자 지정**: 관리자 가입 · 승격 API는 따로 두지 않습니다. 첫 관리자는 SQL(`UPDATE member SET role = 'ROLE_ADMIN' WHERE member_id = ?`) 또는 마이그레이션으로만 지정합니다.
 >
 > **우선순위**: `MVP`는 먼저 구현하고, `선택`은 일정이 남으면 구현합니다.
+>
+> **관리자 화면**: 프론트 `/admin/**` (같은 Vue 앱, 화면은 lazy-load). 라우트 meta `layout: 'admin'`이면 일반 헤더 · 푸터 대신 `AdminLayout`(사이드바 + 상단 바, PC 1280px 기준 · 1024px 미만은 사이드바 접힘)을 씁니다. 관리자가 아니면 홈으로 보내고 "관리자만 접근할 수 있습니다." 토스트를 띄웁니다(화면 보호용, 실제 권한은 서버). 메뉴: 대시보드(`/admin`), 회원 관리(`/admin/members`), 커뮤니티 관리(`/admin/boards`, 공지 작성 `/admin/boards/notice/new`), 신고 처리(`/admin/reports`), 문제 관리(`/admin/problems` — `?tab=reports` 오류 신고, `?tab=quality` 품질 지표, 수정 `/admin/problems/{problemId}/edit`), AI 모니터링(`/admin/ai`), 학습 통계(`/admin/learning`), 활동 로그(`/admin/audit-logs`).
+>
+> **활동 로그**: 이 장의 변경 API(회원 정지 · 해제, 글 · 댓글 숨김 · 삭제, 공지, 신고 처리, 문제 수정 · 활성 전환, 문제 오류 신고 처리, 공식 챌린지 개설 · 강제 종료 · 삭제, 공지 배너 · 금칙어 변경)는 모두 같은 트랜잭션으로 `admin_action_log`에 한 줄을 남깁니다(8-7). 변경이 실패해 되돌려지면 로그도 남지 않습니다.
 
 ### 8-1. 회원 관리 (`F1318`)
 
@@ -283,7 +289,7 @@
 | :------ | :------: | :------ | :--------------------------------------- | :----: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | F1318   |   MVP    | `GET`   | `/api/admin/members`                     | 관리자 | 회원 목록 조회 (`?keyword=&status=ACTIVE\|INACTIVE\|SUSPENDED&provider=LOCAL\|GOOGLE&role=ROLE_USER\|ROLE_ADMIN&page=0&size=20`) → `PageResponse<{ memberId, email, loginId, nickname, name, provider, role, status, createdAt }>`. `keyword`는 이메일 · 아이디 · 닉네임 부분 일치. 최신 가입순. `status` · `provider` · `role`에 정해진 값이 아닌 값을 보내면 `400`, `size`는 최대 100                                                                                                                                                                                                                                      |
 | F1318   |   MVP    | `GET`   | `/api/admin/members/{memberId}`          | 관리자 | 회원 상세 조회 → 목록 필드 + `schoolLevel`, `grade`, `targetLevel`, `dailyGoalCount`, `updatedAt`, `boardCount`, `commentCount`(둘 다 숨긴 것 포함), `solvedCount`(문제 풀이 기록 `study_log_detail` 수), 정지 정보(`suspendedReason`, `suspendedAt`, `suspendedBy` — 정지 중일 때만 값, 아니면 `null`). 없는 회원 `404`                                                                                                                                                                                                                                                                                                     |
-| F1318   |   MVP    | `PATCH` | `/api/admin/members/{memberId}/status`   | 관리자 | 회원 정지 / 해제 (`{ "status": "SUSPENDED", "reason": "욕설 게시글 반복" }` 또는 `{ "status": "ACTIVE" }`) → 수정된 회원 상세. 정지 시 `reason` 필수(앞뒤 공백 제외 1~200자, 없거나 200자 초과면 `400`, `data.field = "reason"`). 해제 시 `reason`은 무시. `INACTIVE`(탈퇴) 등 다른 상태로는 바꿀 수 없음 `400`(`data.field = "status"`). 탈퇴한 회원은 정지 · 해제 모두 `409`. 이미 같은 상태면 바꾸지 않고(정지 사유도 처음 것 유지) 그대로 `200`. 정지하면 `suspended_reason` · `suspended_at` · `suspended_by`(처리한 관리자 ID)를 기록하고, 해제하면 비웁니다. 조회와 변경 사이에 대상이 탈퇴하거나 관리자가 되면 `409` |
+| F1318   |   MVP    | `PATCH` | `/api/admin/members/{memberId}/status`   | 관리자 | 회원 정지 / 해제 (`{ "status": "SUSPENDED", "reason": "욕설 게시글 반복" }` 또는 `{ "status": "ACTIVE" }`) → 수정된 회원 상세. 정지 시 `reason` 필수(앞뒤 공백 제외 1~200자, 없거나 200자 초과면 `400`, `data.field = "reason"`). 해제 시 `reason`은 선택이며 회원 정보에는 남기지 않고 활동 로그(`MEMBER_UNSUSPEND` detail)에만 남김. `INACTIVE`(탈퇴) 등 다른 상태로는 바꿀 수 없음 `400`(`data.field = "status"`). 탈퇴한 회원은 정지 · 해제 모두 `409`. 이미 같은 상태면 바꾸지 않고(정지 사유도 처음 것 유지) 그대로 `200`. 정지하면 `suspended_reason` · `suspended_at` · `suspended_by`(처리한 관리자 ID)를 기록하고, 해제하면 비웁니다. 조회와 변경 사이에 대상이 탈퇴하거나 관리자가 되면 `409` |
 | F1318   |   선택   | `PATCH` | `/api/admin/members/{memberId}/role`     | 관리자 | 권한 변경 (`{ "role": "ROLE_ADMIN" \| "ROLE_USER" }`) → 수정된 회원 상세. JWT 필터가 요청마다 DB의 `role`로 권한을 만들므로 바뀐 권한은 **기존 토큰에도 바로** 적용됨                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | F1318   |   선택   | `PATCH` | `/api/admin/members/{memberId}/nickname` | 관리자 | 부적절한 닉네임 강제 초기화 → `member_{memberId}` 형식의 임의 닉네임으로 교체(중복 시 뒤에 숫자 추가) 후 수정된 회원 상세 반환                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
@@ -314,10 +320,11 @@
 | F1319   |   MVP    | `DELETE` | `/api/admin/boards/{boardId}`            | 관리자 | 게시글 강제 삭제 (댓글 함께 삭제, 복구 불가). 없는 글 `404`                                                                                                                                                                                                                                                                                              |
 | F1319   |   MVP    | `PATCH`  | `/api/admin/comments/{commentId}/hidden` | 관리자 | 댓글 숨김 / 숨김 해제 (`{ "hidden": true }`) → `{ commentId, hidden }`. 숨긴 댓글은 일반 댓글 목록에 `content: "관리자에 의해 숨겨진 댓글입니다."`, `hidden: true`로 내려가며 게시글 목록의 `commentCount`에서 빠짐. 없는 댓글 `404`                                                                                                                     |
 | F1319   |   MVP    | `DELETE` | `/api/admin/comments/{commentId}`        | 관리자 | 댓글 강제 삭제 (복구 불가). 없는 댓글 `404`                                                                                                                                                                                                                                                                                                              |
-| F1319   |   선택   | `POST`   | `/api/admin/boards/notice`               | 관리자 | 공지글 작성 (`boardType`, `title`, `content`) → `201`, 작성된 게시글. `notice = true`로 저장되어 게시글 목록 첫 페이지 상단에 고정                                                                                                                                                                                                                       |
-| F1319   |   선택   | `PATCH`  | `/api/admin/boards/{boardId}/notice`     | 관리자 | 기존 게시글 공지 고정 / 해제 (`{ "notice": true }`) → `{ boardId, notice }`                                                                                                                                                                                                                                                                              |
+| F1319   |   선택   | `POST`   | `/api/admin/boards/notice`               | 관리자 | 공지글 작성 (본문은 `POST /api/boards`와 같음: `boardType`, `title`, `content`, `problemId`?) → `201`, `{ boardId }`. 일반 글쓰기와 같은 검증 · 본문 이미지 연결을 거친 뒤 `notice = true`로 저장되어 게시글 목록 첫 페이지 상단에 고정. 작성자는 관리자 본인. 검증 실패 `400`, 없는 문제 태그 `404`(글도 저장 안 됨) |
+| F1319   |   선택   | `PATCH`  | `/api/admin/boards/{boardId}/notice`     | 관리자 | 기존 게시글 공지 고정 / 해제 (`{ "notice": true }`) → `{ boardId, notice }`. `notice`가 없으면 `400`(`data.field = "notice"`), 없는 글 `404`. 숨긴 글도 바꿀 수 있음(숨긴 동안은 일반 목록에 안 나옴). `updated_at`은 바꾸지 않음 |
+| F1322   |   MVP    | `GET`    | `/api/admin/boards/{boardId}`            | 관리자 | 관리자 게시글 상세 — **숨긴 글 포함**, 조회수 증가 없음 → `{ boardId, boardType, title, content, writer, problemId, viewCount, hidden, notice, createdAt, updatedAt, comments: [{ commentId, content, writer, hidden, createdAt, updatedAt }] }`. 숨긴 댓글도 원래 내용 그대로(작성 순). 없는 글 `404`. 숨긴 글의 본문 이미지는 공개 이미지 API(`/api/community/images/*`)가 `404`로 막으므로 미리보기에 나오지 않음 |
 
-> **구현 상태**: 8-1 · 8-2의 `MVP` 항목은 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). `선택` 항목은 미구현입니다.
+> **구현 상태**: 8-1 · 8-2의 `MVP` 항목과 8-2 공지(`POST /api/admin/boards/notice`, `PATCH .../notice`) · 관리자 상세(`F1322`)는 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). 8-3 문제 · 8-6 신고는 각 절 참고. 8-4 통계 · 8-7 활동 로그도 구현됨. 나머지 `선택` 항목(회원 권한 · 닉네임, 챌린지 관리)은 미구현입니다.
 >
 > **숨긴 글 · 댓글과 일반 API** (관리자 API는 아래와 관계없이 모두 가능):
 >
@@ -329,26 +336,35 @@
 >
 > 관리자는 다른 회원 명의로 글 · 댓글을 **작성 · 수정할 수 없습니다**. 관리자 조치는 숨김 · 삭제 · 공지 지정뿐입니다. 숨김 처리를 우선 쓰고, 삭제는 복구가 필요 없을 때만 씁니다.
 
-### 8-3. 문제 · 챌린지 관리 (`F1320`)
+### 8-3. 문제 · 챌린지 관리 (`F1320`, `F1327`)
 
 | 기능 ID | 우선순위 | Method   | Endpoint                                 |  인증  | 설명                                                                                                                                                                                                                                       |
 | :------ | :------: | :------- | :--------------------------------------- | :----: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1320   |   선택   | `GET`    | `/api/admin/problems`                    | 관리자 | 문제 목록 조회 — **비활성 문제 포함** (`?school=&grade=&category=&difficulty=&conceptId=&active=true\|false&keyword=&page=0&size=20`) → `PageResponse<{ problemId, problemCode, school, grade, category, difficulty, conceptId, active }>` |
-| F1320   |   선택   | `GET`    | `/api/admin/problems/{problemId}`        | 관리자 | 문제 상세 조회 (`questionText`, `choices`, `answer`, `solution` 포함)                                                                                                                                                                      |
-| F1320   |   선택   | `PATCH`  | `/api/admin/problems/{problemId}/active` | 관리자 | 문제 활성 / 비활성 (`{ "active": false }`) → `{ problemId, active }`. 비활성 문제는 문제 은행 · 진단 · 트레일 · AI 추천 출제에서 제외되며, 기존 풀이 기록은 유지                                                                           |
-| F1320   |   선택   | `PUT`    | `/api/admin/problems/{problemId}`        | 관리자 | 문제 내용 수정 (`questionText`, `choices`, `answer`, `solution`) → 수정된 문제 상세. 보낸 필드만 변경. `problemCode` · `conceptId`는 변경 불가                                                                                             |
-| F1320   |   선택   | `POST`   | `/api/admin/challenges`                  | 관리자 | 공식 챌린지 개설 (본문은 `POST /api/challenges`와 동일) → `201`. `official = true`로 저장되어 목록 상단에 표시                                                                                                                             |
-| F1320   |   선택   | `PUT`    | `/api/admin/challenges/{challengeId}`    | 관리자 | 챌린지 수정 (개설자와 관계없이)                                                                                                                                                                                                            |
-| F1320   |   선택   | `DELETE` | `/api/admin/challenges/{challengeId}`    | 관리자 | 챌린지 강제 삭제 (참여 기록 함께 삭제)                                                                                                                                                                                                     |
+| F1320   |   선택   | `GET`    | `/api/admin/problems`                    | 관리자 | 문제 목록 조회 — **비활성 문제 포함** (`?school=&grade=&category=&difficulty=하\|중\|상&problemType=객관식\|주관식&conceptId=&active=true\|false&reported=true&keyword=&page=0&size=20`) → `PageResponse<{ problemId, problemCode, school, grade, category, problemType, difficulty, conceptId, conceptName, active, attemptCount, correctRate, pendingReportCount, reportCount }>`. **구현됨.** 문제 번호순. `keyword`는 문제 코드 · 본문 부분 일치, `reported=true`면 처리 중 오류 신고가 있는 문제만. `attemptCount`는 제출 수(`study_log_detail`, 같은 회원의 재풀이도 셈), `correctRate`는 정답률(%, 소수 첫째 자리, 제출이 없으면 `null`). 난이도 · 유형에 정해진 값이 아닌 값은 `400`, `size`는 최대 100 |
+| F1320   |   선택   | `GET`    | `/api/admin/problems/{problemId}`        | 관리자 | 문제 상세 조회 → `{ problemId, problemCode, school, grade, semester, category, problemType, difficulty, achievementStandard, questionText, choices, answer, solution, conceptId, conceptName, active, attemptCount, correctCount, pendingReportCount }`. **구현됨.** 본문 · 보기 · 해설은 원문(LaTeX · HTML) 그대로. 비활성 문제도 조회. 없는 문제 `404` |
+| F1320   |   선택   | `PATCH`  | `/api/admin/problems/{problemId}/active` | 관리자 | 문제 활성 / 비활성 (`{ "active": false }`) → `{ problemId, active }`. **구현됨.** 비활성 문제는 문제 은행 목록 · 개념별 문제 · 쌍둥이 / 징검다리 추천 · 3분 진단 · 산책로 노드에서 빠집니다. 이미 연결된 화면(문제 직접 조회 `GET /api/problems/{problemId}`, 게시글 문제 태그, 학습 기록 · 오답노트 · 대시보드)은 그대로 보여 줍니다. `active`가 없으면 `400`, 없는 문제 `404` |
+| F1320   |   선택   | `PUT`    | `/api/admin/problems/{problemId}`        | 관리자 | 문제 내용 수정 (`{ "questionText"?, "choices"?, "answer"?, "solution"? }`) → 수정된 문제 상세. **구현됨.** 보낸 필드만 바꾸고 나머지(`problemCode` · `conceptId` 등)는 바꿀 수 없음. `questionText` · `answer`는 비울 수 없음(`400`, `data.field`), `solution`을 빈 문자열로 보내면 해설 삭제. 객관식은 `choices`를 비울 수 없고 `answer`는 ①~⑤ 중 하나, 주관식은 `choices`를 넣을 수 없음(`400`, `data.field = "choices"` / `"answer"`). 길이: 본문 30,000 · 보기 2,000 · 정답 255 · 해설 20,000자. 보낸 값이 모두 지금과 같거나 아무것도 안 보내면 `400` "바꿀 내용이 없습니다.". 정답을 바꿔도 이미 채점된 풀이 기록(`is_correct`)은 다시 채점하지 않음 |
+| F1327   |   선택   | `GET`    | `/api/admin/problems/quality`            | 관리자 | 문제 품질 지표 → `{ minAttempts: 10, maxCorrectRate: 10, lowAccuracy: [...], mostReported: [...] }` (항목은 목록과 같은 형태). **구현됨.** `lowAccuracy`는 제출 10회 이상 · 정답률 10% 미만(정답률 낮은 순), `mostReported`는 오류 신고가 1건 이상인 문제(처리한 것 포함 전체 신고 수 많은 순), 각 최대 20개 |
+| F1320   |   선택   | `GET`    | `/api/admin/challenges`                  | 관리자 | 챌린지 목록 (`?status=ongoing\|upcoming\|ended&official=true\|false&keyword=&page=0&size=20`) → `PageResponse<{ challengeId, title, creatorId, creatorNickname, official, goalType, category, targetCount, startDate, endDate, phase, inProgressCount, completedCount, droppedCount, participantCount, completionRate, createdAt }>`. **구현됨.** 최신 개설순. `keyword`는 제목 · 개설자 닉네임 부분 일치. `phase`는 공개 API 의 `status`와 같은 규칙(오늘 KST 기준). `participantCount`는 진행 중 + 완주(참여 취소 제외), `completionRate`는 완주 ÷ `participantCount`(%, 소수 첫째 자리, 참여자가 없으면 `null`). `status`에 정해진 값이 아닌 값은 `400` `data.field = "status"`, `size`는 최대 100 |
+| F1320   |   선택   | `GET`    | `/api/admin/challenges/{challengeId}`    | 관리자 | 챌린지 상세 → 목록 필드 + `description`, `dailyMin`, `maxParticipants`, `imageUrl`. **구현됨.** 없는 챌린지 `404` |
+| F1320   |   선택   | `POST`   | `/api/admin/challenges`                  | 관리자 | 공식 챌린지 개설 (본문은 `POST /api/challenges`와 같음) → `201` `{ challengeId }`. **구현됨.** 검증은 일반 개설과 같고(`400` `data.field`), `is_official = 1`로 저장해 목록 상단에 표시. 일반 회원의 개설 상한(3개)은 보지 않고, 관리자는 **자동 참여하지 않음**. 공식 챌린지는 등급 · 완주 보상으로 AI 크레딧을 줌(5장) |
+| F1320   |   선택   | `PATCH`  | `/api/admin/challenges/{challengeId}/close` | 관리자 | 강제 종료 → 바뀐 상세. **구현됨.** 챌린지에 상태 칸이 없으므로 **종료일을 어제로 당겨** 바로 `ended`가 되게 함. 진행 중인 참여자는 그때까지의 진행도로 끝나고(완주 못 했으면 화면에 `FAILED`), 오늘 이후의 풀이는 세지 않음. 이미 지급된 등급 · AI 크레딧은 되돌리지 않음. 이미 끝났으면 `409` `CHALLENGE_ENDED`, 시작 전이거나 오늘 시작했으면(어제로 당기면 시작일보다 앞섬) `409` `CHALLENGE_CLOSE_NOT_ALLOWED` — 이런 챌린지는 삭제로 처리. 없는 챌린지 `404` |
+| F1320   |   선택   | `DELETE` | `/api/admin/challenges/{challengeId}`    | 관리자 | 챌린지 강제 삭제 → `200`. **구현됨.** 개설자 삭제(F1312)와 달리 다른 참여자의 기록이 있어도 지움(참여 · 진행 · 등급 기록은 FK `CASCADE`로 함께 삭제). 지급된 보상은 그대로. 없는 챌린지 `404` |
+| F1320   |   선택   | `PUT`    | `/api/admin/challenges/{challengeId}`    | 관리자 | 챌린지 수정 (개설자와 관계없이) — **구현하지 않음** (진행 중 목표 · 기간을 바꾸면 참여자 진행도 계산이 어긋나므로, 필요하면 종료 · 삭제 후 다시 개설) |
 
 ### 8-4. 통계 · 모니터링 (`F1321`, 읽기 전용)
 
 | 기능 ID | 우선순위 | Method | Endpoint                   |  인증  | 설명                                                                                                                                                                        |
 | :------ | :------: | :----- | :------------------------- | :----: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1321   |   선택   | `GET`  | `/api/admin/stats/summary` | 관리자 | 서비스 요약 통계 (`?days=7`, 1~90) → `{ totalMembers, activeMembers, suspendedMembers, newMembers, daily: [{ date, newMembers, activeMembers, solvedCount, boardCount }] }` |
-| F1321   |   선택   | `GET`  | `/api/admin/stats/ai`      | 관리자 | AI 사용 현황 (`?days=7`, 1~90) → `{ totalCalls, byType: { RAG_TUTOR, VISION_GRADING, WEEKLY_REPORT }, daily: [{ date, calls }] }`                                           |
+| F1321   |   선택   | `GET`  | `/api/admin/stats/summary` | 관리자 | 서비스 요약 통계 (`?days=7`, 1~90, 벗어나면 `400` `data.field = "days"`) → `{ totalMembers, activeMembers, suspendedMembers, todayNewMembers, todaySolvedCount, todayAiCalls, hiddenBoards, hiddenComments, pendingReports, pendingProblemReports, todayAiFailures, daily: [{ date, newMembers, solvedCount, boardCount, aiCalls }] }`. **구현됨.** `totalMembers`는 탈퇴 포함 전체, `active` · `suspended`는 그 상태 회원 수. 날짜는 서버 `Clock`(Asia/Seoul) 기준이며 `daily`는 오늘 포함 최근 `days`일을 오래된 날짜부터, 데이터가 없는 날도 0으로 채워 연속으로 반환. `solvedCount`는 `study_log_detail.solved_at`, `boardCount`는 숨긴 글 포함 작성 수, `aiCalls`는 저장된 AI 결과(`ai_coaching_log` + `ai_weekly_report`) 수(실패한 호출은 빠짐. 실패까지 센 호출 수는 `F1328`). `todayAiFailures`는 오늘 실패한 AI 서버 호출 수(`ai_call_log`). `hiddenBoards` · `hiddenComments`는 대시보드 "오늘의 할 일"용 현재 숨김 건수, `pendingReports`는 대기 중 신고가 있는 글 · 댓글 수(대상 단위), `pendingProblemReports`는 대기 중 문제 오류 신고 수 |
+| F1328   |   선택   | `GET`  | `/api/admin/stats/ai`       | 관리자 | AI 모니터링 통계 (`?days=7`, 1~90, 벗어나면 `400` `data.field = "days"`) → `{ days, overall, byType: [{ callType, calls, failures, failureRate, avgLatencyMs, p95LatencyMs }], providers: [{ provider, usedModel, calls, ratio }], daily: [{ date, calls, failures }] }`. **구현됨.** `ai_call_log`(Spring Boot 가 FastAPI 를 부를 때마다 성공 · 실패 기록) 집계. `overall`은 전체 합계(`callType = "ALL"`), `byType`은 `RAG_TUTOR` · `VISION_GRADING` · `WEEKLY_REPORT` 순서로 항상 셋(호출이 없으면 0, 비율 · 시간은 `null`). `failureRate` · `ratio`는 % (소수 첫째 자리). 응답 시간(ms)은 Spring Boot 에서 잰 값이며 실패한 호출도 포함, `p95`는 nearest-rank. `providers`는 **성공한** 호출의 `used_model`별 건수 · 비율(많은 순), `provider`는 `used_model`의 앞부분(`gms` 기본 · `gateway` 1차 폴백 · `gemini` 2차 폴백, 모델이 없으면 `unknown`). `daily`는 오늘 포함 연속 날짜(없는 날 0) |
+| F1329   |   선택   | `GET`  | `/api/admin/ai/failures`    | 관리자 | AI 호출 실패 목록 (`?callType=RAG_TUTOR\|VISION_GRADING\|WEEKLY_REPORT&page=0&size=20`) → `PageResponse<{ callId, calledAt, callType, usedModel, latencyMs, errorMessage }>`. **구현됨.** 최신순. `errorMessage`는 `HTTP 503`, `연결 실패: ResourceAccessException (SocketTimeoutException)`, `빈 응답`처럼 상태 · 예외 종류만 담고 요청 · 응답 본문은 담지 않음. 회원 정보는 돌려주지 않음. 정해진 값이 아닌 `callType`은 `400`, `size`는 최대 100 |
+| F1332   |   선택   | `GET`  | `/api/admin/stats/learning` | 관리자 | 학습 통계 (`?minAttempts=10`, 1~1000, 벗어나면 `400` `data.field = "minAttempts"`) → `{ minAttempts, activeDays: 30, categories: [{ category, attempts, correct, correctRate, learners }], weakConcepts: [{ conceptId, conceptName, semester, attempts, correctRate, learners }], learners: [{ schoolLevel, grade, members, activeLearners }] }`. **구현됨.** 전체 풀이 기록(`study_log_detail`, 비활성 문제 포함) 집계. `categories`는 영역별(영역 이름순), `weakConcepts`는 풀이 수가 `minAttempts` 이상인 개념 중 정답률 낮은 순 10개, `learners`는 일반 회원(`ROLE_USER`) 중 `ACTIVE` 회원의 학교급 · 학년별 수와 그중 최근 30일(오늘 포함) 안에 문제를 푼 회원 수(학년이 비었으면 `grade = null`). `correctRate`는 % (소수 첫째 자리), `learners`(영역 · 개념)는 푼 회원 수 |
+| F1331   |   선택   | `GET`  | `/api/admin/stats/activity` | 관리자 | 대시보드 최근 활동 (`?limit=10`, 1~30으로 맞춤) → `[{ type: "SIGNUP"\|"ADMIN_ACTION", occurredAt, memberId, nickname, actionType, targetType, targetId }]`. **구현됨.** 최근 가입과 관리자 활동(8-7)을 시각 순으로 섞어 `limit`건. `SIGNUP`이면 가입한 회원, `ADMIN_ACTION`이면 처리한 관리자(`nickname`은 관리자가 지워졌으면 `null`) |
 
 > 통계 API는 **집계 값만** 반환합니다. 관리자도 다른 회원의 개별 풀이 기록 · AI 코칭 원문 · 주간 리포트 본문은 조회할 수 없습니다(개인정보 보호).
+>
+> **AI 호출 기록**: 7-1의 AI API(`RAG_TUTOR` · `VISION_GRADING` · `WEEKLY_REPORT`)가 FastAPI 를 부를 때마다 성공 · 실패를 `ai_call_log`에 남깁니다(`docs/migrations/011_ai_call_admin_action_log.sql`). 기록에 실패해도 사용자 요청은 그대로 진행하고, 사용자 응답 · 오류 코드는 바뀌지 않습니다. FastAPI 가 `400`(주간 리포트 학습 기록 없음 등)을 돌려준 경우도 실패로 셉니다. 이 기록은 `011` 적용 뒤의 호출부터 쌓입니다.
 
 ### 8-5. 필요한 DB 변경 (구현 시 `docs/migrations/004_admin.sql`로 추가)
 
@@ -359,8 +375,86 @@
 | `comment`       | `is_hidden TINYINT(1) NOT NULL DEFAULT 0`                                                                                   | 댓글 숨김             |
 | `math_problems` | `is_active TINYINT(1) NOT NULL DEFAULT 1`                                                                                   | 문제 비활성화 (선택)  |
 | `challenge`     | `is_official TINYINT(1) NOT NULL DEFAULT 0`                                                                                 | 공식 챌린지 (선택)    |
+| `report`        | 새 테이블 (`docs/migrations/010_report_problem_admin.sql`): 신고자 · 대상(`BOARD`/`COMMENT` + ID) · 사유 · 상태 · 처리 정보, `UNIQUE(reporter_id, target_type, target_id)` | 게시글 · 댓글 신고    |
+| `problem_report`| 새 테이블 (같은 마이그레이션): 문제 · 신고자 · 내용(500자) · 상태 · 처리 정보                                                | 문제 오류 신고        |
+| `ai_call_log`   | 새 테이블 (`docs/migrations/011_ai_call_admin_action_log.sql`): 회원 ID · 호출 유형 · 사용 모델 · 성공 여부 · 응답 시간(ms) · 오류 요약(500자) | AI 모니터링           |
+| `admin_action_log` | 새 테이블 (같은 마이그레이션): 관리자 ID · 활동 종류 · 대상 종류 · 대상 ID · `detail`(JSON) | 관리자 활동 로그      |
+| `site_notice`   | 새 테이블 (`docs/migrations/012_site_notice_banned_word.sql`): 문구(200자) · 종류(`INFO`/`WARNING`) · 시작 · 종료 시각 · 작성 / 수정 관리자 | 서비스 공지 배너      |
+| `banned_word`   | 새 테이블 (같은 마이그레이션): 단어(50자, `UNIQUE`) · 등록 관리자 | 금칙어                |
 
-> 기존 일반 API 영향: 게시글 목록 · 상세는 `is_hidden = 0`만 조회하고 공지(`is_notice = 1`)를 먼저 정렬합니다. 문제 조회 · 출제 API는 `is_active = 1`만 대상으로 합니다. 로그인 · 복구 · JWT 필터는 `SUSPENDED`를 거절합니다.
+> 기존 일반 API 영향: 게시글 목록 · 상세는 `is_hidden = 0`만 조회하고 공지(`is_notice = 1`)를 먼저 정렬합니다. 문제 목록 · 추천 · 진단 · 산책로 출제는 `is_active = 1`만 대상으로 합니다(`math_problems.is_active`는 `010` 마이그레이션에서 추가, 이미 연결된 기록 조회는 제외 — 8-3 참고). 로그인 · 복구 · JWT 필터는 `SUSPENDED`를 거절합니다.
+
+### 8-6. 신고 (`F1323 ~ F1326`)
+
+사용자 신고 API(`F1323`, `F1325`)는 로그인한 회원 누구나, 처리 API(`F1324`, `F1326`)는 관리자만 호출합니다. 게시글 · 댓글 신고는 같은 대상의 신고를 묶어 한꺼번에 처리하고, 문제 오류 신고는 한 건씩 처리합니다.
+
+| 기능 ID | 우선순위 | Method  | Endpoint                                     |  인증  | 설명 |
+| :------ | :------: | :------ | :------------------------------------------- | :----: | :--- |
+| F1323   |   선택   | `POST`  | `/api/reports`                               |  필요  | 게시글 · 댓글 신고 (`{ "targetType": "BOARD"\|"COMMENT", "targetId": 12, "reasonType": "ABUSE"\|"SPAM"\|"FLOOD"\|"INAPPROPRIATE"\|"ETC", "reasonDetail"?: "200자 이하" }`) → `201`, `{ reportId }`. 내 글 · 댓글은 `400` `REPORT_OWN_CONTENT`, 같은 대상을 다시 신고하면 `409` `REPORT_DUPLICATE`(처리된 뒤에도 다시 신고할 수 없음). 일반 화면에서 볼 수 없는 대상(없는 글 · 숨긴 글 · 숨긴 글의 댓글)은 `404`, 이미 숨긴 댓글은 `409`. 같은 대상에 **대기 중 신고가 `app.report.auto-hide-threshold`(기본 5)건 이상**이 되면 관리자 확인 전에 자동으로 숨깁니다(0이면 끔). 신고한 사람에게 자동 숨김 여부는 알리지 않음 |
+| F1325   |   선택   | `POST`  | `/api/problems/{problemId}/reports`          |  필요  | 문제 오류 신고 (`{ "reason": "500자 이하, 필수" }`) → `201`, `{ problemReportId }`. 없는 문제 `404`, 같은 문제에 처리 중인 내 신고가 있으면 `409` `PROBLEM_REPORT_DUPLICATE`(처리된 뒤에는 다시 신고 가능). 비활성 문제도 신고 가능. (문제 은행 담당 영역의 경로지만 신고 기능이라 이 장에 적음) |
+| F1324   |   선택   | `GET`   | `/api/admin/reports`                         | 관리자 | 신고 큐 (`?status=PENDING\|RESOLVED\|REJECTED`(기본 `PENDING`)`&targetType=BOARD\|COMMENT&page=0&size=20`) → `PageResponse<{ targetType, targetId, boardId, boardTitle, preview, writer, targetHidden, targetDeleted, reportCount, reasonTypes, firstReportedAt, lastReportedAt, handledAt }>`. 대상 하나에 한 줄로, `reportCount`는 그 상태의 신고 수, `reasonTypes`는 사유 종류 목록. 댓글이면 `boardId` · `boardTitle`은 댓글이 달린 글. `preview`는 본문 앞 120자(원문). 대상이 삭제되면 `targetDeleted = true`(신고 기록은 남음). 대기 중은 신고 많은 순, 그 밖은 최근 처리순 |
+| F1324   |   선택   | `GET`   | `/api/admin/reports/{targetType}/{targetId}` | 관리자 | 신고 대상 상세 → `{ targetType, targetId, boardId, boardTitle, content, writer, targetHidden, boardHidden, targetDeleted, pendingCount, reports: [{ reportId, reporter, reasonType, reasonDetail, status, handledByNickname, handledAt, createdAt }] }`. 숨긴 대상도 원문 그대로, 신고는 최신순. 들어온 신고가 없으면 `404` `REPORT_NOT_FOUND` |
+| F1324   |   선택   | `PATCH` | `/api/admin/reports/{targetType}/{targetId}` | 관리자 | 신고 처리 (`{ "action": "RESOLVE"\|"REJECT", "hideTarget"?: bool, "suspendWriter"?: bool, "suspendReason"?: "200자 이하", "restoreTarget"?: bool }`) → `{ targetType, targetId, status, handledCount, targetHidden, writerSuspended }`. 그 대상의 **대기 중 신고를 모두** `RESOLVED`(승인) / `REJECTED`(반려)로 바꾸고 처리한 관리자 · 시각을 기록. 승인할 때 `hideTarget`이면 대상을 숨기고, `suspendWriter`면 작성자를 정지(사유 필수 `400` `data.field = "suspendReason"`, 규칙은 F1318 정지와 같음 — 관리자 · 탈퇴 회원 불가, 이미 정지면 그대로). 반려할 때 `restoreTarget`이면 숨겨진 대상(자동 숨김 등)을 다시 공개. 처리 방식과 맞지 않는 옵션은 무시. 대기 중 신고가 없으면 `409` `REPORT_NOT_PENDING`, 삭제된 대상에 숨김 · 정지 · 복구를 요청하면 `409` `REPORT_TARGET_GONE`. 중간에 실패하면 숨김 · 정지 · 상태 변경 모두 되돌림 |
+| F1326   |   선택   | `GET`   | `/api/admin/problem-reports`                 | 관리자 | 문제 오류 신고 목록 (`?status=PENDING\|RESOLVED\|REJECTED&problemId=&page=0&size=20`, `status` 생략 시 전체) → `PageResponse<{ problemReportId, problemId, problemCode, problemActive, reporter, reason, status, handledByNickname, handledAt, createdAt }>`. 대기 중은 먼저 들어온 순, 그 밖은 최신순 |
+| F1326   |   선택   | `PATCH` | `/api/admin/problem-reports/{problemReportId}` | 관리자 | 문제 오류 신고 처리 (`{ "status": "RESOLVED"\|"REJECTED" }`) → 처리된 신고. 없는 신고 `404` `PROBLEM_REPORT_NOT_FOUND`, 이미 처리된 신고 `409` `PROBLEM_REPORT_ALREADY_HANDLED`. 문제 내용 수정은 F1320 `PUT`으로 따로 함 |
+
+> **구현 상태**: 8-6 전체와 8-3의 문제 항목(`F1320` 문제 4개, `F1327`)은 구현됨(`domain/report`, `domain/admin`, `docs/migrations/010_report_problem_admin.sql`). 사용자 화면: 게시글 상세 · 댓글의 "신고" 버튼(로그인한 일반 회원, 남의 글 · 보이는 댓글), 문제 풀이 화면의 "문제 오류 신고" 버튼(로그인 회원).
+
+### 8-7. 관리자 활동 로그 (`F1330`)
+
+관리자 변경 API 는 서비스 계층에서 **같은 트랜잭션으로** `admin_action_log`에 한 줄을 남깁니다. `detail`에는 사유 · 변경 전후 요약만 담고 글 · 댓글 본문, 문제 본문 · 보기 · 해설 원문은 담지 않습니다(글 제목은 50자까지). 로그를 지우거나 고치는 API 는 없습니다.
+
+| 기능 ID | 우선순위 | Method | Endpoint                                 |  인증  | 설명 |
+| :------ | :------: | :----- | :--------------------------------------- | :----: | :--- |
+| F1330   |   선택   | `GET`  | `/api/admin/audit-logs`                  | 관리자 | 활동 로그 (`?adminId=&actionType=&targetType=MEMBER\|BOARD\|COMMENT\|PROBLEM\|PROBLEM_REPORT\|CHALLENGE\|SITE_NOTICE\|BANNED_WORD&targetId=&from=yyyy-MM-dd&to=yyyy-MM-dd&page=0&size=20`) → `PageResponse<{ logId, adminId, adminNickname, actionType, targetType, targetId, detail, createdAt }>`. **구현됨.** 최신순. 기간은 `from` ~ `to` 날짜(둘 다 포함), `from`이 `to`보다 늦으면 `400` `data.field = "from"`. 정해진 값이 아닌 `actionType` · `targetType`은 `400`, `size`는 최대 100. `adminNickname`은 관리자가 지워졌으면 `null` |
+| F1330   |   선택   | `GET`  | `/api/admin/members/{memberId}/audit-logs` | 관리자 | 회원 제재 이력 → `[활동 로그]` (최신 50건). **구현됨.** 그 회원에 대한 정지 · 해제와, 그 회원이 쓴 글 · 댓글에 대한 숨김 · 해제 · 삭제 · 신고 처리(`detail.writerId`로 찾음, 공지 관련 제외). 없는 회원 `404` |
+
+| `actionType` | 대상 | 남기는 때 · `detail` |
+| :--- | :--- | :--- |
+| `MEMBER_SUSPEND` · `MEMBER_UNSUSPEND` | `MEMBER` | F1318 상태가 실제로 바뀔 때(같은 상태면 안 남김). 신고 처리로 정지해도 남김 · `{ reason }` / `{ previousReason, reason? }` |
+| `BOARD_HIDE` · `BOARD_UNHIDE` · `BOARD_DELETE` | `BOARD` | F1319 · `{ writerId, title }` (삭제는 지우기 전에 기록) |
+| `COMMENT_HIDE` · `COMMENT_UNHIDE` · `COMMENT_DELETE` | `COMMENT` | F1319 · `{ writerId, boardId, title }` (`title`은 댓글이 달린 글 제목, 댓글 본문은 남기지 않음) |
+| `NOTICE_SET` · `NOTICE_UNSET` · `NOTICE_CREATE` | `BOARD` | F1319 공지 고정 · 해제 · 작성 · `{ writerId, title }` |
+| `REPORT_RESOLVE` · `REPORT_REJECT` | `BOARD` · `COMMENT` | F1324 · `{ writerId, boardId?, title, handledCount, hidden?, restored?, suspended?, suspendReason?, targetDeleted? }` (신고 처리로 숨긴 것은 `BOARD_HIDE`를 따로 남기지 않음) |
+| `PROBLEM_UPDATE` | `PROBLEM` | F1320 수정 · `{ problemCode, changedFields: ["questionText"\|"choices"\|"answer"\|"solution"], answer?: { before, after } }` |
+| `PROBLEM_ACTIVATE` · `PROBLEM_DEACTIVATE` | `PROBLEM` | F1320 활성 상태가 실제로 바뀔 때 · `{ problemCode }` |
+| `PROBLEM_REPORT_RESOLVE` · `PROBLEM_REPORT_REJECT` | `PROBLEM_REPORT` | F1326 · `{ problemId }` |
+| `CHALLENGE_CREATE` | `CHALLENGE` | F1320 공식 개설 · `{ title }` |
+| `CHALLENGE_CLOSE` | `CHALLENGE` | F1320 강제 종료 · `{ title, official, previousEndDate, endDate, inProgress }` |
+| `CHALLENGE_DELETE` | `CHALLENGE` | F1320 강제 삭제(지우기 전에 기록) · `{ title, creatorId, official, participants, completed }` (`participants`는 참여 취소 포함) |
+| `SITE_NOTICE_CREATE` · `SITE_NOTICE_UPDATE` · `SITE_NOTICE_DELETE` | `SITE_NOTICE` | F1334 · `{ message(50자로 줄임), startsAt?, endsAt?, changedFields? }` |
+| `BANNED_WORD_ADD` · `BANNED_WORD_UPDATE` · `BANNED_WORD_DELETE` | `BANNED_WORD` | F1335 · `{ word, previousWord? }` |
+
+> **구현 상태**: 8-4(`F1328`, `F1329`, `F1331`, `F1332`)와 8-7(`F1330`)은 구현됨(`domain/admin`, `domain/ai/service/AiCallRecorder`, `docs/migrations/011_ai_call_admin_action_log.sql`). 화면: `/admin/ai`, `/admin/learning`, `/admin/audit-logs`, 회원 상세 패널의 "제재 이력", 대시보드 "최근 활동" · "오늘 AI 호출 실패".
+
+### 8-8. 결제 조회 (`F1333`, 읽기 전용)
+
+`payment_order` · `member_membership`(9장, 최경환 담당)을 **읽기만** 합니다. 환불 · 결제 취소 · 크레딧 지급 같은 변경 API 는 두지 않습니다. 응답에 결제 키(`payment_key`) · 영수증 주소 · 카드 정보는 넣지 않습니다.
+
+| 기능 ID | 우선순위 | Method | Endpoint                                   |  인증  | 설명 |
+| :------ | :------: | :----- | :----------------------------------------- | :----: | :--- |
+| F1333   |   선택   | `GET`  | `/api/admin/payments`                      | 관리자 | 주문 목록 (`?status=READY\|DONE\|CANCELED\|FAILED&planCode=&memberId=&keyword=&from=yyyy-MM-dd&to=yyyy-MM-dd&page=0&size=20`) → `PageResponse<{ paymentId, orderId, memberId, memberNickname, memberEmail, planCode, orderName, amount, status, method, cancelReason, approvedAt, canceledAt, createdAt }>`. 주문일 최신순. 기간은 **주문일** 기준(둘 다 포함). `keyword`는 주문번호 완전 일치 또는 회원 이메일 · 닉네임 부분 일치. 상태 · 상품 코드(`PaymentPlan`)에 정해진 값이 아닌 값, 시작일 > 종료일은 `400`(`data.field` = `status` / `planCode` / `from`), `size`는 최대 100 |
+| F1333   |   선택   | `GET`  | `/api/admin/payments/summary`              | 관리자 | 매출 집계 (`?days=30`, 1~90, 벗어나면 `400` `data.field = "days"`) → `{ days, revenue, paidOrders, canceledAmount, canceledOrders, proActiveMembers, daily: [{ date, revenue, paidOrders, canceledAmount, canceledOrders }], byPlan: [{ planCode, planName, orders, revenue }] }`. 최근 `days`일(오늘 포함, KST). **매출** = 지금 `DONE`인 주문의 금액 합(승인일 기준), **취소** = `CANCELED` 주문(취소일 기준) — 나중에 취소된 주문은 승인한 날의 매출에서 빠지고 취소한 날의 취소에 들어감. `daily`는 빈 날을 0으로 채움. `byPlan`은 매출 큰 순(지금 팔지 않는 상품 코드는 `planName = null`). `proActiveMembers`는 지금 PRO 만료 전인 회원 수 |
+| F1333   |   선택   | `GET`  | `/api/admin/members/{memberId}/membership` | 관리자 | 회원 멤버십 → `{ memberId, planType, proActive, proExpiresAt, aiCredits, dailyFreeUsed, dailyUsageDate, paidOrders, totalPaid, recentPayments: [주문 목록 항목, 최신 5건] }`. 멤버십 행이 아직 없는 회원(AI 를 처음 쓰기 전)은 `FREE` · 크레딧 0. `proActive`는 `PRO`이면서 만료 전일 때만 `true`. `paidOrders` · `totalPaid`는 `DONE` 주문 전체. 없는 회원 `404` |
+
+### 8-9. 운영 도구 (`F1334 ~ F1336`)
+
+| 기능 ID | 우선순위 | Method   | Endpoint                               |  인증  | 설명 |
+| :------ | :------: | :------- | :------------------------------------- | :----: | :--- |
+| F1334   |   선택   | `GET`    | `/api/site-notice`                     |   X    | **공개.** 지금 노출 중인 공지 배너 → `[{ noticeId, message, level, startsAt, endsAt }]` (시작 ≤ 지금 < 종료, 최근 시작순 최대 3개, 없으면 `[]`). 작성 관리자 정보는 넣지 않음. 일반 화면(관리자 레이아웃 제외) 상단에 뜨고, 사용자가 닫은 배너는 그 브라우저에서 다시 보이지 않음(`localStorage`). 문구는 텍스트로만 그림 |
+| F1334   |   선택   | `GET`    | `/api/admin/site-notices`              | 관리자 | 공지 배너 목록 (`?phase=ACTIVE\|SCHEDULED\|ENDED&page=0&size=20`) → `PageResponse<{ noticeId, message, level, startsAt, endsAt, phase, createdBy, createdByNickname, updatedBy, createdAt, updatedAt }>`. 시작 시각 최신순. `phase`에 정해진 값이 아닌 값은 `400` `data.field = "phase"` |
+| F1334   |   선택   | `POST`   | `/api/admin/site-notices`              | 관리자 | 공지 배너 등록 (`{ "message": "200자 이하", "level"?: "INFO"\|"WARNING", "startsAt"?: "yyyy-MM-ddTHH:mm", "endsAt": "yyyy-MM-ddTHH:mm" }`) → `201` 배너. `startsAt` 생략 = 지금, `level` 생략 = `INFO`, 시각은 KST 이고 분 단위로 저장. 종료는 시작보다 뒤 · 지금보다 뒤 · 기간 90일까지(어기면 `400` `data.field = "endsAt"`). 문구가 비었거나 200자 초과 `400` `data.field = "message"`, 종류가 잘못되면 `400` `data.field = "level"` |
+| F1334   |   선택   | `PUT`    | `/api/admin/site-notices/{noticeId}`   | 관리자 | 공지 배너 수정 (본문은 등록과 같음, 전체 교체) → 배너. 바뀐 것이 없으면 `400` "바꿀 내용이 없습니다.", 없는 배너 `404` `SITE_NOTICE_NOT_FOUND` |
+| F1334   |   선택   | `DELETE` | `/api/admin/site-notices/{noticeId}`   | 관리자 | 공지 배너 삭제 → `200`. 없는 배너 `404` |
+| F1335   |   선택   | `GET`    | `/api/admin/banned-words`              | 관리자 | 금칙어 목록 (`?keyword=&page=0&size=50`) → `PageResponse<{ wordId, word, createdBy, createdByNickname, createdAt, updatedAt }>`. 최근 등록순 |
+| F1335   |   선택   | `POST`   | `/api/admin/banned-words`              | 관리자 | 금칙어 등록 (`{ "word": "..." }`) → `201` 금칙어. 앞뒤 공백을 빼고 저장하며, 공백을 뺀 길이 2자 이상 · 50자 이하(`400` `data.field = "word"`). 대소문자 · 공백만 다른 같은 단어가 있으면 `409` `BANNED_WORD_DUPLICATE` |
+| F1335   |   선택   | `PUT`    | `/api/admin/banned-words/{wordId}`     | 관리자 | 금칙어 수정 (`{ "word" }`) → 금칙어. 규칙은 등록과 같음(자기 자신과의 중복은 보지 않음). 같은 값이면 `400`, 없는 금칙어 `404` `BANNED_WORD_NOT_FOUND` |
+| F1335   |   선택   | `DELETE` | `/api/admin/banned-words/{wordId}`     | 관리자 | 금칙어 삭제 → `200`. 없는 금칙어 `404` |
+| F1336   |   선택   | `GET`    | `/api/admin/system/health`             | 관리자 | 시스템 상태 → `{ checkedAt, serverStartedAt, uptimeSeconds, components: [{ name: "SERVER"\|"DATABASE"\|"AI_SERVER", status: "UP"\|"DOWN", latencyMs, version, message }] }`. `DATABASE`는 `SELECT 1`, `AI_SERVER`는 FastAPI `GET /health`(제한 2초, `status: "ok"`일 때 `UP` · `version` 포함)로 확인. 실패하면 `DOWN`이고 `message`에는 HTTP 상태나 예외 종류만 담음(주소 · 비밀번호 등은 넣지 않음). AI 서버 확인은 `ai_call_log`에 남기지 않음. 한 구성 요소가 `DOWN`이어도 응답은 `200` |
+
+> **금칙어 적용 (F1335 → F1314 · F1315)**: 게시글 작성 · 수정(제목 · 본문)과 댓글 작성 · 수정(본문)에 등록된 금칙어가 들어 있으면 저장하지 않고 `400` + `data.code = "BANNED_WORD_INCLUDED"`, `data.field`(처음 걸린 칸: `title` / `content`), 메시지 "사용할 수 없는 표현이 들어 있어요. 내용을 고쳐 주세요."로 답합니다. **어떤 단어인지는 알려 주지 않습니다.** 대소문자와 공백(줄바꿈 · 폭 없는 공백 포함)을 무시하고 부분 일치로 찾으므로, 짧은 단어는 다른 낱말 안에서도 걸릴 수 있습니다. 금칙어를 바꾸면 다음 요청부터 바로 적용되고, 이미 올라간 글 · 댓글은 다시 검사하지 않습니다. 관리자 공지 작성(F1319)과 관리자 숨김 · 삭제는 검사하지 않습니다. 검사 순서는 권한 · 숨김 확인(`403` / `404`) 다음입니다.
+
+> **구현 상태**: 8-8(`F1333`), 8-9(`F1334 ~ F1336`)와 8-3의 챌린지 항목(`F1320` 챌린지 5개, `PUT` 제외)은 구현됨(`domain/admin`, `domain/sitenotice`, `domain/moderation`, `docs/migrations/012_site_notice_banned_word.sql`). 화면: `/admin/challenges`(공식 개설은 `/admin/challenges/new`, 일반 챌린지 폼 재사용), `/admin/payments`, `/admin/operations`(공지 배너 · 금칙어 탭), 회원 상세 패널의 "멤버십", 대시보드 하단 "시스템 상태", 일반 화면 상단 공지 배너.
 
 ---
 
