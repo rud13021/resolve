@@ -152,10 +152,24 @@ public class MemberService {
         return MemberResponse.from(memberMapper.findById(memberId));
     }
 
-    /** F1309 회원 탈퇴 (Soft Delete: status = 'INACTIVE') */
+    /**
+     * F1309 회원 탈퇴 (Soft Delete: status = 'INACTIVE')
+     * 비밀번호가 있는 회원(이메일 가입)은 현재 비밀번호로 본인 확인을 한다. 비었거나 틀리면 상태를 바꾸지 않고 거절한다.
+     * Google 가입 회원은 비밀번호가 없어 확인하지 않는다. (화면의 "탈퇴" 입력 확인만 거친다 · Google 재인증은 하지 않음)
+     */
     @Transactional
-    public void withdraw(Long memberId) {
-        getActiveMember(memberId);
+    public void withdraw(Long memberId, String currentPassword) {
+        Member member = getActiveMember(memberId);
+        if (member.hasPassword()) {
+            if (!StringUtils.hasText(currentPassword)) {
+                throw new BusinessException(ErrorCode.CURRENT_PASSWORD_REQUIRED, "탈퇴하려면 현재 비밀번호를 입력해 주세요.");
+            }
+            // 72바이트를 넘는 입력은 BCrypt 비교 시 예외가 나므로, 비교하지 않고 불일치로 처리한다. (비밀번호 변경과 같다)
+            if (!PasswordPolicy.isWithinBcryptLimit(currentPassword)
+                    || !passwordEncoder.matches(currentPassword, member.getPassword())) {
+                throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
+            }
+        }
         memberMapper.updateStatus(memberId, Member.STATUS_INACTIVE);
     }
 

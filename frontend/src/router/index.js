@@ -30,7 +30,8 @@ const router = createRouter({
       path: '/mypage',
       name: 'mypage',
       component: () => import('@/views/member/MyPageView.vue'),
-      meta: { requiresAuth: true },
+      // 탭 · 목록 페이지 · 목록으로 이동(section)은 쿼리만 바뀐다. 스크롤은 화면이 맡는다. (scrollBehavior 참고)
+      meta: { requiresAuth: true, keepScrollOnQueryChange: true },
     },
     {
       path: '/mypage/follows',
@@ -195,7 +196,12 @@ const router = createRouter({
       component: () => import('@/views/NotFoundView.vue'),
     },
   ],
-  scrollBehavior: () => ({ top: 0 }),
+  // 페이지를 옮기면 맨 위로. 단, keepScrollOnQueryChange 인 화면에서 쿼리만 바뀌거나 특정 목록(section)으로 갈 때는
+  // 스크롤을 그대로 두고 화면이 직접 맞춘다. (false = 스크롤하지 않음)
+  scrollBehavior: (to, from) =>
+    to.meta.keepScrollOnQueryChange && (to.path === from.path || to.query.section)
+      ? false
+      : { top: 0 },
 })
 
 router.beforeEach((to) => {
