@@ -1,7 +1,7 @@
 # 📡 Re:Solve 전체 REST API 명세서 (`v1.7`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
-> **관련 문서**: `docs/db_design_guide.md` (`v2.5`), `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.4`), `docs/ai_utilization_guide.md` (`v1.2`), `docs/design/community_image.md`
+> **관련 문서**: `docs/db_design_guide.md` (`v2.6`), `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.5`), `docs/ai_utilization_guide.md` (`v1.3`), `docs/design/community_image.md`
 
 ---
 

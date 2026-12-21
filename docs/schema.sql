@@ -68,7 +68,7 @@ CREATE TABLE math_concept_edges (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='수학 개념 간 선수(to)-후속(from) 연결 그래프';
 
--- 1-3. 중·고·대학 통합 문제 은행 (CSV 적재 1,976건 -> clean_math_problems.sql v2.4 적용 1,951건)
+-- 1-3. 중·고·대학 통합 문제 은행 (CSV 적재 1,976건 -> clean_math_problems.sql v2.5 적용 1,918건)
 CREATE TABLE math_problems (
     problem_id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '문제 내부 PK (REST API 및 FK 참조용)',
     problem_code         VARCHAR(50)  NOT NULL COMMENT '원본 문제 코드 (예: S3_중등_1_020035, KMMLU_...)',

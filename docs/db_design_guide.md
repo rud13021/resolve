@@ -1,8 +1,8 @@
-# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.5`)
+# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.6`)
 
 > **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD(19개 테이블), 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
 > **관련 파일**: `docs/schema.sql`, `docs/migrations/004_admin.sql`, `005_payment.sql`, `006_challenge.sql`, `007_challenge_tier_streak.sql`, `008_board_like.sql`, `009_community_image.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
-> **최종 데이터 버전**: `v2.4` (2026-12-20 6차 정밀 QA SQL 일괄 정제 완료 — **1,951문항** · `005_payment` ~ `009_community_image` 반영)
+> **최종 데이터 버전**: `v2.5` (2026-12-21 7차 전수 감사·개념 재매핑 SQL 일괄 정제 완료 — **1,918문항** · `005_payment` ~ `009_community_image` 반영)
 
 ---
 
@@ -11,10 +11,10 @@
 - **DBMS**: MySQL 8.4 (InnoDB)
 - **Database Name**: `resolve_db`
 - **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 수학 꺾쇠 `⟨p⟩`, 유니코드 위·아래첨자 `²`, `ᶜ`, `ₙ` 원형 보존)
-- **마스터 데이터 적재 현황 (`v2.4` 최종)**:
+- **마스터 데이터 적재 현황 (`v2.5` 최종)**:
   - `math_concepts`: **1,631건** (초·중·고 수학 개념 사전)
   - `math_concept_edges`: **3,446건** (상위 → 선수 개념 지식 그래프)
-  - `math_problems`: **1,951건** (중학교 800 / 고등학교 950 / 대학교 201)
+  - `math_problems`: **1,918건** (중학교 794 / 고등학교 924 / 대학교 200)
 
 ---
 
@@ -162,10 +162,10 @@ ORDER BY depth ASC, concept_id ASC;
    winpty python load_csv_to_mysql.py   # Windows Git Bash
    # python load_csv_to_mysql.py        # PowerShell / CMD / macOS
    ```
-6. **3~6차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 (`v2.4`)
+6. **3~7차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 (`v2.5`)
 7. _(선택)_ 시연용 챌린지·커뮤니티·좋아요·팔로우 샘플 데이터가 필요하면 `docs/dummy_data.sql` 실행
 
-### Case B. 기존 `v2.0` ~ `v2.3` DB를 이미 적재해 둔 경우 (10초 갱신 — 권장)
+### Case B. 기존 `v2.0` ~ `v2.4` DB를 이미 적재해 둔 경우 (10초 갱신 — 권장)
 
 기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 최신 정제와 마이그레이션만 안전하게 추가합니다(`TRUNCATE` 불필요).
 
@@ -182,16 +182,16 @@ ORDER BY depth ASC, concept_id ASC;
 ### ✅ 최종 정상 적재 확인 (공통)
 
 ```text
-=== DB 적재 최종 검증 (v2.5) ===
+=== DB 적재 최종 검증 (v2.6) ===
  - math_concepts: 1,631건
  - math_concept_edges: 3,446건
- - math_problems: 1,951건 (중학교 800 / 고등학교 950 / 대학교 201 · v2.4 회귀 검증 0건)
+ - math_problems: 1,918건 (중학교 794 / 고등학교 924 / 대학교 200 · v2.5 회귀 검증 0건)
  - 결제/멤버십 테이블: member_membership, payment_order 생성 확인
  - 챌린지 확장 테이블: challenge_progress_log, challenge_tier_log 및 006/007 컬럼 확인
  - 커뮤니티 확장 테이블: board_like, community_image 생성 확인
 ```
 
-> _(참고: 기존 로컬 DB에 삭제 대상 문항의 테스트 풀이·AI 로그가 남아 있으면 FK 보호로 해당 문항만 삭제가 보류될 수 있으며, 해당 테스트 로그를 정리한 뒤 재실행하면 정확히 1,951건이 됩니다.)_
+> _(참고: 기존 로컬 DB에 삭제 대상 문항의 테스트 풀이·AI 로그가 남아 있으면 FK 보호로 해당 문항만 삭제가 보류될 수 있으며, 해당 테스트 로그를 정리한 뒤 재실행하면 정확히 1,918건이 됩니다.)_
 
 ---
 
@@ -237,3 +237,8 @@ ORDER BY depth ASC, concept_id ASC;
   - KMMLU 누락 위·아래첨자 7건(`+4m²+`, `log₃(-n³+15n²...)`, `R³`, `a₀~a₁₀`, `m₁, m₂` 등) 개별 정제
   - MMMLU 대학수학(`abstract_algebra`, `college_mathematics`) 및 고등심화 평문 ASCII 수식(`sqrt()`, `^`, `_`, 이중 첨자 `a_{i_k}`, 극한 `\lim`) KaTeX 일괄 정제
   - MMMLU 화폐 달러(`$`)·이스케이프(`\$`)·퍼센트(`%`) KaTeX 충돌 8건 교정 (`question_odd_dollar`, `raw_sqrt` 포함 최종 0건 회귀 검증 통과)
+- **`v2.5` (2026-12-21)**: 실화면 전수 감사 기반 7차 SQL 일괄 정제 & 핵심 개념 오매핑 교정 (`clean_math_problems.sql`)
+  - `S3_` 수식 밖 `몇 \%` 8건, 오타(`성적과이`, `전 체의`), `#609` 원문자 함수(`f⁻¹(4)`), `#436·459·463` 어순, `#465` 객관식 5지선다 보기 분리, `#104`(`S3_중등_1_020158`) 4지선다 복원
+  - `KMMLU` 그리스문자 거듭제곱(`ω`, `α`, `β`), 대문자 여집합(`Aᶜ`/`Bᶜ`/`Sᶜ`), 이항계수·로그 밑·첨자(`x₁`, `f₁`)·오타 보정 및 `MMMLU` `\#`·`\in`·환(`\mathbb{Z}_3`) KaTeX 정규화
+  - `ORCA_KR` 중복 단위(`cm(cm)`)·오역(`직육면체`, `마름모`, `끈`, `정사각뿔`, `가영` 등) 교정 및 4개 출처 핵심 개념(`concept_id`) 오매핑 **153건**(`ORCA_KR` 130·`KMMLU` 15·`MMMLU` 7·`S3_` 1) 전수 재매핑
+  - 수식 증발 `KMMLU` 25건, 출제 오류 `KMMLU_Math_test_90`, VLM 이미지 캡션 잔여 `S3_중등_2_019068`, 복수정답+보기 누락 `S3_중등_1_020076`, 결함 명제 `MMMLU_abstract_algebra_34` 등 총 **29건** FK 보호 안전 삭제 (클린 DB 기준 `1,947 → 1,918건`, 확장 회귀 검증 **0건** 통과)

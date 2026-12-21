@@ -1,7 +1,7 @@
-# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.4`)
+# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.5`)
 
-> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~6차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재 → AI 모델/3중 폴백 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
-> **관련 문서**: `docs/db_design_guide.md` (`v2.5`), `docs/schema.sql`, `docs/api_spec.md` (`v1.7`), `docs/ai_utilization_guide.md` (`v1.2`)
+> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~7차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재 → AI 모델/3중 폴백 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
+> **관련 문서**: `docs/db_design_guide.md` (`v2.6`), `docs/schema.sql`, `docs/api_spec.md` (`v1.7`), `docs/ai_utilization_guide.md` (`v1.3`)
 
 ---
 
@@ -19,16 +19,16 @@
  │    ├── 📄 fix_data_bugs.py                     (2차 보정 스크립트: 전수 무결성 검증 · 도메인 TF-IDF 재매핑)
  │    ├── 📄 load_csv_to_mysql.py                 (MySQL 8.4 3NF 기준 일괄 적재 스크립트)
  │    ├── 📁 sql/
- │    │    └── 📄 clean_math_problems.sql         (3~6차 SQL 일괄 정제 스크립트 — v2.4 멱등 실행)
+ │    │    └── 📄 clean_math_problems.sql         (3~7차 SQL 일괄 정제 스크립트 — v2.5 멱등 실행)
  │    └── 📁 output_csv/
  │         ├── 📄 math_concepts.csv               (초·중·고 수학 개념 사전 — 1,631건)
  │         ├── 📄 math_concept_edges.csv          (상위 → 선수 개념 지식 그래프 — 3,446건)
- │         └── 📄 math_problems_clean_final.csv   (통합 문제 은행 — 1,976건 적재 → SQL 정제 1,951건)
+ │         └── 📄 math_problems_clean_final.csv   (통합 문제 은행 — 1,976건 적재 → SQL 정제 1,918건)
  ├── 📁 docs/
- │    ├── 📄 data_pipeline_guide.md               (현재 문서 v2.4)
- │    ├── 📄 db_design_guide.md                   (ERD 19개 테이블, 로컬 DB 세팅 가이드 v2.5)
+ │    ├── 📄 data_pipeline_guide.md               (현재 문서 v2.5)
+ │    ├── 📄 db_design_guide.md                   (ERD 19개 테이블, 로컬 DB 세팅 가이드 v2.6)
  │    ├── 📄 api_spec.md                          (전체 REST API 명세서 v1.7)
- │    ├── 📄 ai_utilization_guide.md              (AI 3중 폴백 · 프롬프트 엔지니어링 가이드 v1.2)
+ │    ├── 📄 ai_utilization_guide.md              (AI 3중 폴백 · 프롬프트 엔지니어링 가이드 v1.3)
  │    ├── 📄 schema.sql                           (MySQL 8.4 DDL)
  │    └── 📁 migrations/                          (004_admin ~ 009_community_image 멱등 SQL)
  ├── 📁 backend/                                  (Spring Boot + MyBatis)
@@ -38,7 +38,7 @@
 
 ---
 
-## 🔗 2. 최종 데이터셋 스펙 및 단계별 변화 요약 (`v2.4`)
+## 🔗 2. 최종 데이터셋 스펙 및 단계별 변화 요약 (`v2.5`)
 
 ### 2-1. 파이프라인 단계별 문항 수 변화
 
@@ -50,15 +50,16 @@
 | **4차 정밀 QA SQL 정제 (`v2.2`)**       | `clean_math_problems.sql`                                    | 수열 제곱/첨자 충돌(`a₂²` vs `a₂₂`) 선교정 + 수열 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 보정, S3 깨진 보기·HTML 잔여물·중복/빈 번호 정리, MMMLU 평문 LaTeX 보기 43건 `$` 래핑, 엑셀 날짜 오염(`2-Jan` 등) 8건 분수 원복, HWP 깨짐 문자 제거, `<p>`→`⟨p⟩`·부등호 HTML 오인 방어, 조건 누락·출제 오류 5건 삭제       | 1,956 → **1,951건** (`-5`)  |
 | **5차 PDF·전수 QA SQL 정제 (`v2.3`)**   | `clean_math_problems.sql`                                    | 수식 내 공백 없는 `<b` HTML 오인 5건 방어, 3차원 좌표 오타(`KMMLU_Math_test_253`: `A(1. 0, -1)` → `A(1, 0, -1)`) 단독 교정, 객관식 보기 22건 및 `S3_` 본문 소수점 OCR 공백(`9. 8` → `9.8`) 일괄 제거                                                                                                    |     **1,951건** (유지)      |
 | **6차 대학·화폐수식 SQL 정제 (`v2.4`)** | `clean_math_problems.sql`                                    | KMMLU 누락 위·아래첨자 7건(`+4m²+`, `log₃(-n³+15n²...)`, `R³`, `a₀~a₁₀`, `m₁, m₂`) 개별 정제, MMMLU 대학수학·고등심화 평문 ASCII 수식(`sqrt()`, `^`, `_`, 이중 첨자 `a_{i_k}`, `\lim`) KaTeX 일괄 정제, 화폐 달러(`$`)·퍼센트(`%`) KaTeX 충돌 8건 교정 (`question_odd_dollar`·`raw_sqrt` 포함 0건 통과) |     **1,951건** (유지)      |
+| **7차 전수 감사·개념 교정 SQL 정제 (`v2.5`)** | `clean_math_problems.sql` | `S3` 수식 밖 `\%` 8건·보기 혼입(`#465`)·번호 누락(`#104`)·원문자 함수(`#609`)·어순 복원, `KMMLU` 그리스문자/여집합/이항계수/로그 밑 보정, `MMMLU` `\#`·`\in`·환(`\mathbb{Z}_3`) KaTeX 정규화, `ORCA_KR` 오역·중복단위(`cm(cm)`) 교정, 핵심 개념(`concept_id`) 오매핑 **153건** 전수 재매핑, 수식 증발·출제오류·복수정답 **29건** FK 보호 삭제 (`v2.5` 확장 회귀 검증 0건 통과) | 1,947 → **1,918건** (`-29`, 클린 DB 기준) |
 
 ### 2-2. 최종 마스터 테이블 스펙
 
 1. **`math_concepts` (1,631건)**: 초·중·고 교육과정 핵심 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`) — 개념명 내 리터럴 `\n` 노이즈 5건 제거 및 `\differentialD` → `\mathrm{d}` 표준화 완료
 2. **`math_concept_edges` (3,446건)**: **상위/후속(`from_concept_id`) → 하위/선수(`to_concept_id`)** 지식 그래프 (`from_name`, `to_name`은 3NF 정규화에 따라 적재 시 제외하고 `JOIN` 조회)
-3. **`math_problems` (최종 1,951건)**:
-   - **중학교 (800문항)**: 문자와 식(486) · 확률과 통계(157) · 수와 연산(138) · 기하(13) · 함수(6)
-   - **고등학교 (950문항)**: 확률과 통계(271) · 고등심화(대수/미적분)(265) · 문자와 식(대수)(174) · 함수와 수열(78) · 기하(55) · 문자와 식(54) · 함수(29) · 미적분(24)
-   - **대학교 (201문항)**: 대학수학(미적분/선형대수)(101) · 대학수학(현대대수)(100)
+3. **`math_problems` (최종 1,918건 — 클린 DB 기준)**:
+   - **중학교 (794문항)**: 문자와 식(486) · 확률과 통계(155) · 수와 연산(137) · 기하(11) · 함수(5)
+   - **고등학교 (924문항)**: 확률과 통계(270) · 고등심화(대수/미적분)(265) · 문자와 식(대수)(164) · 함수와 수열(67) · 문자와 식(54) · 기하(53) · 함수(29) · 미적분(22)
+   - **대학교 (200문항)**: 대학수학(미적분/선형대수)(101) · 대학수학(현대대수)(99)
 
 ### 🔑 RDB 참조 무결성 구조
 
@@ -72,7 +73,7 @@
 
 ## ⚙️ 3. DB 적재 파이프라인 (End-to-End 실행 절차)
 
-`docs/schema.sql`은 상단에서 기본·확장 테이블을 초기화하므로, 클린 세팅 시 **DDL 생성 → `005_payment.sql` 실행 → Python CSV 적재(FK 부모→자식 순) → 멱등 SQL 정제(`v2.4`)** 순서로 실행합니다. _(원본 JSON부터 CSV를 처음부터 다시 생성할 때는 `data_pipeline/build_math_dataset.ipynb`에서 `Run All` 1회만 실행하면 중간 임시 CSV 없이 최종 3종 CSV가 그대로 생성됩니다.)_
+`docs/schema.sql`은 상단에서 기본·확장 테이블을 초기화하므로, 클린 세팅 시 **DDL 생성 → `005_payment.sql` 실행 → Python CSV 적재(FK 부모→자식 순) → 멱등 SQL 정제(`v2.5`)** 순서로 실행합니다. _(원본 JSON부터 CSV를 처음부터 다시 생성할 때는 `data_pipeline/build_math_dataset.ipynb`에서 `Run All` 1회만 실행하면 중간 임시 CSV 없이 최종 3종 CSV가 그대로 생성됩니다.)_
 
 ```bash
 # Step 1) MySQL Workbench에서 docs/schema.sql 전체 실행 + docs/migrations/005_payment.sql 실행 (총 19개 테이블 생성)
@@ -82,7 +83,7 @@ pip install pandas pymysql cryptography
 cd data_pipeline
 winpty python load_csv_to_mysql.py   # Windows Git Bash (PowerShell/macOS: python load_csv_to_mysql.py)
 
-# Step 3) MySQL Workbench에서 data_pipeline/sql/clean_math_problems.sql 전체 실행 (v2.4 최종 1,951건)
+# Step 3) MySQL Workbench에서 data_pipeline/sql/clean_math_problems.sql 전체 실행 (v2.5 최종 1,918건)
 ```
 
 ### 적재 단계 핵심 설계 포인트 (`load_csv_to_mysql.py`)
@@ -113,7 +114,7 @@ winpty python load_csv_to_mysql.py   # Windows Git Bash (PowerShell/macOS: pytho
 
 ---
 
-## 🔍 5. 3~6차 실화면 QA 기반 이상치 탐지(`SELECT`) → 정제(`UPDATE/DELETE`) → 검증 사이클
+## 🔍 5. 3~7차 실화면 QA 기반 이상치 탐지(`SELECT`) → 정제(`UPDATE/DELETE`) → 검증 사이클
 
 실제 Vue 3(KaTeX + DOMPurify) 화면과 오답 시험지 PDF 출력에서 발견된 결함들을 **① `SELECT` 전수 탐지 → ② 수학적 검산 및 예외 분리 → ③ 멱등 SQL(`clean_math_problems.sql`) 작성 → ④ 0건 회귀 검증**의 4단계 사이클로 해결했습니다.
 
@@ -182,7 +183,7 @@ WHERE problem_code LIKE 'MMMLU_%'
   );
 ```
 
-### 5-2. 핵심 트러블슈팅 7선 & 정제 SQL 로직
+### 5-2. 핵심 트러블슈팅 8선 & 정제 SQL 로직
 
 #### ① KMMLU 평문 거듭제곱(1~3자리) 위첨자 보정 & 첨자 오변환 차단 (`v2.1`)
 
@@ -272,7 +273,19 @@ WHERE problem_code LIKE 'KMMLU_%'
   - 화폐 달러(`$`)·이스케이프(`\$`)·퍼센트(`%`) 8건을 한글 단위(`4,000달러`, `10,000달러`) 및 `$15\%$`로 선교정 (`LIKE`의 백슬래시 이중 이스케이프 회피를 위해 `INSTR` 사용)
   - 이중 첨자(`a_{i_k}`)·복합 수식·분수 보기 선교정 후, 나머지 MMMLU 평문 본문·보기의 `sqrt()`, `_`, `^`(다자리 밑 포함)을 단일 패스 정규식으로 KaTeX 일괄 변환하여 `question_odd_dollar` · `raw_sqrt` 포함 **0건 회귀 검증** 달성
 
-### 5-3. 정제 완료 후 0건 회귀 검증 쿼리 (`v2.4` Final Validation Query)
+#### ⑧ 실화면 전수 감사 기반 개념 오매핑 153건 재매핑 · `ORCA_KR` 오역 교정 & 결손 문항 29건 추가 제거 (`[12]`, `v2.5`)
+
+- **문제**:
+  - 6차 정제 이후 전수 실화면 검수에서 외부 데이터셋(`ORCA_KR` 130건·`KMMLU` 15건·`MMMLU` 7건)과 `S3_` 1건의 개념(`concept_id`) 오매핑이 확인됨 (`ORCA_KR`의 `정다면체의 종류` 27건 쏠림, `무게`→`무게중심`, `승현`→`현의 길이`, `선물 상자 부피`→`구의 부피` 등)
+  - `ORCA_KR` 번역 오류(`cm(cm)` 5건, `입방 센티미터(cm)`, `정육면체`↔`직육면체`, `문자열`→`끈`, `사변형 피라미드`→`정사각뿔`, `게이영`→`가영`) 및 `S3_` 수식 밖 `몇 \%`(8건)·원문자 함수(`#609`: `f^{-1}④=2`)·보기 본문 혼입(`#465`)·번호 누락(`#104`) 발견
+  - `KMMLU` 평문 그리스문자 거듭제곱(`ω`, `α`, `β`)·대문자 여집합(`Aᶜ`/`Bᶜ`/`Sᶜ`)·이항계수·로그 밑 누락과 `MMMLU` 미이스케이프 `#`(`#1627`), 수식 밖 `\in`(`#1464`), 환(`\mathbb{Z}_3`) 혼재 표기 확인
+  - 원문 OCR 단계에서 조건식·등식·곡선식이 통째로 증발한 `KMMLU` 25건, 출제오류 전항정답 `KMMLU_Math_test_90`, VLM 캡션 잔여 `S3_중등_2_019068`, 복수정답+보기 누락 `S3_중등_1_020076`, 원문 손상 명제 `MMMLU_abstract_algebra_34` 등 풀이 불가 문항 29건 확인
+- **해결**:
+  - `math_concepts` 실존 PK 기준으로 4개 출처 핵심 개념 오매핑 **153건**을 전수 재매핑
+  - `S3_`/`KMMLU`/`MMMLU`/`ORCA_KR` 텍스트·보기·KaTeX 결함 정밀 교정 및 불량 문항 **29건** FK 보호 안전 삭제 (`1,947 → 1,918건`)
+  - 6개 확장 회귀 검증 항목(`s3_escaped_pct_outside_math`, `unescaped_hash_in_math`, `dup_cm_unit`, `circled_func_bug`, `mc_incomplete_choices`, `kmmlu_missing_cond`)을 추가해 **전수 0건 회귀 검증** 달성
+
+### 5-3. 정제 완료 후 0건 회귀 검증 쿼리 (`v2.5` Final Validation Query)
 
 `clean_math_problems.sql` 실행 후 아래 검증 쿼리가 **0건**을 반환하면 보기 파손·본문/보기 `$ 짝 불일치`·평문 `sqrt(` 잔여·HTML 잔여물·소수점 OCR 공백·HTML 태그 오인 위험이 전수 해소되었음을 보증합니다.
 
@@ -306,8 +319,35 @@ UNION ALL
 SELECT problem_code, 'html_lt_tag_risk' AS issue
 FROM math_problems
 WHERE question_text REGEXP '<[a-zA-Z]'
-  AND question_text NOT REGEXP '<(table|tbody|thead|tr|td|th|div|span|br|p|sub|sup|b|i|strong|em|img|ul|ol|li)[ >]';
--- 기대 결과: 0 rows returned (2026-12-20 v2.4 검증 기준)
+  AND question_text NOT REGEXP '<(table|tbody|thead|tr|td|th|div|span|br|p|sub|sup|b|i|strong|em|img|ul|ol|li)[ >]'
+UNION ALL
+SELECT problem_code, 's3_escaped_pct_outside_math' AS issue
+FROM math_problems
+WHERE problem_code LIKE 'S3_%'
+  AND INSTR(question_text, '몇 \\%') > 0
+UNION ALL
+SELECT problem_code, 'unescaped_hash_in_math' AS issue
+FROM math_problems
+WHERE question_text REGEXP '\\$[^$]*(?<!\\\\)#[^$]*\\$'
+UNION ALL
+SELECT problem_code, 'dup_cm_unit' AS issue
+FROM math_problems
+WHERE INSTR(question_text, 'cm(cm)') > 0
+UNION ALL
+SELECT problem_code, 'circled_func_bug' AS issue
+FROM math_problems
+WHERE question_text REGEXP '[a-zA-Z})][①②③④⑤]|[①②③④⑤][[:space:]]*='
+UNION ALL
+SELECT problem_code, 'mc_incomplete_choices' AS issue
+FROM math_problems
+WHERE problem_type = '객관식'
+  AND (choices IS NULL OR INSTR(choices, '②') = 0)
+UNION ALL
+SELECT problem_code, 'kmmlu_missing_cond' AS issue
+FROM math_problems
+WHERE problem_code LIKE 'KMMLU_%'
+  AND (question_text LIKE '%가 를 %' OR question_text LIKE '%단,  는 %' OR question_text LIKE '%÷?%');
+-- 기대 결과: 0 rows returned (2026-12-21 v2.5 검증 기준)
 ```
 
 ---
