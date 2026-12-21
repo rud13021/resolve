@@ -1,6 +1,7 @@
 -- ============================================================================
 -- Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼
 -- Target DBMS : MySQL 8.4 (utf8mb4 / InnoDB)
+-- 신규 DB 일괄 구축용 통합 DDL (migrations 001 ~ 009 전체 반영)
 -- ============================================================================
 
 CREATE DATABASE IF NOT EXISTS resolve_db
@@ -11,6 +12,8 @@ USE resolve_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS payment_order;
+DROP TABLE IF EXISTS member_membership;
 DROP TABLE IF EXISTS ai_weekly_report;
 DROP TABLE IF EXISTS ai_coaching_log;
 DROP TABLE IF EXISTS community_image;
@@ -65,7 +68,7 @@ CREATE TABLE math_concept_edges (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='수학 개념 간 선수(to)-후속(from) 연결 그래프';
 
--- 1-3. 중·고·대학 통합 문제 은행 (CSV 적재 1,976건 -> clean_math_problems.sql 적용 1,956건)
+-- 1-3. 중·고·대학 통합 문제 은행 (CSV 적재 1,976건 -> clean_math_problems.sql v2.4 적용 1,951건)
 CREATE TABLE math_problems (
     problem_id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '문제 내부 PK (REST API 및 FK 참조용)',
     problem_code         VARCHAR(50)  NOT NULL COMMENT '원본 문제 코드 (예: S3_중등_1_020035, KMMLU_...)',
@@ -123,14 +126,14 @@ CREATE TABLE member (
   COMMENT='회원 정보';
 
 CREATE TABLE email_verification (
-    verification_id BIGINT      NOT NULL AUTO_INCREMENT COMMENT '인증번호 발급 ID',
+    verification_id BIGINT       NOT NULL AUTO_INCREMENT COMMENT '인증번호 발급 ID',
     email           VARCHAR(100) NOT NULL COMMENT '인증번호를 보낸 이메일',
-    purpose         VARCHAR(20) NOT NULL COMMENT '용도 (SIGNUP: 회원가입 / RESTORE: 탈퇴 계정 복구)',
-    code_hash       CHAR(64)    NOT NULL COMMENT '6자리 인증번호의 SHA-256 해시 (원문은 저장하지 않음)',
-    attempt_count   INT         NOT NULL DEFAULT 0 COMMENT '틀린 횟수 (5회면 이 번호는 무효)',
-    expires_at      DATETIME    NOT NULL COMMENT '만료 시각 (발급 후 5분)',
-    verified_at     DATETIME    NULL     COMMENT '인증 완료 시각. 인증 전이면 NULL',
-    created_at      DATETIME    NOT NULL COMMENT '발급 시각 (재발송 1분 제한에 사용)',
+    purpose         VARCHAR(20)  NOT NULL COMMENT '용도 (SIGNUP: 회원가입 / RESTORE: 탈퇴 계정 복구)',
+    code_hash       CHAR(64)     NOT NULL COMMENT '6자리 인증번호의 SHA-256 해시 (원문은 저장하지 않음)',
+    attempt_count   INT          NOT NULL DEFAULT 0 COMMENT '틀린 횟수 (5회면 이 번호는 무효)',
+    expires_at      DATETIME     NOT NULL COMMENT '만료 시각 (발급 후 5분)',
+    verified_at     DATETIME     NULL     COMMENT '인증 완료 시각. 인증 전이면 NULL',
+    created_at      DATETIME     NOT NULL COMMENT '발급 시각 (재발송 1분 제한에 사용)',
     PRIMARY KEY (verification_id),
     INDEX idx_email_verification_email (email, purpose, created_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
@@ -202,20 +205,20 @@ CREATE TABLE study_log_detail (
 -- ============================================================================
 
 CREATE TABLE challenge (
-    challenge_id BIGINT       NOT NULL AUTO_INCREMENT COMMENT '챌린지 ID',
-    creator_id   BIGINT       NOT NULL COMMENT '개설자 회원 ID',
-    title        VARCHAR(150) NOT NULL COMMENT '챌린지명',
-    description  TEXT         NULL     COMMENT '챌린지 설명 및 규칙',
-    category     VARCHAR(50)  NOT NULL DEFAULT '전체' COMMENT '대상 영역 (전체 또는 math_problems.category 값, 영역 필터 전용)',
-    goal_type    VARCHAR(20)  NOT NULL DEFAULT 'SOLVE_COUNT' COMMENT '목표 유형 (SOLVE_COUNT/CORRECT_COUNT/STUDY_DAYS/WRONG_RESOLVE/STREAK_SOLVE)',
-    target_count INT          NOT NULL COMMENT '목표 수치 (서로 다른 문제 수 / 정답 문제 수 / 인정 일수 / 극복 오답 수)',
-    daily_min    INT          NULL     COMMENT 'STUDY_DAYS 하루 인정 기준 (서로 다른 문제 수, 다른 유형은 NULL)',
-    max_participants INT      NULL     COMMENT '정원 (NULL: 제한 없음)',
-    image_url    VARCHAR(500) NULL     COMMENT '챌린지 배너 이미지 URL',
-    start_date   DATE         NOT NULL COMMENT '시작일',
-    end_date     DATE         NOT NULL COMMENT '종료일',
-    is_official  TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '공식 챌린지 여부 (1: 목록 상단 고정)',
-    created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    challenge_id     BIGINT       NOT NULL AUTO_INCREMENT COMMENT '챌린지 ID',
+    creator_id       BIGINT       NOT NULL COMMENT '개설자 회원 ID',
+    title            VARCHAR(150) NOT NULL COMMENT '챌린지명',
+    description      TEXT         NULL     COMMENT '챌린지 설명 및 규칙',
+    category         VARCHAR(50)  NOT NULL DEFAULT '전체' COMMENT '대상 영역 (전체 또는 math_problems.category 값, 영역 필터 전용)',
+    goal_type        VARCHAR(20)  NOT NULL DEFAULT 'SOLVE_COUNT' COMMENT '목표 유형 (SOLVE_COUNT/CORRECT_COUNT/STUDY_DAYS/WRONG_RESOLVE/STREAK_SOLVE)',
+    target_count     INT          NOT NULL COMMENT '목표 수치 (서로 다른 문제 수 / 정답 문제 수 / 인정 일수 / 극복 오답 수)',
+    daily_min        INT          NULL     COMMENT 'STUDY_DAYS · STREAK_SOLVE 하루 인정 기준 (서로 다른 문제 수, 다른 유형은 NULL)',
+    max_participants INT          NULL     COMMENT '정원 (NULL: 제한 없음)',
+    image_url        VARCHAR(500) NULL     COMMENT '챌린지 배너 이미지 URL',
+    start_date       DATE         NOT NULL COMMENT '시작일',
+    end_date         DATE         NOT NULL COMMENT '종료일',
+    is_official      TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '공식 챌린지 여부 (1: 목록 상단 고정)',
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (challenge_id),
     INDEX idx_challenge_dates (start_date, end_date),
     INDEX idx_challenge_list (is_official, end_date, start_date),
@@ -306,7 +309,7 @@ CREATE TABLE comment (
     comment_id BIGINT   NOT NULL AUTO_INCREMENT COMMENT '댓글 ID',
     board_id   BIGINT   NOT NULL COMMENT '게시글 ID',
     member_id  BIGINT   NOT NULL COMMENT '작성자 ID',
-    content    TEXT       NOT NULL COMMENT '댓글 내용',
+    content    TEXT     NOT NULL COMMENT '댓글 내용',
     is_hidden  TINYINT(1) NOT NULL DEFAULT 0 COMMENT '관리자 숨김 여부 (1: 숨김)',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -337,16 +340,9 @@ CREATE TABLE board_like (
   COMMENT='게시글 좋아요';
 
 -- 커뮤니티 글 · 댓글 이미지 (docs/migrations/009_community_image.sql)
--- board_id · comment_id 는 둘 중 최대 하나만 채운다. 글 · 댓글이 지워지면 연결만 끊기고(SET NULL) 정리 작업이 파일과 함께 지운다.
-CREATE TABLE)
--- - 글 · 댓글 이미지를 한 테이블에 둔다. board_id · comment_id 는 둘 중 최대 하나만 채운다. (서비스에서 보장)
+-- - board_id · comment_id 는 둘 중 최대 하나만 채운다. (서비스에서 보장)
 -- - status: TEMP(업로드만 됨 · 수정으로 빠짐) / ATTACHED(글 · 댓글에 연결됨). 정리 작업은 status_at 기준으로 지운다.
 -- - 글 · 댓글이 지워지면 연결만 끊긴다(ON DELETE SET NULL). 실제 파일은 정리 작업이 기록과 함께 지운다.
---   (CASCADE 로 행을 바로 지우면 파일 경로를 잃어 파일이 남는다)
--- - 회원이 지워지면 기록도 지워진다. (FK CASCADE, 회원은 보통 소프트 삭제)
--- ============================================================================
-USE resolve_db;
-
 CREATE TABLE community_image (
     image_id      BIGINT       NOT NULL AUTO_INCREMENT,
     member_id     BIGINT       NOT NULL COMMENT '올린 회원 ID',
@@ -424,3 +420,49 @@ CREATE TABLE ai_weekly_report (
         REFERENCES math_concepts (concept_id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='AI 주간 메타인지 학습 리포트';
+
+-- ============================================================================
+-- 7. 토스페이먼츠 결제 · 멤버십(PRO) · AI 일일 무료 쿼터/크레딧 (005_payment.sql)
+-- ============================================================================
+
+CREATE TABLE member_membership (
+    member_id        BIGINT      NOT NULL COMMENT '회원 ID (PK, FK)',
+    plan_type        VARCHAR(20) NOT NULL DEFAULT 'FREE' COMMENT '현재 플랜 (FREE / PRO)',
+    pro_expires_at   DATETIME    NULL     COMMENT 'PRO 패스 만료 시각 (KST 기준)',
+    ai_credits       INT         NOT NULL DEFAULT 0 COMMENT '보유 AI 크레딧 (일일 무료 5회 소진 후 차감)',
+    daily_free_used  INT         NOT NULL DEFAULT 0 COMMENT '오늘 사용한 무료 AI 횟수',
+    daily_usage_date DATE        NULL     COMMENT '일일 무료 카운트 기준 날짜 (KST)',
+    created_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (member_id),
+    CONSTRAINT fk_membership_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='회원별 멤버십(PRO)·AI 쿼터 및 충전 크레딧';
+
+CREATE TABLE payment_order (
+    payment_id     BIGINT       NOT NULL AUTO_INCREMENT COMMENT '결제 PK',
+    order_id       VARCHAR(64)  NOT NULL COMMENT '토스 주문번호 (6~64자, UNIQUE)',
+    member_id      BIGINT       NOT NULL COMMENT '결제 회원 ID (FK)',
+    payment_key    VARCHAR(200) NULL     COMMENT '토스페이먼츠 paymentKey (승인 후 저장)',
+    plan_code      VARCHAR(30)  NOT NULL COMMENT '상품 코드 (PASS_7D/PRO_30D/PRO_90D/CREDIT_15/CREDIT_50)',
+    order_name     VARCHAR(100) NOT NULL COMMENT '주문명',
+    amount         INT          NOT NULL COMMENT '서버 검증 결제 금액 (원)',
+    granted_days   INT          NOT NULL DEFAULT 0 COMMENT '지급된 PRO 일수 (취소 회수용)',
+    granted_credit INT          NOT NULL DEFAULT 0 COMMENT '지급된 AI 크레딧 수 (취소 회수용)',
+    status         VARCHAR(20)  NOT NULL DEFAULT 'READY' COMMENT '상태 (READY/DONE/CANCELED/FAILED)',
+    method         VARCHAR(50)  NULL     COMMENT '결제 수단 (카드/간편결제 등)',
+    receipt_url    VARCHAR(500) NULL     COMMENT '토스 매출전표 URL',
+    cancel_reason  VARCHAR(200) NULL     COMMENT '결제 취소 사유',
+    approved_at    DATETIME     NULL     COMMENT '결제 승인 시각',
+    canceled_at    DATETIME     NULL     COMMENT '결제 취소 시각',
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (payment_id),
+    UNIQUE KEY uk_payment_order_id (order_id),
+    UNIQUE KEY uk_payment_key (payment_key),
+    INDEX idx_payment_member_created (member_id, created_at DESC),
+    CONSTRAINT fk_payment_member FOREIGN KEY (member_id)
+        REFERENCES member (member_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='토스페이먼츠 결제 주문 및 승인·환불 이력';
