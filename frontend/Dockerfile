@@ -1,0 +1,16 @@
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+ARG VITE_GOOGLE_CLIENT_ID=""
+ARG VITE_TOSS_CLIENT_KEY=""
+ARG VITE_KAKAO_CHANNEL_ID=""
+ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID \
+    VITE_TOSS_CLIENT_KEY=$VITE_TOSS_CLIENT_KEY \
+    VITE_KAKAO_CHANNEL_ID=$VITE_KAKAO_CHANNEL_ID
+RUN npm run build
+
+FROM caddy:2-alpine
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
