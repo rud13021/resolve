@@ -1,5 +1,5 @@
 """
-Re:Solve SSAFY 1학기 관통 프로젝트 최종 발표 자료(14장, 16:9) 자동 생성 스크립트
+Re:Solve SSAFY 1학기 관통 프로젝트 최종 발표 자료(14장, 16:9 · 8분 발표 최적화) 자동 생성 스크립트
 실행:
     pip install python-pptx
     python docs/generate_presentation.py
@@ -114,7 +114,7 @@ def add_header(slide, kicker, title, subtitle, page_num, accent=C_BLUE):
     # 상단 포인트 바
     add_rect(slide, 0, 0, 13.333, 0.1, accent, rounded=False)
     # Kicker pill
-    pill = add_rect(slide, 0.6, 0.32, 2.8, 0.3, C_SOFT_BLUE if accent == C_BLUE else C_SOFT_VIOLET)
+    pill = add_rect(slide, 0.6, 0.32, 3.0, 0.3, C_SOFT_BLUE if accent == C_BLUE else C_SOFT_VIOLET)
     tf = pill.text_frame
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
     p = tf.paragraphs[0]
@@ -126,10 +126,10 @@ def add_header(slide, kicker, title, subtitle, page_num, accent=C_BLUE):
     r.font.bold = True
     r.font.color.rgb = accent
 
-    add_text(slide, 0.6, 0.68, 11.8, 0.55, title, size=24, bold=True, color=C_DARK)
-    add_text(slide, 0.6, 1.2, 11.8, 0.35, subtitle, size=12.5, color=C_SUB)
+    add_text(slide, 0.6, 0.68, 12.1, 0.55, title, size=24, bold=True, color=C_DARK)
+    add_text(slide, 0.6, 1.2, 12.1, 0.35, subtitle, size=12.5, color=C_SUB)
     # 하단 푸터
-    add_text(slide, 0.6, 7.08, 9.0, 0.3, "Re:Solve | 개념 역추적 · Vision AI 수학 성장 플랫폼 (SSAFY 1학기 관통 프로젝트)", size=9.5, color=C_MUTED)
+    add_text(slide, 0.6, 7.08, 9.5, 0.3, "Re:Solve | 개념 역추적 · Vision AI 수학 성장 플랫폼 (SSAFY 1학기 관통 프로젝트)", size=9.5, color=C_MUTED)
     add_text(slide, 11.7, 7.08, 1.0, 0.3, f"{page_num} / 14", size=9.5, bold=True, color=C_MUTED, align=PP_ALIGN.RIGHT)
 
 
@@ -184,7 +184,7 @@ def build_deck(output_path: Path):
     add_rect(s1, 0, 0, 13.333, 0.16, C_BLUE, rounded=False)
     add_rect(s1, 0, 7.34, 13.333, 0.16, C_VIOLET, rounded=False)
 
-    badge = add_rect(s1, 0.9, 1.25, 3.6, 0.42, C_BLUE)
+    badge = add_rect(s1, 0.9, 1.25, 3.8, 0.42, C_BLUE)
     badge.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
     p = badge.text_frame.paragraphs[0]
     p.alignment = PP_ALIGN.CENTER
@@ -203,19 +203,19 @@ def build_deck(output_path: Path):
     )
 
     kpis = [
-        ("1,951 문항", "중·고·대학 6차 정제 0건 통과"),
+        ("1,918 문항", "중·고·대학 7차 정제·개념 153건 교정"),
         ("1,631 개념 · 3,446 엣지", "WITH RECURSIVE 지식 그래프"),
         ("3중 AI 폴백 v0.2.3", "GMS → Gateway → Gemini API"),
-        ("19 Tables · 45종 뱃지", "학습·아케이드·챌린지·결제 통합"),
+        ("26 Tables · 45종 뱃지", "학습·챌린지·커뮤니티·관리자·결제"),
     ]
     for i, (val, desc) in enumerate(kpis):
         x = 0.9 + i * 2.95
         add_rect(s1, x, 4.45, 2.75, 1.15, RGBColor(0x1E, 0x29, 0x3B), border_color=C_BLUE)
-        add_text(s1, x + 0.15, 4.6, 2.45, 0.4, val, size=16, bold=True, color=C_CARD)
-        add_text(s1, x + 0.15, 5.05, 2.45, 0.45, desc, size=10.5, color=RGBColor(0xCB, 0xD5, 0xE1))
+        add_text(s1, x + 0.15, 4.6, 2.45, 0.4, val, size=15.5, bold=True, color=C_CARD)
+        add_text(s1, x + 0.15, 5.05, 2.45, 0.45, desc, size=10.2, color=RGBColor(0xCB, 0xD5, 0xE1))
 
-    add_text(s1, 0.9, 6.2, 11.5, 0.5, "팀원: 최경환 (Data · AI · 학습 코어 · 아케이드 · 결제)  |  김영효 (Auth · Social · 커뮤니티 · 챌린지 · Admin · 배포)", size=13, color=RGBColor(0xE2, 0xE8, 0xF0))
-    add_text(s1, 0.9, 6.65, 11.5, 0.4, "발표일: 2026. 12. 24", size=11.5, color=C_MUTED)
+    add_text(s1, 0.9, 6.2, 11.5, 0.5, "팀원: 최경환 (Data · AI · 학습 코어 · 아케이드 · 결제)  |  김영효 (Auth · MyPage · 커뮤니티 · 챌린지 · Admin · AWS 배포)", size=12.8, color=RGBColor(0xE2, 0xE8, 0xF0))
+    add_text(s1, 0.9, 6.65, 11.5, 0.4, "발표일: 2026. 12. 24  |  발표 구성: 핵심 소개 + 라이브 시연 (약 8분)", size=11.5, color=C_MUTED)
 
     # ── Slide 02: Pain Points & Solution ──
     s2 = prs.slides.add_slide(blank)
@@ -243,7 +243,7 @@ def build_deck(output_path: Path):
 
     # ── Slide 03: Service Overview & 4-Step Loop ──
     s3 = prs.slides.add_slide(blank)
-    add_header(s3, "02 · SERVICE OVERVIEW", "Re:Solve 4단계 자기주도 수학 성장 루프", "진단부터 워밍업, 과정 첨삭, 오답 졸업, 습관 형성까지 끊김 없는 단일 루프로 설계했습니다.", 3)
+    add_header(s3, "02 · SERVICE OVERVIEW", "Re:Solve 4단계 자기주도 수학 성장 루프", "진단부터 워밍업, 과정 첨삭, 오답 졸업, 습관 형성과 운영 거버넌스까지 단일 루프로 완성했습니다.", 3)
 
     steps = [
         ("STEP 1 · 3분 빠른 진단", C_BLUE, [
@@ -275,43 +275,43 @@ def build_deck(output_path: Path):
         add_card(s3, 0.6 + i * 3.08, 1.85, 2.9, 3.55, t, items, accent=col, title_size=13.5, body_size=11.5)
 
     add_rect(s3, 0.6, 5.65, 12.13, 1.15, C_SOFT_BLUE, border_color=C_BLUE)
-    add_text(s3, 0.85, 5.8, 11.6, 0.35, "커뮤니티 & 실시간 지원으로 학습 루프 완결", size=13.5, bold=True, color=C_BLUE)
+    add_text(s3, 0.85, 5.78, 11.6, 0.32, "커뮤니티 · 마이페이지 · 통합 관리자 콘솔로 실서비스 운영 완결", size=13.5, bold=True, color=C_BLUE)
     add_text(
-        s3, 0.85, 6.18, 11.6, 0.5,
-        "• 문제 태그 질문방(LaTeX 수식 툴바 · 좌우 분할 실시간 미리보기 · 글/댓글 이미지 첨부 · 좋아요/인기순)   • 팔로우/맞팔 · 회원 검색   • 카카오톡 채널 1:1 상담 플로팅 버튼",
-        size=11.5, color=C_DARK,
+        s3, 0.85, 6.13, 11.6, 0.58,
+        "• 질문방(수식 툴바·분할 미리보기·이미지 첨부·좋아요·신고/금칙어)  • 마이페이지 3탭(프로필·내 활동·계정)  • 관리자 콘솔(회원/신고/문제오류/AI 모니터링/공지 배너)  • 카카오톡 1:1 상담",
+        size=11.0, color=C_DARK,
     )
 
     # ── Slide 04: Architecture & Tech Stack ──
     s4 = prs.slides.add_slide(blank)
-    add_header(s4, "03 · ARCHITECTURE", "시스템 아키텍처 & 기술 스택 (4-Tier + 5대 외부 연동)", "프론트엔드의 AI 직접 호출을 차단하고 Spring Boot가 인증·쿼터·영속화·결제를 중앙 통제합니다.", 4)
+    add_header(s4, "03 · ARCHITECTURE & DEPLOY", "시스템 아키텍처 · 기술 스택 & AWS 자동 배포", "Spring Boot가 인증·쿼터·결제·관리자를 중앙 통제하고, AWS EC2 · Docker · GitLab CI/CD로 배포합니다.", 4)
 
     tiers = [
         ("Frontend (:5173)", C_BLUE, "Vue 3 · Vite · Pinia · KaTeX\nDOMPurify · HTML5 Canvas\nToss SDK v2 · YouTube API v3"),
         ("Backend (:8080)", C_EMERALD, "Spring Boot · MyBatis · Gradle\nSpring Security · Stateless JWT\nGoogle OAuth · SMTP · RestClient"),
         ("AI Server (:8000)", C_VIOLET, "Python FastAPI v0.2.3 · AsyncIO\n1순위 GMS (gpt-5.4-mini / gemini-3.5)\n2순위 Gateway → 3순위 Gemini API"),
-        ("Database (:3306)", C_AMBER, "MySQL 8.4 (InnoDB, utf8mb4)\n총 19개 테이블 (3NF 정규화)\nWITH RECURSIVE · 행 잠금(FOR UPDATE)"),
+        ("Database (:3306)", C_AMBER, "MySQL 8.4 (InnoDB, utf8mb4)\n총 26개 테이블 (001~012 반영)\nWITH RECURSIVE · 행 잠금(FOR UPDATE)"),
     ]
     for i, (name, col, desc) in enumerate(tiers):
         x = 0.6 + i * 3.08
-        add_rect(s4, x, 1.8, 2.9, 1.95, C_CARD, border_color=col)
+        add_rect(s4, x, 1.8, 2.9, 1.9, C_CARD, border_color=col)
         add_rect(s4, x, 1.8, 2.9, 0.42, col, rounded=False)
         add_text(s4, x + 0.1, 1.85, 2.7, 0.35, name, size=13, bold=True, color=C_CARD, align=PP_ALIGN.CENTER)
-        add_text(s4, x + 0.12, 2.32, 2.66, 1.35, desc, size=10.5, color=C_DARK)
+        add_text(s4, x + 0.12, 2.3, 2.66, 1.32, desc, size=10.4, color=C_DARK)
 
     headers = ["연동 계층 / 인프라", "적용 기술 및 핵심 설계 포인트", "담당"]
     rows = [
-        ["DB 스키마 & 마이그레이션", "docs/schema.sql + 점진적 멱등 마이그레이션 004_admin ~ 009_community_image (총 19개 테이블)", "공동"],
-        ["인증 · 보안 · 관리자", "매 요청 DB 실시간 상태(SUSPENDED/INACTIVE)·ROLE 검증, 이메일 6자리 SHA-256 인증, Google 공개키 검증", "김영효"],
-        ["AI 3중 폴백 & 비동기 격리", "PyMySQL asyncio.to_thread 격리 + AsyncOpenAI/httpx 비동기 호출, 404/503/한도 초과 시 무중단 전환", "최경환"],
+        ["DB 스키마 & 마이그레이션", "docs/schema.sql + 멱등 마이그레이션 001 ~ 012 (총 26개 테이블: 학습·결제·챌린지·커뮤니티·신고·AI로그·공지·금칙어)", "공동"],
+        ["인증 · 보안 · 관리자 콘솔", "매 요청 DB 상태·ROLE 검증, 탈퇴 비밀번호 확인, 관리자 F1318~F1336(신고·문제오류·금칙어·공지배너·AI 호출 모니터링)", "김영효"],
+        ["AI 3중 폴백 & 비동기 격리", "PyMySQL asyncio.to_thread 격리 + AsyncOpenAI/httpx 비동기 호출, ai_call_log 응답시간·성공/실패 자동 기록", "최경환"],
         ["결제 · 커뮤니티 스토리지", "토스 SDK v2 동적 콜백 + FOR UPDATE/Idempotency-Key 승인 · 이미지 매직바이트/EXIF 보정 및 매시 정리 배치", "공동"],
-        ["모바일 퍼스트 & 배포", "≤900px 하단 5탭 바 · Vite /api 프록시 & cloudflared HTTPS 호환 · KST(+09:00) 타임존 고정", "공동"],
+        ["클라우드 배포 & CI/CD", "AWS 계정 생성 → EC2 인스턴스 → Docker 설치 → 프로젝트 배포 → GitLab 자동 배포 (deploy 브랜치 · KST 고정)", "김영효"],
     ]
-    add_table(s4, 0.6, 4.0, 12.13, 2.85, headers, rows, header_color=C_DARK, font_size=10.5)
+    add_table(s4, 0.6, 3.92, 12.13, 2.95, headers, rows, header_color=C_DARK, font_size=10.2)
 
-    # ── Slide 05: Data Pipeline & 6-Stage Cleaning ──
+    # ── Slide 05: Data Pipeline & 7-Stage Cleaning ──
     s5 = prs.slides.add_slide(blank)
-    add_header(s5, "04 · DATA ENGINEERING", "데이터 파이프라인 & 6차 정제 성과 (v2.0 → v2.4)", "'AI 성능보다 데이터 품질이 신뢰도를 결정한다' — SELECT 탐지 · 수학적 검산 · 멱등 SQL · 0건 회귀 검증", 5)
+    add_header(s5, "04 · DATA ENGINEERING", "데이터 파이프라인 & 7차 정제 성과 (v2.0 → v2.5)", "'AI 성능보다 데이터 품질이 신뢰도를 결정한다' — SELECT 탐지 · 수학적 검산 · 개념 재매핑 · 0건 회귀 검증", 5)
 
     headers5 = ["단계", "수행 스크립트", "핵심 정제 내역", "문항 수"]
     rows5 = [
@@ -319,31 +319,31 @@ def build_deck(output_path: Path):
         ["2차 무결성 보정 (v2.0)", "build_math_dataset.ipynb", "HTML 표 손상 34건 제거, 2022 교육과정 영역 217건 교정, 학년별 TF-IDF 재매핑", "1,976건"],
         ["3차 실화면 QA (v2.1)", "clean_math_problems.sql", "OCR 오타·⑤ 중복 정리, KMMLU 여집합/거듭제곱(1~3자리) 위첨자, 불량 20건 FK 보호 삭제", "1,956건"],
         ["4차 정밀 QA (v2.2)", "clean_math_problems.sql", "수열 a₂² vs a₂₂ 검산 선교정, MMMLU 보기 $ 43건 래핑, 엑셀 날짜(2-Jan) 8건 복원, 5건 삭제", "1,951건"],
-        ["5차 PDF·전수 QA (v2.3)", "clean_math_problems.sql", "수식 '<b' HTML 태그 오인 5건 방어, 3차원 좌표 오타(A(1,0,-1)) 교정, 소수점 OCR 공백 제거", "1,951건"],
-        ["6차 대학·화폐 수식 (v2.4)", "clean_math_problems.sql", "KMMLU 첨자 7건, 대학수학 ASCII 수식(sqrt/^/_) KaTeX 정제, 화폐 $·% 충돌 8건 교정 → 0건 통과", "1,951건"],
+        ["5~6차 PDF·대학수식 (v2.3~2.4)", "clean_math_problems.sql", "<b HTML 방어·소수점 OCR 공백 제거, 대학수학 ASCII 수식(sqrt/^/_) KaTeX 정제·화폐 $ 충돌 8건 교정", "1,947건*"],
+        ["7차 전수 감사·개념 교정 (v2.5)", "clean_math_problems.sql", "S3/KMMLU/MMMLU/ORCA_KR 수식·오역 교정, 개념 오매핑 153건 재매핑, 결손·오류 29건 삭제 → 0건 통과", "1,918건"],
     ]
-    add_table(s5, 0.6, 1.75, 12.13, 3.45, headers5, rows5, header_color=C_BLUE, font_size=10)
+    add_table(s5, 0.6, 1.72, 12.13, 3.48, headers5, rows5, header_color=C_BLUE, font_size=9.8)
 
     add_card(
-        s5, 0.6, 5.4, 5.9, 1.45, "마스터 DB 구성 (3NF 정규화 · utf8mb4)",
+        s5, 0.6, 5.38, 5.9, 1.5, "마스터 DB 구성 (3NF 정규화 · utf8mb4)",
         [
             ("개념 사전 · 그래프", "math_concepts 1,631건 · math_concept_edges 3,446건 (from=상위 → to=선수)"),
-            ("학교급 분포", "중학교 800 · 고등학교 950 · 대학교 201 = 총 1,951문항 (11개 표준 영역)"),
+            ("학교급 분포", "중학교 794 · 고등학교 924 · 대학교 200 = 총 1,918문항 (*클린 DB 기준)"),
         ],
         accent=C_EMERALD, title_size=12.5, body_size=10.5,
     )
     add_card(
-        s5, 6.83, 5.4, 5.9, 1.45, "수학적 검산 기반 정제 원칙",
+        s5, 6.83, 5.38, 5.9, 1.5, "수학적 검산 & 개념 감사 원칙",
         [
-            ("맹목적 정규식 금지", "KMMLU a22를 실제 수열 검산으로 a₂² vs a₂₂ 분리, 비-S3 좌표(1. 0) 훼손 차단"),
-            ("0건 회귀 검증", "보기 파손 · 본문/보기 $ 홀수 · raw_sqrt · 소수점 공백 · HTML < 오인 모두 0건 보증"),
+            ("개념 오매핑 전수 교정", "외부셋 TF-IDF 편향(정다면체 쏠림 등) 153건을 실존 concept_id로 재매핑, 결손 29건 제거"),
+            ("확장 0건 회귀 검증", "보기·$짝·sqrt·수식 밖 %·미이스케이프 #·중복단위·원문자·결손·HTML < 모두 0건 보증"),
         ],
         accent=C_VIOLET, title_size=12.5, body_size=10.5,
     )
 
     # ── Slide 06: AI Engineering & 3-Tier Fallback ──
     s6 = prs.slides.add_slide(blank)
-    add_header(s6, "05 · AI ENGINEERING", "환각 방어 아키텍처 & 3중 프로바이더 무중단 폴백 (v0.2.3)", "결정론적 지식 그래프 RAG, 역할별 모델 이원화, 실전 장애 극복으로 검증된 AI 파이프라인", 6, accent=C_VIOLET)
+    add_header(s6, "05 · AI ENGINEERING", "환각 방어 아키텍처 & 3중 프로바이더 무중단 폴백 (v0.2.3)", "결정론적 지식 그래프 RAG, 역할별 모델 이원화, 실전 장애 극복과 호출 모니터링까지 완비했습니다.", 6, accent=C_VIOLET)
 
     add_card(
         s6, 0.6, 1.75, 5.9, 2.55, "1. 역할별 모델 이원화 & 3중 자동 폴백",
@@ -357,20 +357,20 @@ def build_deck(output_path: Path):
     add_card(
         s6, 6.83, 1.75, 5.9, 2.55, "2. 결정론적 RAG & 5대 환각 방지 가드레일",
         [
-            ("MySQL WITH RECURSIVE", "벡터 근사 대신 정규화된 교육과정 선수 개념 트리(depth 0~3) 정확 주입"),
-            ("독립 검산 우선", "정답 끼워맞춤·논리 비약 금지, 결손 문항 정직 안내, 대학수학 무관 고교 개념 배제"),
+            ("MySQL WITH RECURSIVE", "벡터 근사 대신 7차 정제(개념 153건 교정) 선수 개념 트리(depth 0~3) 정확 주입"),
+            ("독립 검산 우선", "정답 끼워맞춤·논리 비약 금지, 결손 문항 29건 선제 제거 + 대학수학 무관 고교 개념 배제"),
             ("Vision 정밀 OCR", "모범 해설 복사 금지 · 획 모양 우선 판독 · 줄 단위 대입 검산 · 부분점수 정규화"),
         ],
         accent=C_BLUE, title_size=13.5, body_size=11,
     )
     add_card(
-        s6, 0.6, 4.5, 12.13, 2.35, "3. 출력 파싱 안정성 & 프론트엔드 UX 방어",
+        s6, 0.6, 4.5, 12.13, 2.35, "3. 출력 파싱 안정성 · UX 방어 & 관리자 호출 모니터링",
         [
             ("JSON + LaTeX 이스케이프 충돌 자동 복구", "Vision JSON 응답 내 \\frac, \\times가 제어문자(\\f, \\t)로 깨지는 문제를 _LATEX_COLLISION_RE 2단계 파서로 파싱 실패 0건 달성"),
             ("웹 연습장 순백 PNG 전처리", "HTML5 Canvas에서 가이드 격자·줄선을 제거한 순백(#FFFFFF) 1.5x 고해상도 PNG만 전송해 OCR 정확도 극대화"),
-            ("3단계 로딩 UX & 쿼터 보호", "10~25초 추론 대기 중 단계별 진행 상태 + 스켈레톤 카드 제공, 502 실패 시 AI 무료 쿼터 미차감"),
+            ("AI 모니터링 & 쿼터 보호", "ai_call_log(011)로 호출 유형·사용 모델·응답시간(ms)·성공/실패 실시간 추적, 502 실패 시 무료 쿼터 미차감"),
         ],
-        accent=C_EMERALD, title_size=13.5, body_size=11.5,
+        accent=C_EMERALD, title_size=13.5, body_size=11.3,
     )
 
     # ── Slide 07: Core Features 1 (Kyeonghwan) ──
@@ -402,14 +402,14 @@ def build_deck(output_path: Path):
 
     # ── Slide 08: Core Features 2 (Yeonghyo) ──
     s8 = prs.slides.add_slide(blank)
-    add_header(s8, "07 · CORE FEATURES ②", "견고한 인증 · 학습 습관 챌린지 · 커뮤니티 고도화", "설계 문서 기반 상태 전이 · 동시성 제어 · 안전한 이미지 파이프라인 (김영효 담당)", 8, accent=C_EMERALD)
+    add_header(s8, "07 · CORE FEATURES ②", "인증 · 마이페이지 3탭 · 챌린지 · 커뮤니티 · 통합 관리자", "설계 문서 기반 상태 전이 · 동시성 제어 · 실서비스 운영 거버넌스 완결 (김영효 담당)", 8, accent=C_EMERALD)
 
     feats2 = [
-        ("인증 · 보안 · 소셜 · 관리자", C_BLUE, [
-            "이메일 6자리 SHA-256 인증(60초 쿨다운/5회 잠금) & Google OAuth 공개키 검증",
-            "Soft Delete 탈퇴 계정 복구 모달(데이터 보존)",
-            "JWT 필터 매 요청 DB 상태 검증 → 정지 즉시 403",
-            "회원 검색 · 맞팔로우 배지 · 댓글 즉시 팔로우 · 관리자 숨김/정지",
+        ("인증 · 마이페이지 3탭 · 통합 관리자", C_BLUE, [
+            "이메일 6자리 SHA-256 인증 · Google OAuth · 탈퇴 시 비밀번호 본인 확인 & 계정 복구",
+            "마이페이지 3탭 개편(프로필 · 내 활동[작성 글/댓글/참여 챌린지] · 계정/멤버십)",
+            "관리자 콘솔(F1318~F1336): 회원 정지 · 글/댓글/문제 오류 신고 · 문제 비활성/수정",
+            "서비스 공지 배너 · 게시판 금칙어 · AI 호출 모니터링 · 관리자 활동 로그(010~012)",
         ]),
         ("학습 습관 챌린지 (5종 · 등급 · UX)", C_EMERALD, [
             "5종 유형(문제·정답·출석·오답·연속 풀기) + GoalRule 전략 패턴 확장 구조",
@@ -418,14 +418,14 @@ def build_deck(output_path: Path):
             "추천 템플릿 칩 6종 · 배너 기본 대체 · 바로 학습 CTA · 완주 인증글 공유",
         ]),
         ("커뮤니티 수식 툴바 · 이미지 · 좋아요", C_VIOLET, [
-            "LaTeX 수식 템플릿 툴바(MathToolbar · IME 조합 안전) & 좌우 분할 실시간 미리보기",
+            "LaTeX 수식 툴바(MathToolbar · IME 조합 안전) & 좌우 분할 실시간 미리보기",
             "글(10장)·댓글(2장) 이미지 첨부(붙여넣기·드래그 · ![사진 N] 토큰 · 하단 썸네일)",
-            "매직 바이트 판별 · EXIF 회전 보정 · 2048px 리사이즈 · 매시 15분 고아 파일 정리 배치",
-            "게시글 좋아요(uk_board_like) · 인기순 정렬 · 좋아요한 글",
+            "매직 바이트 판별 · EXIF 보정 · 2048px 리사이즈 · 매시 15분 고아 파일 정리 배치",
+            "게시글 좋아요(uk_board_like) · 인기순 정렬 · 신고 버튼 & 금칙어 자동 차단",
         ]),
     ]
     for i, (t, col, items) in enumerate(feats2):
-        add_card(s8, 0.6 + i * 4.12, 1.8, 3.9, 4.95, t, items, accent=col, title_size=13.5, body_size=11.5)
+        add_card(s8, 0.6 + i * 4.12, 1.8, 3.9, 4.95, t, items, accent=col, title_size=13.2, body_size=11.0)
 
     # ── Slide 09: Business Model & Payment Architecture ──
     s9 = prs.slides.add_slide(blank)
@@ -461,30 +461,48 @@ def build_deck(output_path: Path):
     ]
     add_table(s9, 0.6, 5.0, 12.13, 1.9, headers9, rows9, header_color=C_DARK, font_size=10)
 
-    # ── Slide 10: Live Demo Scenario ──
+    # ── Slide 10: 8-Min Live Demo & AWS CI/CD Deployment Pipeline ──
     s10 = prs.slides.add_slide(blank)
-    add_header(s10, "09 · LIVE DEMO", "킬러 라이브 시연 시나리오 (3~4분 핵심 동선)", "실제 화면 캡처 또는 라이브 시연으로 Re:Solve의 5가지 차별화 장면을 연속 시연합니다.", 10)
+    add_header(s10, "09 · LIVE DEMO & DEPLOYMENT", "라이브 시연 동선 (3분) & AWS 자동 배포 파이프라인", "별도 캡처 없이 핵심 5개 장면을 라이브 시연하며, AWS EC2 · Docker · GitLab CI/CD로 배포합니다.", 10)
 
     demos = [
         ("Scene 1 · 진단 & 아케이드", "3분 진단 결과 → 취약 영역 트레일 → '워밍업 게임' 클릭 → 도형 변환 랩/그래프 저격수 직결 시연"),
         ("Scene 2 · 웹 연습장 Vision", "풀이 화면에서 웹 손글씨·수식 연습장 필기 → 격자 제거 순백 PNG 전송 → 줄 단위 검산·부분점수 첨삭"),
-        ("Scene 3 · 쿼터 소진 & PRO 결제", "5회 소진 후 402 업그레이드 모달 → 토스페이먼츠 테스트 결제 승인 → 헤더 '✦ PRO' 즉시 점등 & 영수증"),
-        ("Scene 4 · 공식 챌린지 보상", "공식 챌린지(3/4) 상세 '바로 학습하러 가기' → 1문제 제출 → 완주 + AI 크레딧 +2 축하 토스트 & 완주 공유"),
-        ("Scene 5 · 커뮤니티 & 대시보드", "수식 툴바·분할 미리보기·사진 첨부 글 작성 → 오답 시험지 A4 PDF → 대시보드 16주 잔디 & 45종 뱃지"),
+        ("Scene 3 · 쿼터 소진 & PRO 결제", "5회 소진 후 402 업그레이드 모달 → 토스페이먼츠 테스트 결제 승인 → 헤더 '✦ PRO' 즉시 점등"),
+        ("Scene 4 · 공식 챌린지 보상", "공식 챌린지(3/4) '바로 학습하러 가기' → 1문제 제출 → 완주 + AI 크레딧 +2 축하 토스트 & 완주 공유"),
+        ("Scene 5 · 커뮤니티 · 관리자", "수식 툴바·이미지 글 작성 → 오답 시험지 PDF · 대시보드 16주 잔디/뱃지 → 관리자 신고·공지·AI 모니터링"),
     ]
     for i, (st, sd) in enumerate(demos):
         y = 1.75 + i * 1.0
-        add_rect(s10, 0.6, y, 7.6, 0.86, C_CARD, border_color=C_BORDER)
+        add_rect(s10, 0.6, y, 7.35, 0.86, C_CARD, border_color=C_BORDER)
         add_rect(s10, 0.6, y, 0.12, 0.86, C_BLUE if i % 2 == 0 else C_VIOLET, rounded=False)
-        add_text(s10, 0.85, y + 0.08, 7.2, 0.3, st, size=12.5, bold=True, color=C_DARK)
-        add_text(s10, 0.85, y + 0.4, 7.2, 0.4, sd, size=10.5, color=C_SUB)
+        add_text(s10, 0.85, y + 0.08, 6.95, 0.3, st, size=12.2, bold=True, color=C_DARK)
+        add_text(s10, 0.85, y + 0.4, 6.95, 0.4, sd, size=10.3, color=C_SUB)
 
-    # 우측 스크린샷 삽입 가이드 영역
-    add_rect(s10, 8.45, 1.75, 4.28, 4.86, C_SOFT_BLUE, border_color=C_BLUE)
+    # 우측: AWS · Docker · GitLab 자동 배포 파이프라인 (5단계) + 8분 타임배분
+    add_rect(s10, 8.2, 1.75, 4.53, 3.65, C_CARD, border_color=C_EMERALD)
+    add_rect(s10, 8.2, 1.75, 4.53, 0.44, C_EMERALD, rounded=False)
+    add_text(s10, 8.35, 1.81, 4.23, 0.32, "AWS · Docker · GitLab 배포 파이프라인", size=12.5, bold=True, color=C_CARD, align=PP_ALIGN.CENTER)
+
+    deploy_steps = [
+        ("1. AWS 계정 & 보안그룹", "IAM/계정 세팅 · 인바운드(80/443/22) 정책 구성"),
+        ("2. EC2 인스턴스 생성", "Ubuntu Linux 서버 프로비저닝 · 고정 IP · SSH"),
+        ("3. Docker 환경 설치", "Docker Engine & Compose 구성 (FE·BE·AI·DB)"),
+        ("4. 프로젝트 실서버 배포", "컨테이너 빌드 · .env 시크릿 주입 · KST 고정"),
+        ("5. GitLab 자동 배포", "main 검증 후 deploy 브랜치 반영 · CI/CD 자동화"),
+    ]
+    for i, (d_title, d_desc) in enumerate(deploy_steps):
+        dy = 2.3 + i * 0.6
+        add_rect(s10, 8.38, dy, 4.17, 0.5, C_SOFT_GREEN if i % 2 == 0 else C_BG, border_color=C_BORDER)
+        add_text(s10, 8.48, dy + 0.03, 4.0, 0.22, d_title, size=10.2, bold=True, color=C_EMERALD)
+        add_text(s10, 8.48, dy + 0.24, 4.0, 0.22, d_desc, size=9.2, color=C_SUB)
+
+    add_rect(s10, 8.2, 5.56, 4.53, 1.05, C_SOFT_BLUE, border_color=C_BLUE)
+    add_text(s10, 8.38, 5.66, 4.17, 0.28, "8분 발표 타임배분 가이드", size=11.5, bold=True, color=C_BLUE)
     add_text(
-        s10, 8.65, 3.3, 3.88, 1.8,
-        "[ 대표 시연 화면 캡처 배치 영역 ]\n\n• 웹 손글씨 연습장 & Vision 채점 결과\n• 인터랙티브 지식 그래프\n• 공식 챌린지 완주 + 크레딧 토스트\n\n(PowerPoint에서 캡처 이미지 삽입)",
-        size=11.5, bold=True, color=C_BLUE, align=PP_ALIGN.CENTER,
+        s10, 8.38, 5.96, 4.17, 0.58,
+        "• 기획·아키텍처·데이터(v2.5)·AI (3.5분)\n• 핵심 5-Scene 라이브 시연 (3.5분) · QA/회고 (1분)",
+        size=9.8, color=C_DARK,
     )
 
     # ── Slide 11: QA & Verification ──
@@ -492,10 +510,10 @@ def build_deck(output_path: Path):
     add_header(s11, "10 · QUALITY ASSURANCE", "품질 보증(QA) · 자동화 테스트 & 동시성 검증", "단위·통합 테스트, 병렬 동시성 부하, DB 0건 회귀 검증, 11종 설계 문서로 완성도를 입증했습니다.", 11, accent=C_EMERALD)
 
     qa_cards = [
-        ("Backend JUnit 5", "PASS", C_EMERALD, "인증·정지 필터, 챌린지 5종/원장/등급, 공식 크레딧 연쇄(ChallengeRewardFlowTest), 커뮤니티 좋아요·이미지·정리 배치, MyBatis XML 전수 로딩"),
+        ("Backend JUnit 5", "PASS", C_EMERALD, "인증·정지·탈퇴 본인확인, 마이페이지 활동 API, 관리자 콘솔(신고·금칙어·공지·AI 로그), 챌린지 5종/원장/등급·공식 크레딧, 커뮤니티 좋아요·이미지·정리 배치"),
         ("동시성 & HTTP 검증", "교착 0건", C_BLUE, "동일 문제 20건 동시 제출(+1 보장), 서로 다른 문제 20건(+20), 정원 1자리 10명 경합(1성공/9 409), 삭제↔제출·취소↔제출 경합, HTTP 58/58"),
-        ("Frontend & DB 회귀", "0 Errors", C_VIOLET, "Vite 프로덕션 빌드 · ESLint/Oxlint · 수식/이미지 토큰 검증 스크립트 통과, SQL v2.4 회귀 검증(보기·$짝·sqrt·소수점·HTML) 0건"),
-        ("설계 문서 동기화", "11종 완비", C_AMBER, "요구사항·유스케이스·WBS·화면·DB(v2.5)·API(v1.7)·AI 가이드(v1.2)·파이프라인(v2.4)·E2E 리포트·챌린지·커뮤니티 이미지 설계서"),
+        ("Frontend & DB 회귀", "0 Errors", C_VIOLET, "Vite 프로덕션 빌드 · ESLint/Oxlint · 수식/이미지 토큰 검증 스크립트 통과, SQL v2.5 확장 회귀 검증(수식·보기·단위·결손 0건 + 개념 153건 재매핑)"),
+        ("설계 문서 동기화", "11종 완비", C_AMBER, "요구사항(v1.3)·유스케이스·WBS(v1.3)·화면(v1.4)·DB(26 Tables, 001~012)·API(v1.11, F1318~F1336)·AI(v1.3)·파이프라인(v2.5)·E2E(v1.2)·챌린지·이미지 설계서"),
     ]
     for i, (t, stat, col, body) in enumerate(qa_cards):
         col_i, row_i = i % 2, i // 2
@@ -514,7 +532,7 @@ def build_deck(output_path: Path):
         r.font.size = Pt(11)
         r.font.bold = True
         r.font.color.rgb = C_CARD
-        add_text(s11, x + 0.2, y + 0.72, 5.53, 1.4, body, size=11.5, color=C_SUB)
+        add_text(s11, x + 0.2, y + 0.72, 5.53, 1.4, body, size=11.0, color=C_SUB)
 
     # ── Slide 12: Troubleshooting TOP 4 ──
     s12 = prs.slides.add_slide(blank)
@@ -522,7 +540,7 @@ def build_deck(output_path: Path):
 
     headers12 = ["이슈 영역", "발생 문제 (Symptom)", "근본 원인 & 구조적 해결", "검증 결과"]
     rows12 = [
-        ["1. 수학 DB 수식·화폐 충돌", "수열 a22 오변환 위험, 대학수학 sqrt/^ 평문 노출, 화폐 $가 KaTeX 수식 짝 파괴", "수학적 검산 선교정 + INSTR 기반 화폐 $ 한글화 + 6차 멱등 SQL(v2.4) 일괄 정제", "1,951문항 회귀 검증 0건 통과"],
+        ["1. 수학 DB 수식·개념 오매핑", "수열 a22·대학수학 ASCII·화폐 $ 충돌 및 외부셋 개념 오매핑·수식 증발 문항 잔존", "수학적 검산 선교정 + 7차 멱등 SQL(v2.5)로 개념 153건 재매핑 · 결손 29건 삭제", "1,918문항 확장 회귀 검증 0건 통과"],
         ["2. AI 모델 종료 & 503 동시 장애", "QA 중 1순위 gpt-5-mini 404(Deprecated) + 2순위 공용 Gateway 503 동시 발생", "3중 폴백이 3순위 개인 Gemini로 무중단 200 OK 방어 후, 1순위를 gpt-5.4-mini로 즉시 승격", "서비스 무중단 실전 입증 & 1순위 복구"],
         ["3. 챌린지 동시 제출·삭제 경합", "중복 제출 시 +2 카운트, 삭제↔제출 및 백필 INSERT..SELECT 간 DB 교착 위험", "원장 UNIQUE+INSERT IGNORE, 행 잠금 순서 통일(challenge→participant→ledger), SELECT 분리", "병렬 20건 테스트 교착 0건 · 정확 집계"],
         ["4. Vision JSON 내 LaTeX 깨짐", "Vision JSON 응답의 \\frac, \\times가 \\f, \\t 제어문자로 파싱 실패", "_LATEX_COLLISION_RE 이중 이스케이프 자동 복구 2차 파서 + 부분점수 정규화 도입", "Vision JSON 파싱 실패 0건"],
@@ -537,19 +555,19 @@ def build_deck(output_path: Path):
         s13, 0.6, 1.8, 5.9, 4.9, "기대효과 (학습자 · 운영 · 비즈니스)",
         [
             ("학습자 측면", "막연한 반복 풀이 대신 뿌리 개념 역추적과 과정 첨삭으로 학습 효율 극대화, 아케이드·챌린지·45종 뱃지로 꾸준한 수학 루틴 형성"),
-            ("교육 콘텐츠 측면", "6차 정제된 1,951문항·1,631개 개념 지식 그래프를 통해 중·고·대학 수학을 단일 플랫폼에서 연속 학습"),
-            ("비즈니스·운영 측면", "Freemium 무료 5회 + 토스 PRO/크레딧 + 공식 챌린지 노력 보상으로 AI 원가 방어와 수익화·리텐션을 동시 달성"),
+            ("교육 콘텐츠 측면", "7차 정제·개념 교정된 1,918문항·1,631개 개념 지식 그래프를 통해 중·고·대학 수학을 단일 플랫폼에서 연속 학습"),
+            ("비즈니스·운영 측면", "Freemium 무료 5회 + 토스 PRO/크레딧 + 공식 챌린지 노력 보상 + 통합 관리자 콘솔(신고·금칙어·AI 모니터링)로 자생적 운영 기반 확보"),
         ],
-        accent=C_BLUE, title_size=14, body_size=12,
+        accent=C_BLUE, title_size=14, body_size=11.8,
     )
     add_card(
         s13, 6.83, 1.8, 5.9, 4.9, "향후 발전 로드맵",
         [
             ("Phase 1 · 학습 경험 고도화", "강의 시청 시간 기반 STREAK_LECTURE 챌린지 활성화, 손글씨→LaTeX 실시간 변환, 오답노트 영역 필터 확장"),
             ("Phase 2 · 소셜 · 게이미피케이션", "아케이드 서버 랭킹 & 1:1 실시간 수리 스프린트 매칭, 챌린지 시즌제 & 학급/스터디 그룹 대항전"),
-            ("Phase 3 · 인프라 · AI 고도화", "커뮤니티/Vision 이미지 S3+CDN 전환(StorageService 인터페이스 기구축), 개인화 취약 개념 기반 AI 쌍둥이 문항 동적 생성"),
+            ("Phase 3 · 인프라 · AI 고도화", "AWS EC2 + Docker + GitLab CI/CD 무중단 배포 고도화(OCI 병렬 백업 검토), S3+CDN 전환, 개인화 취약 개념 기반 AI 쌍둥이 문항 동적 생성"),
         ],
-        accent=C_VIOLET, title_size=14, body_size=12,
+        accent=C_VIOLET, title_size=14, body_size=11.8,
     )
 
     # ── Slide 14: Retrospective & Q&A ──
@@ -562,23 +580,23 @@ def build_deck(output_path: Path):
     add_text(s14, 0.8, 1.3, 11.7, 0.4, "명확한 설계 계약과 인터페이스로 4개 기술 계층을 2인이 완성한 풀스택 협업 여정", size=14, color=RGBColor(0x94, 0xA3, 0xB8))
 
     add_rect(s14, 0.8, 1.95, 5.65, 3.45, RGBColor(0x1E, 0x29, 0x3B), border_color=C_BLUE)
-    add_text(s14, 1.05, 2.15, 5.15, 0.4, "최경환 · Data / AI / 학습 코어 / 아케이드 / 결제", size=14.5, bold=True, color=RGBColor(0x93, 0xC5, 0xFD))
+    add_text(s14, 1.05, 2.15, 5.15, 0.4, "최경환 · Data / AI / 학습 코어 / 아케이드 / 결제", size=14.2, bold=True, color=RGBColor(0x93, 0xC5, 0xFD))
     add_text(
         s14, 1.05, 2.65, 5.15, 2.55,
-        "• AI 성능보다 데이터 품질이 서비스 신뢰도를 결정함을 6차 정제(0건 회귀 검증)로 체감\n\n"
+        "• AI 성능보다 데이터 품질이 서비스 신뢰도를 결정함을 7차 정제(개념 153건 재매핑·0건 검증)로 체감\n\n"
         "• WITH RECURSIVE RAG + 3중 자동 폴백으로 실제 404/503 장애를 무중단 방어\n\n"
         "• 웹 연습장·오답 PDF·아케이드·토스 결제·공식 챌린지 보상까지 '하나의 서비스' 설계 시야 확보",
-        size=11.5, color=RGBColor(0xE2, 0xE8, 0xF0),
+        size=11.3, color=RGBColor(0xE2, 0xE8, 0xF0),
     )
 
     add_rect(s14, 6.88, 1.95, 5.65, 3.45, RGBColor(0x1E, 0x29, 0x3B), border_color=C_EMERALD)
-    add_text(s14, 7.13, 2.15, 5.15, 0.4, "김영효 · Auth / Social / 커뮤니티 / 챌린지 / Admin / 배포", size=14.5, bold=True, color=RGBColor(0x6E, 0xE7, 0xB7))
+    add_text(s14, 7.13, 2.15, 5.15, 0.4, "김영효 · Auth / MyPage / 커뮤니티 / 챌린지 / Admin / 배포", size=13.5, bold=True, color=RGBColor(0x6E, 0xE7, 0xB7))
     add_text(
         s14, 7.13, 2.65, 5.15, 2.55,
-        "• 상태 전이표·잠금 순서·예외 규칙을 문서로 선설계해 GoalRule 확장과 커뮤니티 고도화를 안정적으로 완수\n\n"
+        "• 상태 전이표·잠금 순서·예외 규칙을 선설계해 챌린지·커뮤니티·마이페이지 3탭·통합 관리자(010~012)까지 안정 완수\n\n"
         "• 진행 원장 유니크 키와 행 잠금 순서 통일로 병렬 동시성 교착 0건 증명\n\n"
-        "• ChallengeRewardPolicy 인터페이스로 팀원 결제 도메인과 무충돌 결합한 협업 경험",
-        size=11.5, color=RGBColor(0xE2, 0xE8, 0xF0),
+        "• ChallengeRewardPolicy 결합 및 AWS EC2 · Docker · GitLab 자동 배포 파이프라인 구축 경험",
+        size=11.3, color=RGBColor(0xE2, 0xE8, 0xF0),
     )
 
     add_text(s14, 0.8, 5.85, 11.7, 0.7, "감사합니다. 질문 받겠습니다!  |  Q & A", size=26, bold=True, color=C_CARD, align=PP_ALIGN.CENTER)
