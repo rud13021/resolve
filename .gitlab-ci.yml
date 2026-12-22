@@ -20,4 +20,4 @@ deploy:
     - docker image prune -f
     - sleep 20
     - docker compose ps
-    - curl -fsS -o /dev/null -w "health HTTP %{http_code}\n" http://localhost/api/problems?page=1\&size=1 -H "Host: re-solve.duckdns.org" || true
+    - 'curl -fsS -o /dev/null -w "site HTTP %{http_code}\n" https://re-solve.duckdns.org/'
