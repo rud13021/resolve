@@ -1,0 +1,23 @@
+# deploy 브랜치에 Push 되면 EC2(Runner 태그: resolve-ec2)에서 자동 배포
+stages:
+  - deploy
+
+deploy:
+  stage: deploy
+  tags:
+    - resolve-ec2
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "deploy"'
+  resource_group: production
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - cd /home/ubuntu/resolve
+    - git fetch "https://gitlab-ci-token:${CI_JOB_TOKEN}@lab.ssafy.com/${CI_PROJECT_PATH}.git" deploy
+    - git reset --hard FETCH_HEAD
+    - git log -1 --oneline
+    - docker compose up -d --build
+    - docker image prune -f
+    - sleep 20
+    - docker compose ps
+    - curl -fsS -o /dev/null -w "health HTTP %{http_code}\n" http://localhost/api/problems?page=1\&size=1 -H "Host: re-solve.duckdns.org" || true
