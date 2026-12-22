@@ -11,18 +11,35 @@ const KEY_ROWS = [
   ['+', '-', '*', '/', '=', 'BACK', 'ENTER'],
 ]
 
+function createEmptySlots() {
+  return Array(EQ_LEN).fill('')
+}
+
 const mode = ref('daily') // 'daily' | 'practice'
 const target = ref('')
 const guesses = ref([]) // [{ chars: string[], states: ('correct'|'present'|'absent')[] }]
-const currentInput = ref('')
+const currentSlots = ref(createEmptySlots())
+const selectedIdx = ref(0) // 0 ~ EQ_LEN-1 | null (8칸 모두 채워졌을 때)
 const status = ref('playing') // 'playing' | 'won' | 'lost'
 const feedbackMsg = ref('')
 const shakeRow = ref(false)
+
+// 포인터 기반 커스텀 드래그 상태 (데스크톱 🚫 커서 제거 + 모바일 터치 드래그 지원)
+const DRAG_THRESHOLD = 6
+const dragState = ref({ active: false, char: '', x: 0, y: 0, isTouch: false })
+const dragOverIdx = ref(null)
+let pendingDrag = null // { pointerId, source: 'keypad'|'tile', char, fromIdx?, startX, startY, isTouch }
+let suppressClick = false
+let prevBodyCursor = ''
 
 function displayChar(ch) {
   if (ch === '*') return '×'
   if (ch === '/') return '÷'
   return ch
+}
+
+function isCharKey(key) {
+  return key !== 'BACK' && key !== 'ENTER'
 }
 
 // 날짜 기반 결정론적 난수 (오늘의 퍼즐용)
@@ -183,6 +200,17 @@ function evaluateGuess(guess, answer) {
   return states
 }
 
+// startIdx 이후 첫 빈 칸, 없으면 0번부터 순환 탐색
+function findNextEmptyIdx(slots, startIdx = 0) {
+  for (let i = startIdx; i < EQ_LEN; i++) {
+    if (!slots[i]) return i
+  }
+  for (let i = 0; i < startIdx; i++) {
+    if (!slots[i]) return i
+  }
+  return null
+}
+
 const keyStatuses = computed(() => {
   const rank = { absent: 1, present: 2, correct: 3 }
   const map = {}
@@ -209,9 +237,9 @@ const boardRows = computed(() => {
         })),
       })
     } else if (r === guesses.value.length && status.value === 'playing') {
-      const cells = Array.from({ length: EQ_LEN }, (_, idx) => ({
-        ch: currentInput.value[idx] || '',
-        state: currentInput.value[idx] ? 'filled' : 'empty',
+      const cells = currentSlots.value.map((ch) => ({
+        ch,
+        state: ch ? 'filled' : 'empty',
       }))
       rows.push({ type: 'current', cells })
     } else {
@@ -235,27 +263,200 @@ function triggerShake(msg) {
   })
 }
 
+// 현재 입력 행의 칸 클릭: 채워진 칸이면 삭제 후 커서 고정, 빈 칸이면 커서 이동
+function handleTileClick(rowType, cIdx) {
+  if (suppressClick) return
+  if (status.value !== 'playing' || rowType !== 'current') return
+  feedbackMsg.value = ''
+
+  if (currentSlots.value[cIdx]) {
+    const next = [...currentSlots.value]
+    next[cIdx] = ''
+    currentSlots.value = next
+  }
+  selectedIdx.value = cIdx
+}
+
+function handleKeyClick(key) {
+  if (suppressClick) return
+  pressKey(key)
+}
+
+function getDropIdxFromPoint(x, y) {
+  const el = document.elementFromPoint(x, y)
+  const tile = el?.closest('[data-drop-idx]')
+  if (!tile) return null
+  const idx = Number(tile.dataset.dropIdx)
+  return Number.isInteger(idx) && idx >= 0 && idx < EQ_LEN ? idx : null
+}
+
+function startPointerDrag(e, payload) {
+  if (status.value !== 'playing') return
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+
+  cleanupDrag(false)
+  pendingDrag = {
+    ...payload,
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    isTouch: e.pointerType === 'touch',
+  }
+  window.addEventListener('pointermove', handlePointerMove, { passive: false })
+  window.addEventListener('pointerup', handlePointerUp)
+  window.addEventListener('pointercancel', handlePointerCancel)
+}
+
+function handleKeyPointerDown(e, key) {
+  if (!isCharKey(key)) return
+  startPointerDrag(e, { source: 'keypad', char: key })
+}
+
+function handleTilePointerDown(e, rowType, cIdx, ch) {
+  if (rowType !== 'current' || !ch) return
+  startPointerDrag(e, { source: 'tile', char: ch, fromIdx: cIdx })
+}
+
+function handlePointerMove(e) {
+  if (!pendingDrag || e.pointerId !== pendingDrag.pointerId) return
+  const dist = Math.hypot(e.clientX - pendingDrag.startX, e.clientY - pendingDrag.startY)
+
+  if (!dragState.value.active) {
+    if (dist < DRAG_THRESHOLD) return
+    prevBodyCursor = document.body.style.cursor
+    document.body.style.cursor = 'grabbing'
+    suppressClick = true
+    dragState.value = {
+      active: true,
+      char: pendingDrag.char,
+      x: e.clientX,
+      y: e.clientY,
+      isTouch: pendingDrag.isTouch,
+    }
+  } else {
+    if (e.cancelable) e.preventDefault()
+    dragState.value = {
+      ...dragState.value,
+      x: e.clientX,
+      y: e.clientY,
+    }
+  }
+
+  dragOverIdx.value = getDropIdxFromPoint(e.clientX, e.clientY)
+}
+
+function handlePointerUp(e) {
+  if (!pendingDrag || e.pointerId !== pendingDrag.pointerId) return
+  const payload = pendingDrag
+  const wasDragging = dragState.value.active
+
+  if (wasDragging && status.value === 'playing') {
+    const dropIdx = getDropIdxFromPoint(e.clientX, e.clientY)
+    if (dropIdx !== null) {
+      feedbackMsg.value = ''
+      const next = [...currentSlots.value]
+      if (payload.source === 'keypad') {
+        next[dropIdx] = payload.char
+        currentSlots.value = next
+        selectedIdx.value = findNextEmptyIdx(next, dropIdx + 1)
+      } else if (payload.source === 'tile' && payload.fromIdx !== dropIdx) {
+        next[dropIdx] = payload.char
+        next[payload.fromIdx] = ''
+        currentSlots.value = next
+        selectedIdx.value = payload.fromIdx
+      }
+    }
+  }
+
+  cleanupDrag(wasDragging)
+}
+
+function handlePointerCancel(e) {
+  if (!pendingDrag || e.pointerId !== pendingDrag.pointerId) return
+  cleanupDrag(false)
+}
+
+function cleanupDrag(resetClickLater = false) {
+  window.removeEventListener('pointermove', handlePointerMove)
+  window.removeEventListener('pointerup', handlePointerUp)
+  window.removeEventListener('pointercancel', handlePointerCancel)
+  if (dragState.value.active) {
+    document.body.style.cursor = prevBodyCursor
+  }
+  pendingDrag = null
+  dragOverIdx.value = null
+  dragState.value = { active: false, char: '', x: 0, y: 0, isTouch: false }
+
+  if (resetClickLater) {
+    // 드래그 직후 발생하는 synthetic click이 입력/삭제로 오인되지 않도록 차단
+    window.setTimeout(() => {
+      suppressClick = false
+    }, 50)
+  } else {
+    suppressClick = false
+  }
+}
+
 function pressKey(key) {
   if (status.value !== 'playing') return
   feedbackMsg.value = ''
 
   if (key === 'BACK') {
-    currentInput.value = currentInput.value.slice(0, -1)
+    const next = [...currentSlots.value]
+    const cur = selectedIdx.value
+
+    // 1) 현재 커서 위치에 값이 있으면 그 칸 삭제
+    if (cur !== null && next[cur]) {
+      next[cur] = ''
+      currentSlots.value = next
+      return
+    }
+
+    // 2) 커서 왼쪽에서 가장 가까운 채워진 칸 삭제
+    const searchStart = cur === null ? EQ_LEN - 1 : cur - 1
+    for (let i = searchStart; i >= 0; i--) {
+      if (next[i]) {
+        next[i] = ''
+        currentSlots.value = next
+        selectedIdx.value = i
+        return
+      }
+    }
+
+    // 3) 왼쪽이 모두 비어 있으면 오른쪽 끝에서부터 찾아 삭제
+    for (let i = EQ_LEN - 1; i > searchStart; i--) {
+      if (next[i]) {
+        next[i] = ''
+        currentSlots.value = next
+        selectedIdx.value = i
+        return
+      }
+    }
     return
   }
 
   if (key === 'ENTER') {
-    const err = validateEquation(currentInput.value)
+    const firstEmpty = currentSlots.value.findIndex((ch) => !ch)
+    if (firstEmpty !== -1) {
+      selectedIdx.value = firstEmpty
+      triggerShake('8칸을 모두 채워 주세요.')
+      return
+    }
+
+    const eq = currentSlots.value.join('')
+    const err = validateEquation(eq)
     if (err) {
       triggerShake(err)
       return
     }
-    const chars = currentInput.value.split('')
-    const states = evaluateGuess(currentInput.value, target.value)
+
+    const chars = [...currentSlots.value]
+    const states = evaluateGuess(eq, target.value)
     guesses.value = [...guesses.value, { chars, states }]
     const tries = guesses.value.length
-    const solved = currentInput.value === target.value
-    currentInput.value = ''
+    const solved = eq === target.value
+    currentSlots.value = createEmptySlots()
+    selectedIdx.value = 0
 
     if (solved) {
       status.value = 'won'
@@ -269,16 +470,39 @@ function pressKey(key) {
     return
   }
 
-  if (currentInput.value.length < EQ_LEN) {
-    currentInput.value += key
-  }
+  // 일반 숫자·연산자 입력: 커서 위치(없으면 첫 빈 칸)에 입력
+  const targetIdx = selectedIdx.value ?? findNextEmptyIdx(currentSlots.value, 0)
+  if (targetIdx === null) return
+
+  const next = [...currentSlots.value]
+  next[targetIdx] = key
+  currentSlots.value = next
+  selectedIdx.value = findNextEmptyIdx(next, targetIdx + 1)
 }
 
 function handleKeydown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return
+
   if (e.key === 'Backspace') {
     e.preventDefault()
     pressKey('BACK')
+  } else if (e.key === 'Delete') {
+    e.preventDefault()
+    if (status.value === 'playing' && selectedIdx.value !== null && currentSlots.value[selectedIdx.value]) {
+      const next = [...currentSlots.value]
+      next[selectedIdx.value] = ''
+      currentSlots.value = next
+      feedbackMsg.value = ''
+    }
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault()
+    if (status.value !== 'playing') return
+    selectedIdx.value = selectedIdx.value === null ? EQ_LEN - 1 : Math.max(0, selectedIdx.value - 1)
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault()
+    if (status.value !== 'playing') return
+    selectedIdx.value = selectedIdx.value === null ? 0 : Math.min(EQ_LEN - 1, selectedIdx.value + 1)
   } else if (e.key === 'Enter') {
     e.preventDefault()
     pressKey('ENTER')
@@ -296,7 +520,9 @@ function startNewGame(nextMode = mode.value) {
   const rng = nextMode === 'daily' ? createRng(getTodaySeed()) : Math.random
   target.value = generateEquation(rng)
   guesses.value = []
-  currentInput.value = ''
+  currentSlots.value = createEmptySlots()
+  selectedIdx.value = 0
+  cleanupDrag(false)
   status.value = 'playing'
   feedbackMsg.value = ''
 }
@@ -307,17 +533,18 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  cleanupDrag(false)
   window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
 <template>
-  <div class="mathle-wrap">
+  <div class="mathle-wrap" :class="{ 'is-dragging': dragState.active }">
     <div class="game-top">
       <div>
         <h2 class="game-title">수식 워들 (Mathle)</h2>
         <p class="game-desc">
-          6번의 기회 안에 8칸짜리 올바른 수학 등식을 추리하세요. 키보드 입력도 지원합니다.
+          6번의 기회 안에 8칸짜리 올바른 수학 등식을 추리하세요. 칸을 클릭해 삭제·위치 선택하거나 키를 드래그해 덮어쓸 수 있습니다.
         </p>
       </div>
       <div class="mode-switch">
@@ -340,9 +567,37 @@ onBeforeUnmount(() => {
 
     <!-- 6x8 추리 보드 -->
     <div class="board" role="grid" aria-label="수식 워들 보드">
-      <div v-for="(row, rIdx) in boardRows" :key="rIdx" class="board-row"
-        :class="{ 'is-shaking': row.type === 'current' && shakeRow }">
-        <div v-for="(cell, cIdx) in row.cells" :key="cIdx" class="tile" :class="`tile-${cell.state}`">
+      <div
+        v-for="(row, rIdx) in boardRows"
+        :key="rIdx"
+        class="board-row"
+        :class="{ 'is-shaking': row.type === 'current' && shakeRow }"
+      >
+        <div
+          v-for="(cell, cIdx) in row.cells"
+          :key="cIdx"
+          class="tile"
+          :class="[
+            `tile-${cell.state}`,
+            {
+              'tile-editable': row.type === 'current' && status === 'playing',
+              'tile-removable': row.type === 'current' && status === 'playing' && Boolean(cell.ch),
+              'tile-active': row.type === 'current' && status === 'playing' && selectedIdx === cIdx,
+              'tile-drop-target': row.type === 'current' && status === 'playing' && dragOverIdx === cIdx,
+            },
+          ]"
+          :data-drop-idx="row.type === 'current' && status === 'playing' ? cIdx : null"
+          :title="
+            row.type !== 'current'
+              ? undefined
+              : cell.ch
+                ? '클릭하면 삭제 · 다른 칸으로 드래그해 이동'
+                : '클릭해 입력 위치 지정 · 키를 드래그해 배치'
+          "
+          @click="handleTileClick(row.type, cIdx)"
+          @pointerdown="handleTilePointerDown($event, row.type, cIdx, cell.ch)"
+          @dragstart.prevent
+        >
           {{ displayChar(cell.ch) }}
         </div>
       </div>
@@ -366,15 +621,39 @@ onBeforeUnmount(() => {
     <!-- 가상 수식 키패드 -->
     <div class="keypad" aria-label="수식 키패드">
       <div v-for="(row, idx) in KEY_ROWS" :key="idx" class="key-row">
-        <button v-for="k in row" :key="k" type="button" class="key-btn" :class="[
-          k === 'ENTER' ? 'key-enter' : '',
-          k === 'BACK' ? 'key-back' : '',
-          keyStatuses[k] ? `key-${keyStatuses[k]}` : '',
-        ]" :disabled="status !== 'playing'" @click="pressKey(k)">
+        <button
+          v-for="k in row"
+          :key="k"
+          type="button"
+          class="key-btn"
+          :class="[
+            k === 'ENTER' ? 'key-enter' : '',
+            k === 'BACK' ? 'key-back' : '',
+            isCharKey(k) && status === 'playing' ? 'key-draggable' : '',
+            keyStatuses[k] ? `key-${keyStatuses[k]}` : '',
+          ]"
+          :disabled="status !== 'playing'"
+          @click="handleKeyClick(k)"
+          @pointerdown="handleKeyPointerDown($event, k)"
+          @dragstart.prevent
+        >
           {{ k === 'BACK' ? '⌫' : k === 'ENTER' ? '입력' : displayChar(k) }}
         </button>
       </div>
     </div>
+
+    <!-- 커서/손가락을 따라다니는 드래그 고스트 -->
+    <Teleport to="body">
+      <div
+        v-if="dragState.active"
+        class="mathle-drag-ghost"
+        :style="{
+          transform: `translate(${dragState.x}px, ${dragState.y}px) translate(-50%, ${dragState.isTouch ? '-115%' : '-50%'})`,
+        }"
+      >
+        {{ displayChar(dragState.char) }}
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -383,6 +662,13 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.mathle-wrap.is-dragging,
+.mathle-wrap.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .game-top {
@@ -476,7 +762,6 @@ onBeforeUnmount(() => {
 }
 
 @keyframes shake {
-
   0%,
   100% {
     transform: translateX(0);
@@ -500,6 +785,7 @@ onBeforeUnmount(() => {
 }
 
 .tile {
+  position: relative;
   aspect-ratio: 1 / 1;
   display: flex;
   align-items: center;
@@ -511,7 +797,55 @@ onBeforeUnmount(() => {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   user-select: none;
-  transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.15s ease;
+}
+
+.tile-editable {
+  cursor: pointer;
+}
+
+.mathle-wrap:not(.is-dragging) .tile-editable:hover {
+  border-color: var(--color-primary);
+}
+
+.tile-removable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.tile-removable:active {
+  cursor: grabbing;
+}
+
+.mathle-wrap:not(.is-dragging) .tile-removable:hover {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.mathle-wrap:not(.is-dragging) .tile-removable:hover::after {
+  content: '×';
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ef4444;
+  pointer-events: none;
+}
+
+.tile-active {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+.tile-drop-target {
+  border: 2px dashed var(--color-primary);
+  background: #dbeafe;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
 }
 
 .tile-filled {
@@ -603,6 +937,18 @@ onBeforeUnmount(() => {
   transition: background-color 0.14s ease, transform 0.08s ease;
 }
 
+.key-draggable {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.key-draggable:active:not(:disabled) {
+  cursor: grabbing;
+}
+
 .key-btn:hover:not(:disabled) {
   background: var(--color-surface-subtle);
 }
@@ -644,6 +990,28 @@ onBeforeUnmount(() => {
   border-color: #64748b;
   color: #ffffff;
   opacity: 0.72;
+}
+
+.mathle-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  width: 50px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 2px solid var(--color-primary, #3b82f6);
+  background: #eff6ff;
+  color: var(--color-text, #0f172a);
+  font-size: 21px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.22);
+  pointer-events: none;
+  opacity: 0.94;
 }
 
 @media (max-width: 520px) {
