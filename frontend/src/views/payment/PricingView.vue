@@ -357,7 +357,7 @@ onMounted(async () => {
               </thead>
               <tbody>
                 <tr>
-                  <td>문제은행 1,951문항 · 3분 진단 · 개념 트레일 · 지식 그래프</td>
+                  <td>문제은행 1,918문항 · 3분 진단 · 개념 트레일 · 지식 그래프</td>
                   <td>무제한 무료</td>
                   <td class="col-pro">무제한 무료</td>
                 </tr>

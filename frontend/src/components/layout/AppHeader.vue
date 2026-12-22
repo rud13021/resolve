@@ -34,7 +34,7 @@ const mobileTabs = [
 
 // 드로어(더보기)에 표시할 보조 메뉴
 const drawerExtraMenus = [
-  { name: 'problems', label: '문제은행', desc: '중·고·대학 1,951문항 필터 검색' },
+  { name: 'problems', label: '문제은행', desc: '중·고·대학 1,918문항 필터 검색' },
   { name: 'boards', label: '수학 질문방', desc: '문제 태그 질문 · 풀이 공유' },
   { name: 'challenges', label: '학습 챌린지', desc: '매일 꾸준히 목표 달성하기' },
   { name: 'arcade', label: '수학 아케이드', desc: '트레일 연계 수식·그래프·기하·통계 워밍업' },

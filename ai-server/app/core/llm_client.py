@@ -1,22 +1,32 @@
+import asyncio
 import logging
 import re
+import time
 import httpx
 from openai import AsyncOpenAI
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+PROVIDER_TIMEOUT_SEC = 25.0
+TOTAL_TIMEOUT_SEC = 55.0
+
 _gms_client: AsyncOpenAI | None = (
-    AsyncOpenAI(api_key=settings.GMS_API_KEY, base_url=settings.GMS_BASE_URL, timeout=90.0)
+    AsyncOpenAI(
+        api_key=settings.GMS_API_KEY,
+        base_url=settings.GMS_BASE_URL,
+        timeout=PROVIDER_TIMEOUT_SEC,
+        max_retries=0,
+    )
     if settings.GMS_API_KEY
     else None
 )
 _gms_http_client: httpx.AsyncClient | None = (
-    httpx.AsyncClient(timeout=90.0) if settings.GMS_API_KEY else None
+    httpx.AsyncClient(timeout=PROVIDER_TIMEOUT_SEC) if settings.GMS_API_KEY else None
 )
 _gateway_http_client: httpx.AsyncClient | None = (
     httpx.AsyncClient(
-        timeout=90.0,
+        timeout=PROVIDER_TIMEOUT_SEC,
         headers={
             "Authorization": f"Bearer {settings.GEMINI_GATEWAY_KEY}",
             "Content-Type": "application/json",
@@ -27,7 +37,12 @@ _gateway_http_client: httpx.AsyncClient | None = (
     else None
 )
 _gemini_client: AsyncOpenAI | None = (
-    AsyncOpenAI(api_key=settings.GEMINI_API_KEY, base_url=settings.GEMINI_BASE_URL, timeout=90.0)
+    AsyncOpenAI(
+        api_key=settings.GEMINI_API_KEY,
+        base_url=settings.GEMINI_BASE_URL,
+        timeout=PROVIDER_TIMEOUT_SEC,
+        max_retries=0,
+    )
     if settings.GEMINI_API_KEY
     else None
 )
@@ -58,6 +73,13 @@ def _normalize_image_mime(mime: str) -> str:
     if low in ("image/png", "image/jpeg", "image/webp", "image/gif"):
         return low
     return "image/png"
+
+
+def _remaining_step_timeout(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 1.0:
+        raise TimeoutError(f"전체 AI 호출 제한 시간({int(TOTAL_TIMEOUT_SEC)}초)을 초과했습니다.")
+    return min(PROVIDER_TIMEOUT_SEC, remaining)
 
 
 def _convert_messages_to_gemini_payload(
@@ -130,6 +152,7 @@ async def _call_gms_gemini(
     messages: list[dict],
     temperature: float,
     json_mode: bool,
+    timeout: float = PROVIDER_TIMEOUT_SEC,
 ) -> str:
     if _gms_http_client is None:
         raise RuntimeError("GMS HTTP 클라이언트가 초기화되지 않았습니다.")
@@ -145,6 +168,7 @@ async def _call_gms_gemini(
             "x-goog-api-key": settings.GMS_API_KEY,
         },
         json=payload,
+        timeout=timeout,
     )
     resp.raise_for_status()
     data = resp.json()
@@ -157,10 +181,16 @@ async def _call_gms_gemini(
     text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
     if not text:
         text = "".join(p.get("text", "") for p in parts)
+    if not text.strip():
+        raise RuntimeError(f"GMS Gemini 빈 텍스트 응답: {data}")
     return text
 
 
-async def _call_gemini_gateway(messages: list[dict], use_vision: bool) -> str:
+async def _call_gemini_gateway(
+    messages: list[dict],
+    use_vision: bool,
+    timeout: float = PROVIDER_TIMEOUT_SEC,
+) -> str:
     """SSAFY 공용 gemini-gateway 네이티브 REST API 호출 (/v1/generate 또는 /v1/generate/vision)."""
     if _gateway_http_client is None:
         raise RuntimeError("Gemini Gateway 클라이언트가 초기화되지 않았습니다.")
@@ -217,11 +247,11 @@ async def _call_gemini_gateway(messages: list[dict], use_vision: bool) -> str:
     else:
         url = f"{base}/v1/generate"
 
-    resp = await _gateway_http_client.post(url, json=payload)
+    resp = await _gateway_http_client.post(url, json=payload, timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
     content = data.get("content", "")
-    if not content:
+    if not content or not str(content).strip():
         raise RuntimeError(f"Gemini Gateway 빈 응답: {data}")
     return content
 
@@ -233,54 +263,83 @@ async def call_llm(
     temperature: float | None = None,
 ) -> tuple[str, str]:
     """
-    3중 프로바이더 자동 폴백:
-      1순위: SSAFY GMS (텍스트: gpt-5-mini / Vision: gemini-3.5-flash)
+    3중 프로바이더 자동 폴백 (공급자별 최대 25초 · 전체 최대 55초 제한):
+      1순위: SSAFY GMS (텍스트: gpt-5.4-mini / Vision: gemini-3.5-flash)
       2순위: SSAFY 공용 gemini-gateway (/v1/generate, /v1/generate/vision)
       3순위: 개인 Gemini API (OpenAI 호환 엔드포인트)
     """
     resolved_temp = (0.0 if use_vision else 0.2) if temperature is None else temperature
     extra_kwargs = {"response_format": {"type": "json_object"}} if json_mode else {}
+    deadline = time.monotonic() + TOTAL_TIMEOUT_SEC
+    last_error: Exception | None = None
 
     # 1순위: SSAFY GMS
     if _gms_client is not None:
         model = settings.GMS_VISION_MODEL if use_vision else settings.GMS_TEXT_MODEL
         try:
+            step_timeout = _remaining_step_timeout(deadline)
             if model.lower().startswith("gemini-"):
-                content = await _call_gms_gemini(model, messages, resolved_temp, json_mode)
+                content = await asyncio.wait_for(
+                    _call_gms_gemini(model, messages, resolved_temp, json_mode, timeout=step_timeout),
+                    timeout=step_timeout,
+                )
                 return content, f"gms/{model}"
 
             req_kwargs: dict = {
                 "model": model,
                 "messages": messages,
+                "timeout": step_timeout,
                 **extra_kwargs,
             }
             if not _is_reasoning_openai_model(model):
                 req_kwargs["temperature"] = resolved_temp
 
-            res = await _gms_client.chat.completions.create(**req_kwargs)
-            return res.choices[0].message.content, f"gms/{model}"
+            res = await asyncio.wait_for(
+                _gms_client.chat.completions.create(**req_kwargs),
+                timeout=step_timeout,
+            )
+            content = res.choices[0].message.content if res.choices else None
+            if not content or not content.strip():
+                raise RuntimeError("GMS 빈 응답")
+            return content, f"gms/{model}"
         except Exception as e:
+            last_error = e
             logger.warning("1순위 GMS(%s) 호출 실패 (%s) -> 다음 폴백으로 전환합니다.", model, e)
 
     # 2순위: SSAFY 공용 Gemini Gateway (네이티브 REST API)
     if _gateway_http_client is not None:
         try:
-            content = await _call_gemini_gateway(messages, use_vision=use_vision)
+            step_timeout = _remaining_step_timeout(deadline)
+            content = await asyncio.wait_for(
+                _call_gemini_gateway(messages, use_vision=use_vision, timeout=step_timeout),
+                timeout=step_timeout,
+            )
             return content, "gateway/gemini-web"
         except Exception as e:
+            last_error = e
             logger.warning("2순위 Gemini Gateway 호출 실패 (%s) -> 3순위 개인 Gemini API로 폴백합니다.", e)
 
     # 3순위: 개인 Gemini API (OpenAI 호환 엔드포인트)
     if _gemini_client is None:
+        if last_error is not None:
+            raise last_error
         raise RuntimeError(
             "사용 가능한 AI 키(GMS_API_KEY, GEMINI_GATEWAY_KEY, GEMINI_API_KEY)가 없습니다. .env를 확인하세요."
         )
 
     model = settings.GEMINI_VISION_MODEL if use_vision else settings.GEMINI_TEXT_MODEL
-    res = await _gemini_client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=resolved_temp,
-        **extra_kwargs,
+    step_timeout = _remaining_step_timeout(deadline)
+    res = await asyncio.wait_for(
+        _gemini_client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=resolved_temp,
+            timeout=step_timeout,
+            **extra_kwargs,
+        ),
+        timeout=step_timeout,
     )
-    return res.choices[0].message.content, f"gemini/{model}"
+    content = res.choices[0].message.content if res.choices else None
+    if not content or not content.strip():
+        raise RuntimeError("개인 Gemini API 빈 응답")
+    return content, f"gemini/{model}"

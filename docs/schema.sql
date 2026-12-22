@@ -74,7 +74,7 @@ CREATE TABLE math_concept_edges (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
   COMMENT='수학 개념 간 선수(to)-후속(from) 연결 그래프';
 
--- 1-3. 중·고·대학 통합 문제 은행 (CSV 적재 1,976건 -> clean_math_problems.sql v2.4 적용 1,951건)
+-- 1-3. 중·고·대학 통합 문제 은행 (CSV 적재 1,976건 -> clean_math_problems.sql v2.5 적용 1,918건)
 CREATE TABLE math_problems (
     problem_id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '문제 내부 PK (REST API 및 FK 참조용)',
     problem_code         VARCHAR(50)  NOT NULL COMMENT '원본 문제 코드 (예: S3_중등_1_020035, KMMLU_...)',
@@ -544,7 +544,7 @@ CREATE TABLE admin_action_log (
     log_id      BIGINT      NOT NULL AUTO_INCREMENT,
     admin_id    BIGINT      NOT NULL COMMENT '처리한 관리자 회원 ID (FK 없음, 관리자가 지워져도 기록은 남는다)',
     action_type VARCHAR(40) NOT NULL COMMENT '활동 종류 (MEMBER_SUSPEND, BOARD_HIDE, REPORT_RESOLVE, PROBLEM_UPDATE 등)',
-    target_type VARCHAR(20) NOT NULL COMMENT '대상 종류 (MEMBER/BOARD/COMMENT/PROBLEM/PROBLEM_REPORT)',
+    target_type VARCHAR(20) NOT NULL COMMENT '대상 종류 (MEMBER/BOARD/COMMENT/PROBLEM/PROBLEM_REPORT/CHALLENGE/SITE_NOTICE/BANNED_WORD)',
     target_id   BIGINT      NOT NULL COMMENT '대상 ID (FK 없음, 대상이 지워져도 기록은 남는다)',
     detail      JSON        NULL     COMMENT '사유 · 변경 전후 요약 (글 · 댓글 본문, 문제 본문 원문은 담지 않는다)',
     created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
