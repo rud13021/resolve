@@ -55,6 +55,50 @@
 
 ---
 
+## 🤖 AI 아키텍처 · F1316/F1317 도메인 치환 · 보안 및 로그 연동
+
+SSAFY 기본 기획의 AI 심화 요구사항(`F1316 ~ F1317`)을 수학 교육 도메인에 맞게 치환하고, 보안·비용·관측성까지 서버 계층에서 통합 제어합니다.
+
+### 1. F1316 / F1317 도메인 치환 매핑
+
+| 요구사항 ID | 기본 기획서 역할 | Re:Solve 수학 도메인 구현 | 핵심 엔드포인트 (`Spring Boot` → `FastAPI`) |
+| :---------- | :--------------- | :------------------------ | :------------------------------------------ |
+| **F1316** | 개인화 AI 코칭 / 추천 | **지식 그래프 선수 개념 역추적 RAG 튜터 (`gpt-5.4-mini`)** + **AI 주간 메타인지 리포트** | `POST /api/ai/tutor` → `/api/ai/tutor/diagnose`<br>`POST /api/ai/reports/weekly` → `/api/ai/report/weekly` |
+| **F1317** | 이미지 기반 AI 분석 | **웹 손글씨·수식 연습장(격자 제거 순백 PNG) & 공책 사진 Vision 과정 채점 (`gemini-3.5-flash`)** | `POST /api/ai/vision-grade` → `/api/ai/vision/grade` |
+
+### 2. 서버 단 중계 & API 키 환경변수 격리 원칙
+
+- **프론트엔드 직접 호출 금지**: Vue 3(`:5173`)는 어떠한 LLM API 키도 보유하지 않으며, 항상 JWT 인증을 거쳐 Spring Boot(`:8080`)만 호출합니다.
+- **중앙 통제 파이프라인**: `Spring Boot (AiService)`가 **① 쿼터 확인(`402 AI_QUOTA_EXCEEDED`) → ② FastAPI(`:8000`) 중계 호출 → ③ 결과 저장 → ④ 성공 시에만 쿼터 1회 차감(`502` 실패 시 미차감) → ⑤ 호출 지표 기록**을 일괄 처리합니다.
+- **환경변수·시크릿 분리 (Git 제외)**:
+  - `ai-server/.env`: `GMS_API_KEY` (1순위), `GEMINI_GATEWAY_KEY` (2순위), `GEMINI_API_KEY` (3순위), DB 접속 정보
+  - `backend/src/main/resources/application-secret.yml`: MySQL 계정, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, SMTP, `TOSS_SECRET_KEY`
+  - `frontend/.env.local`: 공개 클라이언트 키(`VITE_TOSS_CLIENT_KEY`, `VITE_YOUTUBE_API_KEY`)만 제한 사용
+
+### 3. AI 실사용 · 실패 · 쿼터 로그 테이블 연동
+
+| 구분 | 저장 테이블 | 주요 기록 컬럼 | 활용 화면 / API |
+| :--- | :---------- | :------------- | :-------------- |
+| **실사용 결과 로그** | `ai_coaching_log`, `ai_weekly_report` | `coaching_type`, `traced_concept_ids`, `ocr_extracted_text`, `partial_score`, `ai_feedback`, `summary_json` | 문제 풀이 과거 AI 이력, 대시보드 주간 리포트 아카이브 (`GET /api/ai/*`) |
+| **성공·실패·폴백 모니터링** | `ai_call_log` (`011`) | `call_type`, `used_model`(`gms/*`·`gateway/*`·`gemini/*`), `success`(1/0), `latency_ms`, `error_message` | 관리자 AI 모니터링 (`/admin/ai`, `GET /api/admin/stats/ai`, `/api/admin/ai/failures`) |
+| **쿼터·크레딧·결제 로그** | `member_membership`, `payment_order` (`005`) | `plan_type`, `daily_free_used`(KST 5회), `ai_credits`(충전+공식 챌린지 보상), `order_id`, `status` | 헤더 쿼터 배지, `402` 업그레이드 모달, 요금제·결제 내역 (`/pricing`, `/admin/payments`) |
+
+---
+
+## 🧪 핵심 흐름 런타임 검증 요약
+
+상세 실행 로그·동시성 부하·DB 검증 SQL은 [통합 검증 & E2E 테스트 리포트 (`docs/qa_e2e_report.md`)](docs/qa_e2e_report.md)에 정리되어 있습니다.
+
+| 검증 영역 | 실행 근거 및 런타임 관측 결과 | 상태 |
+| :--- | :--- | :--: |
+| **신규 DB 구축 & 7차 SQL 정제 (`v2.5`)** | `docs/schema.sql` 26개 테이블 클린 생성 → 개념 1,631 / 엣지 3,446 / 문제 **1,918건** · 확장 회귀 검증 **0건** | **PASS** |
+| **백엔드 · 프론트 자동화 검증** | `./gradlew test` (인증·마이페이지·커뮤니티·챌린지·결제·관리자 `010~012`·`AiCallRecorderTest`) · `npm run build` 통과 | **PASS** |
+| **AI 3중 폴백 & 쿼터 보호 (`v0.2.3`)** | 1순위 `gpt-5-mini 404` + 2순위 Gateway `503` 동시 장애 시 3순위 Gemini `200 OK` 무중단 응답, `gpt-5.4-mini` 승격 후 1순위 `200 OK` 복구, 무료 5회 소진 시 `402` 차단 | **PASS** |
+| **챌린지 동시성 & 공식 크레딧 보상** | 동일 문제 20건 병렬 제출(+1 보장), 정원 1자리 10명 경합(1성공/9 `409`), 교착 0건, HTTP 58/58, 공식 챌린지 `GOLD(+1)`/`완주(+2)` 크레딧 적립 확인 | **PASS** |
+| **토스 결제 · 커뮤니티 · 관리자** | 테스트 결제 승인(`approveNo: 00000000`) → `PRO` 즉시 반영, 금칙어 `400 BANNED_WORD_INCLUDED`, 신고·활동 로그(`admin_action_log`) 적재 확인 | **PASS** |
+
+---
+
 ## 📂 레포지토리 구조
 
 ```text
@@ -76,10 +120,10 @@ resolve/
       ├── wbs_gantt.md                  # WBS & Gantt Chart (v1.4)
       ├── screen_design.md              # 화면 설계서 (v1.4)
       ├── db_design_guide.md            # ERD(26개 테이블), 테이블 명세, 로컬 DB 세팅 가이드 (v2.7)
-      ├── api_spec.md                   # 전체 REST API 명세서 (v1.11 · F1318~F1336 반영)
+      ├── api_spec.md                   # 전체 REST API 명세서 (v1.12 · F1318~F1336 반영)
       ├── ai_utilization_guide.md       # AI 활용 · 3중 폴백 & 프롬프트 엔지니어링 가이드 (v1.3)
       ├── data_pipeline_guide.md        # 데이터 파이프라인 · 정제 히스토리 & 아키텍처 가이드 (v2.5)
-      ├── qa_e2e_report.md              # 통합 검증 & E2E 테스트 리포트 (v1.2)
+      ├── qa_e2e_report.md              # 통합 검증 & E2E 테스트 리포트 (v1.3)
       ├── challenge_design.md           # 학습 습관 챌린지 상세 설계서 (진행 원장 · 등급 · 연속 기록 · §15 피드백)
       ├── design/community_image.md     # 커뮤니티 글 · 댓글 이미지 첨부 설계서
       ├── migrations/                   # 운영 DB 점진 반영 SQL (001_member_social_login ~ 012_site_notice_banned_word)

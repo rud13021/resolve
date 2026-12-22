@@ -544,7 +544,7 @@ CREATE TABLE admin_action_log (
     log_id      BIGINT      NOT NULL AUTO_INCREMENT,
     admin_id    BIGINT      NOT NULL COMMENT '처리한 관리자 회원 ID (FK 없음, 관리자가 지워져도 기록은 남는다)',
     action_type VARCHAR(40) NOT NULL COMMENT '활동 종류 (MEMBER_SUSPEND, BOARD_HIDE, REPORT_RESOLVE, PROBLEM_UPDATE 등)',
-    target_type VARCHAR(20) NOT NULL COMMENT '대상 종류 (MEMBER/BOARD/COMMENT/PROBLEM/PROBLEM_REPORT)',
+    target_type VARCHAR(20) NOT NULL COMMENT '대상 종류 (MEMBER/BOARD/COMMENT/PROBLEM/PROBLEM_REPORT/CHALLENGE/SITE_NOTICE/BANNED_WORD)',
     target_id   BIGINT      NOT NULL COMMENT '대상 ID (FK 없음, 대상이 지워져도 기록은 남는다)',
     detail      JSON        NULL     COMMENT '사유 · 변경 전후 요약 (글 · 댓글 본문, 문제 본문 원문은 담지 않는다)',
     created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,

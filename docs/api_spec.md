@@ -1,7 +1,7 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.11`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.12`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
-> **관련 문서**: `docs/db_design_guide.md` (`v2.6`), `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.5`), `docs/ai_utilization_guide.md` (`v1.3`), `docs/design/community_image.md`
+> **관련 문서**: `docs/db_design_guide.md` (`v2.7`), `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.5`), `docs/ai_utilization_guide.md` (`v1.3`), `docs/design/community_image.md`
 
 ---
 
@@ -17,7 +17,7 @@
 
 - **인증 헤더**: 로그인 이후 모든 인증 필요 API는 HTTP 헤더에 JWT 토큰을 포함합니다.
   - `Authorization: Bearer <accessToken>`
-- **프론트 → AI 호출 원칙**: 프론트엔드는 **항상 Spring Boot(`8080`)만 호출**합니다. Spring Boot가 `RestClient`로 FastAPI(`8000`)를 호출해 결과를 `ai_coaching_log` / `ai_weekly_report` 테이블에 저장한 뒤 반환합니다.
+- **프론트 → AI 호출 원칙**: 프론트엔드는 **항상 Spring Boot(`8080`)만 호출**합니다. Spring Boot가 쿼터를 확인한 뒤 `RestClient`로 FastAPI(`8000`)를 호출해 결과를 `ai_coaching_log` / `ai_weekly_report` 테이블에 저장하고, 호출 성공·실패·응답시간 지표를 `ai_call_log`에 기록한 뒤 반환합니다.
 - **개발 환경 모바일 접속 & 프록시 (`vite.config.js`, `http.js`)**:
   - `vite dev` 환경에서는 Axios `baseURL`을 상대 경로(`''`)로 두고 Vite `/api` 프록시(`Origin: http://localhost:5173` 보정)를 통해 Spring Boot(`8080`)로 전달합니다.
   - 같은 Wi-Fi의 내부 IP(`http://192.168.x.x:5173`) 또는 외부망(강의실)에서 `cloudflared tunnel --url http://localhost:5173` HTTPS 임시 터널(`allowedHosts: true`)로 스마트폰 로그인 및 카메라 촬영 테스트가 가능합니다.
@@ -27,7 +27,7 @@
   // 성공
   { "success": true, "data": { ... }, "message": "요청이 처리되었습니다." }
 
-  // 실패 (400 / 401 / 402 / 403 / 404 / 409 / 413 / 429 / 500 / 502)
+  // 실패 (400 / 401 / 402 / 403 / 404 / 409 / 413 / 429 / 500 / 502 / 503)
   { "success": false, "data": null, "message": "오류 사유 메시지" }
 
   // 실패 — 특정 입력 필드의 오류 (검증 실패 400 · 중복 409 등)
@@ -41,7 +41,7 @@
   ```
 
   - `data.field`는 오류가 난 요청 필드 이름입니다. 프론트는 이 값으로 해당 입력란 아래에 메시지를 표시합니다.
-  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`, `AI_QUOTA_EXCEEDED`, `CHALLENGE_HAS_CONTRIBUTIONS`, `ALREADY_LIKED`, `LIKE_NOT_FOUND`, `IMAGE_UPLOAD_LIMIT_EXCEEDED`입니다.
+  - `data.code`는 오류 코드 이름(`ErrorCode`)입니다. 메시지가 아니라 코드로 오류를 구분해야 하는 화면이 있는 오류만 내려 주며(`ErrorCode`의 네 번째 인자 `codeExposed = true`), 현재는 `WITHDRAWN_PASSWORD_ACCOUNT`, `WITHDRAWN_MEMBER`, `SUSPENDED_ACCOUNT`, `AI_QUOTA_EXCEEDED`, `CHALLENGE_HAS_CONTRIBUTIONS`, `ALREADY_LIKED`, `LIKE_NOT_FOUND`, `IMAGE_UPLOAD_LIMIT_EXCEEDED`, `BANNED_WORD_INCLUDED`입니다.
   - `data.reason`은 오류에 덧붙이는 사유입니다. 현재는 `SUSPENDED_ACCOUNT`의 정지 사유뿐이며, 로그인 · 계정 복구에서 비밀번호가 맞았거나 Google이 본인을 확인한 뒤에만 들어갑니다. JWT 필터가 내는 `SUSPENDED_ACCOUNT`에는 없습니다.
   - `field`, `code`, `reason`이 모두 없으면 `data`는 `null`입니다.
   - 백엔드에서 필드를 지정하는 방법: `@Valid` 검증 실패는 자동으로 들어가고, 그 밖에는 `ErrorCode`의 세 번째 인자 또는 `new BusinessException(errorCode, message, field)`로 지정합니다.
@@ -327,7 +327,7 @@
 | F1319   |   선택   | `PATCH`  | `/api/admin/boards/{boardId}/notice`     | 관리자 | 기존 게시글 공지 고정 / 해제 (`{ "notice": true }`) → `{ boardId, notice }`. `notice`가 없으면 `400`(`data.field = "notice"`), 없는 글 `404`. 숨긴 글도 바꿀 수 있음(숨긴 동안은 일반 목록에 안 나옴). `updated_at`은 바꾸지 않음 |
 | F1322   |   MVP    | `GET`    | `/api/admin/boards/{boardId}`            | 관리자 | 관리자 게시글 상세 — **숨긴 글 포함**, 조회수 증가 없음 → `{ boardId, boardType, title, content, writer, problemId, viewCount, hidden, notice, createdAt, updatedAt, comments: [{ commentId, content, writer, hidden, createdAt, updatedAt }] }`. 숨긴 댓글도 원래 내용 그대로(작성 순). 없는 글 `404`. 숨긴 글의 본문 이미지는 공개 이미지 API(`/api/community/images/*`)가 `404`로 막으므로 미리보기에 나오지 않음 |
 
-> **구현 상태**: 8-1 · 8-2의 `MVP` 항목과 8-2 공지(`POST /api/admin/boards/notice`, `PATCH .../notice`) · 관리자 상세(`F1322`)는 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). 8-3 문제 · 8-6 신고는 각 절 참고. 8-4 통계 · 8-7 활동 로그도 구현됨. 나머지 `선택` 항목(회원 권한 · 닉네임, 챌린지 관리)은 미구현입니다.
+> **구현 상태**: 8-1 · 8-2의 `MVP` 항목과 8-2 공지(`POST /api/admin/boards/notice`, `PATCH .../notice`) · 관리자 상세(`F1322`)는 구현됨(`domain/admin`, `docs/migrations/004_admin.sql`). 8-3 문제·챌린지(`PUT` 제외), 8-4 통계·AI 모니터링, 8-6 신고, 8-7 활동 로그, 8-8 결제 조회, 8-9 운영 도구도 모두 구현됨(`010~012`). 미구현 `선택` 항목은 회원 권한(`PATCH .../role`) · 닉네임 초기화(`PATCH .../nickname`) · 챌린지 수정(`PUT`) 3건입니다.
 >
 > **숨긴 글 · 댓글과 일반 API** (관리자 API는 아래와 관계없이 모두 가능):
 >
@@ -369,15 +369,15 @@
 >
 > **AI 호출 기록**: 7-1의 AI API(`RAG_TUTOR` · `VISION_GRADING` · `WEEKLY_REPORT`)가 FastAPI 를 부를 때마다 성공 · 실패를 `ai_call_log`에 남깁니다(`docs/migrations/011_ai_call_admin_action_log.sql`). 기록에 실패해도 사용자 요청은 그대로 진행하고, 사용자 응답 · 오류 코드는 바뀌지 않습니다. FastAPI 가 `400`(주간 리포트 학습 기록 없음 등)을 돌려준 경우도 실패로 셉니다. 이 기록은 `011` 적용 뒤의 호출부터 쌓입니다.
 
-### 8-5. 필요한 DB 변경 (구현 시 `docs/migrations/004_admin.sql`로 추가)
+### 8-5. 관리자 관련 DB 변경 내역 (`migrations 004 · 006 · 010 ~ 012` 반영 완료)
 
 | 테이블          | 변경                                                                                                                        | 용도                  |
 | :-------------- | :-------------------------------------------------------------------------------------------------------------------------- | :-------------------- |
 | `member`        | `status`에 `SUSPENDED` 추가, `suspended_reason VARCHAR(200) NULL`, `suspended_at DATETIME NULL`, `suspended_by BIGINT NULL` | 회원 정지 · 처리 이력 |
 | `board`         | `is_hidden TINYINT(1) NOT NULL DEFAULT 0`, `is_notice TINYINT(1) NOT NULL DEFAULT 0`                                        | 게시글 숨김 · 공지    |
 | `comment`       | `is_hidden TINYINT(1) NOT NULL DEFAULT 0`                                                                                   | 댓글 숨김             |
-| `math_problems` | `is_active TINYINT(1) NOT NULL DEFAULT 1`                                                                                   | 문제 비활성화 (선택)  |
-| `challenge`     | `is_official TINYINT(1) NOT NULL DEFAULT 0`                                                                                 | 공식 챌린지 (선택)    |
+| `math_problems` | `is_active TINYINT(1) NOT NULL DEFAULT 1` (`docs/migrations/010_report_problem_admin.sql`) | 문제 비활성화 |
+| `challenge`     | `is_official TINYINT(1) NOT NULL DEFAULT 0` (`docs/migrations/006_challenge.sql`) | 공식 챌린지 |
 | `report`        | 새 테이블 (`docs/migrations/010_report_problem_admin.sql`): 신고자 · 대상(`BOARD`/`COMMENT` + ID) · 사유 · 상태 · 처리 정보, `UNIQUE(reporter_id, target_type, target_id)` | 게시글 · 댓글 신고    |
 | `problem_report`| 새 테이블 (같은 마이그레이션): 문제 · 신고자 · 내용(500자) · 상태 · 처리 정보                                                | 문제 오류 신고        |
 | `ai_call_log`   | 새 테이블 (`docs/migrations/011_ai_call_admin_action_log.sql`): 회원 ID · 호출 유형 · 사용 모델 · 성공 여부 · 응답 시간(ms) · 오류 요약(500자) | AI 모니터링           |
