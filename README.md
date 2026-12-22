@@ -97,6 +97,17 @@ SSAFY 기본 기획의 AI 심화 요구사항(`F1316 ~ F1317`)을 수학 교육 
 | **챌린지 동시성 & 공식 크레딧 보상** | 동일 문제 20건 병렬 제출(+1 보장), 정원 1자리 10명 경합(1성공/9 `409`), 교착 0건, HTTP 58/58, 공식 챌린지 `GOLD(+1)`/`완주(+2)` 크레딧 적립 확인 | **PASS** |
 | **토스 결제 · 커뮤니티 · 관리자** | 테스트 결제 승인(`approveNo: 00000000`) → `PRO` 즉시 반영, 금칙어 `400 BANNED_WORD_INCLUDED`, 신고·활동 로그(`admin_action_log`) 적재 확인 | **PASS** |
 
+### 주요 평가 항목(도메인 치환 · 비기능 요구사항) 실제 코드 근거
+
+| 항목 ID | 평가 항목 (도메인 치환) | 실제 구현 파일 · API · 코드 근거 |
+| :--- | :--- | :--- |
+| **F1305** | 학습 · 취약점 분석 및 시각화 *(식단 분석 도메인 치환)* | • **Backend**: `backend/.../domain/dashboard` (`DashboardController`, `DashboardService`, `DashboardMapper.xml`) — `GET /api/dashboard/overview`, `/summary`, `/category-balance`, `/weak-concepts` (영역별 정답률 vs Vision 부분점수 밸런스·진단 태그, 반복 오답 TOP 5 뿌리 선수 개념 역추적, 최근 7일 추이)<br>• **Frontend**: `frontend/src/views/dashboard/DashboardView.vue` (4탭 대시보드), `components/dashboard/StudyHeatmapCard.vue` (16주 학습 잔디), `AchievementBadgesCard.vue` · `utils/badges.js` (45종 성취 뱃지·칭호) |
+| **F1309** | 회원 탈퇴 · 본인 확인 · 계정 복구 | • **Backend**: `MemberController` (`DELETE /api/members/me`), `MemberService`, `WithdrawRequest` (비밀번호 본인 확인 → Soft Delete `INACTIVE`, 이메일 인증 복구 `POST /api/auth/restore`), `MemberServiceWithdrawTest` |
+| **NF1301** | 사용자 편의성 (UX · 입력 보조 · 오류 안내) | • **학습·커뮤니티 UX**: `MathToolbar.vue` (LaTeX 수식 툴바·분할 미리보기), `HandwritingPad.vue` (웹 손글씨 연습장), `AppToast.vue` (실시간 진행·등급·보상 토스트), AI 3단계 스켈레톤 로딩, `utils/error.js` 필드별 오류 표시, `KakaoChatButton.vue` (1:1 상담) |
+| **NF1302** | 가용성 (반응형 웹 · 크로스 디바이스) | • **Viewport**: `frontend/index.html` (`width=device-width, initial-scale=1.0`)<br>• **Media Query & 유연 레이아웃**: `AppHeader.vue` (`@media (max-width: 1040px)`, `@media (max-width: 900px)` 하단 고정 5탭 바 + 슬라이드 드로어 전환), `HomeView.vue` (`@media (max-width: 980px)`, `(max-width: 720px)` Grid 반응형), `PricingView.vue` (`960px`/`640px`), `ProblemListView.vue` (`820px`/`640px`), `assets/main.css` (`word-break: keep-all`, 버튼 줄바꿈 방지), `KakaoChatButton.vue` (모바일 하단 탭바 회피·`@media print` 숨김) |
+| **NF1303** | 응답성 (성능 최적화 · 비동기 · 모니터링) | • **DB·서버**: `docs/schema.sql` 복합 인덱스(`idx_problem_filter`, `idx_detail_member_wrong`, `idx_detail_member_solved`, `idx_cp_member_status`, `idx_board_type_created`), `study_log_detail.member_id` 역정규화, `PageResponse` 서버 페이징, `ORDER BY RAND()` 배제, FastAPI `asyncio.to_thread()` DB 격리 + `AsyncOpenAI`/`httpx` 비동기 호출<br>• **프론트·관측성**: `router/index.js` 라우트 Lazy-Loading, 손글씨 사진 2000px 클라이언트 리사이즈/압축, `localStorage` 개념 영상 캐싱, `ai_call_log.latency_ms` 응답시간(평균·P95) 관리자 실시간 모니터링 |
+| **NF1304** | 정확성 (채점 정규화 · 동시성 · 무결성) | • **채점·데이터**: `AnswerGrader` 수식/분수/동의어 정규화, `clean_math_problems.sql` 7차 정제(`v2.5`, 1,918문항 확장 회귀 검증 0건)<br>• **동시성·무결성**: 챌린지 진행 원장 `UNIQUE(participant_id, unit_key)` + `INSERT IGNORE` + 행 잠금 순서 통일(병렬 20건 교착 0건), 토스 결제 `SELECT ... FOR UPDATE` + 금액 검증 + `Idempotency-Key` |
+
 ---
 
 ## 📂 레포지토리 구조
