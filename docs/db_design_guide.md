@@ -1,8 +1,8 @@
-# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.5`)
+# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.7`)
 
-> **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD(19개 테이블), 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
-> **관련 파일**: `docs/schema.sql`, `docs/migrations/004_admin.sql`, `005_payment.sql`, `006_challenge.sql`, `007_challenge_tier_streak.sql`, `008_board_like.sql`, `009_community_image.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
-> **최종 데이터 버전**: `v2.4` (2026-12-20 6차 정밀 QA SQL 일괄 정제 완료 — **1,951문항** · `005_payment` ~ `009_community_image` 반영)
+> **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD(총 26개 테이블), 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
+> **관련 파일**: `docs/schema.sql`, `docs/migrations/001_member_social_login.sql` ~ `012_site_notice_banned_word.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
+> **최종 데이터 버전**: `v2.5` (2026-12-21 7차 전수 감사·개념 재매핑 SQL 일괄 정제 완료 — **1,918문항** · `001` ~ `012` 전체 마이그레이션 반영)
 
 ---
 
@@ -11,10 +11,10 @@
 - **DBMS**: MySQL 8.4 (InnoDB)
 - **Database Name**: `resolve_db`
 - **Character Set / Collation**: `utf8mb4` / `utf8mb4_0900_ai_ci` (한글, LaTeX 수식, HTML `<table>`, 원문자 `①~⑤`, 수학 꺾쇠 `⟨p⟩`, 유니코드 위·아래첨자 `²`, `ᶜ`, `ₙ` 원형 보존)
-- **마스터 데이터 적재 현황 (`v2.4` 최종)**:
+- **마스터 데이터 적재 현황 (`v2.5` 최종)**:
   - `math_concepts`: **1,631건** (초·중·고 수학 개념 사전)
   - `math_concept_edges`: **3,446건** (상위 → 선수 개념 지식 그래프)
-  - `math_problems`: **1,951건** (중학교 800 / 고등학교 950 / 대학교 201)
+  - `math_problems`: **1,918건** (중학교 794 / 고등학교 924 / 대학교 200)
 
 ---
 
@@ -28,24 +28,26 @@
    - 따라서 오답 문제의 선수 개념을 역추적할 때는 반드시 **`from_concept_id` → `to_concept_id` 방향**으로 탐색합니다.
 2. **제3정규형(3NF) 적용에 따른 CSV 대비 제외 컬럼**
    - CSV에 있던 `math_concept_edges.(from_name, to_name)`과 `math_problems.concept_name`은 중복 컬럼이므로 테이블에 저장하지 않습니다. 개념명이 필요할 때는 `math_concepts`와 `JOIN`해서 조회합니다.
-3. **문제 PK 및 본문 렌더링 주의**
+3. **문제 PK · 활성 플래그 및 본문 렌더링 주의**
    - `math_problems`의 PK는 자동 증가 정수 **`problem_id` (`BIGINT`)**이며, 원본 코드 `problem_code`는 `UNIQUE` 키입니다. API 경로와 FK 참조는 모두 `problem_id`를 사용합니다.
+   - `010_report_problem_admin.sql`로 추가된 `is_active` (`TINYINT(1) DEFAULT 1`)가 `0`인 문제는 일반 문제은행·진단·트레일·추천 출제에서 제외됩니다.
    - `question_text`와 `solution`은 `MEDIUMTEXT`이며, **LaTeX 수식(`$...$`, `\[...\]`)과 HTML `<table>` 태그**가 함께 들어 있습니다. 프론트엔드에서 `MathContent`(KaTeX + DOMPurify)로 안전 렌더링을 처리하고, 카드 미리보기 말줄임 시에는 `utils/mathPreview.js`를 사용해 수식·표 중간 절단을 방지합니다.
    - 객관식 정답(`answer`)은 `①~⑤` 단일 문자로 통일되어 있으며, 주관식의 `choices` 컬럼은 `NULL`입니다.
 4. **카테고리 표기 통일 & 대시보드 조회 최적화**
    - `category`는 총 11개 정제 영역으로 통일되어 있습니다. (`문자와 식`, `확률과 통계`, `고등심화(대수/미적분)`, `문자와 식(대수)`, `수와 연산`, `대학수학(미적분/선형대수)`, `대학수학(현대대수)`, `함수와 수열`, `기하`, `함수`, `미적분`)
    - 슬래시(`/`)가 포함된 영역명(`고등심화(대수/미적분)`, `대학수학(미적분/선형대수)`) 조회 시 URL Path 인코딩 차단을 피하기 위해 쿼리 파라미터 엔드포인트(`GET /api/trails/detail?category=...`)를 사용합니다.
    - `study_log_detail` 테이블은 오답노트 및 영역별 취약점 대시보드 조회 성능(`JOIN` 최소화)을 위해 `member_id` 컬럼을 의도적으로 포함(역정규화)했습니다.
-5. **챌린지 진행 원장 · 등급 불변식 및 커뮤니티 이미지 정리 규칙**
+5. **챌린지 진행 원장 · 등급 불변식 및 커뮤니티 이미지 · 관리자 이력 규칙**
    - `challenge_progress_log`(`UNIQUE(participant_id, unit_key)`)과 `challenge_tier_log`(`UNIQUE(participant_id, tier)`)는 `INSERT IGNORE` 영향 행 수(1)일 때만 진행도·등급·공식 챌린지 크레딧 보상을 반영합니다.
    - 쓰기 경로의 행 잠금 순서는 교착 방지를 위해 항상 `challenge → challenge_participant → challenge_progress_log → challenge_tier_log` 순을 유지합니다.
    - `community_image`는 글·댓글 삭제 시 파일 경로 유실을 막기 위해 `ON DELETE SET NULL`로 연결만 끊고, 주기적 배치(`CommunityImageCleanupJob`)가 디스크 파일과 DB 행을 함께 삭제합니다.
+   - `ai_call_log` · `admin_action_log`는 회원이나 대상이 삭제되어도 통계·감사 이력을 보존하기 위해 의도적으로 FK를 두지 않습니다.
 6. **스키마 변경 시 데이터 보존 주의**
-   - `docs/schema.sql` 상단에는 기본 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장 시에는 `docs/migrations/004_admin.sql ~ 009_community_image.sql` 멱등 마이그레이션 파일로 점진 적용하며, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 순서(DDL → `005_payment.sql` → Python CSV 적재 → `clean_math_problems.sql`)를 지켜 수행합니다.
+   - `docs/schema.sql` 상단에는 전체 26개 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장 시에는 `docs/migrations/004_admin.sql ~ 012_site_notice_banned_word.sql` 멱등 마이그레이션 파일로 점진 적용하며, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 순서(통합 DDL → Python CSV 적재 → `clean_math_problems.sql`)를 지켜 수행합니다.
 
 ---
 
-## 🗺️ 3. 전체 ERD (기본 13개 + 결제 2개 + 챌린지 2개 + 커뮤니티 확장 2개 = 총 19개 테이블)
+## 🗺️ 3. 전체 ERD (총 26개 테이블 — `migrations 001 ~ 012` 전체 반영)
 
 ```mermaid
 erDiagram
@@ -68,11 +70,14 @@ erDiagram
     member ||--o{ ai_weekly_report : "receives"
     member ||--o| member_membership : "has"
     member ||--o{ payment_order : "orders"
+    member ||--o{ report : "reports"
+    member ||--o{ problem_report : "reports_problem"
 
     study_log ||--o{ study_log_detail : "contains"
     math_problems ||--o{ study_log_detail : "solved_in"
     math_problems ||--o{ board : "tagged_in"
     math_problems ||--o{ ai_coaching_log : "coached_on"
+    math_problems ||--o{ problem_report : "reported_in"
     study_log_detail ||--o{ ai_coaching_log : "triggers"
 
     challenge ||--o{ challenge_participant : "has"
@@ -84,18 +89,19 @@ erDiagram
     comment ||--o{ community_image : "attaches"
 ```
 
-_(참고: 이메일 인증번호 SHA-256 해시 저장용 `email_verification` 테이블은 비회원 가입·계정 복구 단계에서도 동작하는 독립 보조 테이블로 함께 운영됩니다.)_
+_(참고: `email_verification`(이메일 인증번호 해시), `ai_call_log`(AI 호출 기록), `admin_action_log`(관리자 활동 감사 로그), `site_notice`(서비스 공지 배너), `banned_word`(게시판 금칙어) 5개 테이블은 비회원 단계 동작 또는 삭제 이력 보존을 위해 FK를 두지 않는 독립 보조/운영 테이블로 함께 구성됩니다 — ERD 관계 테이블 21개 + 독립 테이블 5개 = 총 26개.)_
 
 ---
 
-## 📋 4. 도메인별 테이블 요약
+## 📋 4. 도메인별 테이블 요약 (총 26개)
 
 | 도메인          | 테이블명                 | 주요 역할 및 핵심 컬럼                                                                                                                                                                                                                                     | 대응 요구사항                         |
 | :-------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------ |
 | **수학 마스터** | `math_concepts`          | 초·중·고 개념 사전 (`concept_id`, `name`, `semester`, `description`, `chapter`)                                                                                                                                                                            | 지식 그래프 노드                      |
 | **수학 마스터** | `math_concept_edges`     | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                                                                                                                                             | 지식 그래프 엣지                      |
-| **수학 마스터** | `math_problems`          | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`)                                                                                                                                                   | 문제 풀이 / 추천 / 트레일             |
+| **수학 마스터** | `math_problems`          | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`, `is_active` 010)                                                                                                                                  | 문제 풀이 / 추천 / 트레일 / F1320     |
 | **회원/소셜**   | `member`                 | 회원 정보 (`email`, `login_id`, `password` BCrypt, `provider`, `school_level`, `daily_goal_count`, `role`, `status`: `ACTIVE`/`INACTIVE`(탈퇴)/`SUSPENDED`(관리자 정지), `suspended_reason` · `suspended_at` · `suspended_by`)                             | F1306~F1310, F1318                    |
+| **회원/소셜**   | `email_verification`     | 이메일 6자리 인증번호 SHA-256 해시 (`email`, `purpose`: `SIGNUP`/`RESTORE`, `code_hash`, `attempt_count`, `expires_at`, `verified_at`) — `003`                                                                                                             | F1306, F1310                          |
 | **회원/소셜**   | `member_follow`          | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                                                                                                                                                         | F1311                                 |
 | **학습/오답**   | `study_log`              | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                                                                                                                                                 | F1301~F1304                           |
 | **학습/오답**   | `study_log_detail`       | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                                                                                                                                                     | F1301~F1305                           |
@@ -111,6 +117,12 @@ _(참고: 이메일 인증번호 SHA-256 해시 저장용 `email_verification` �
 | **AI 심화**     | `ai_weekly_report`       | 주간 메타인지 리포트 (`weak_category`, `root_concept_id`, `summary_json` JSON, `ai_report_content`)                                                                                                                                                        | 주간 AI 리포트                        |
 | **결제/멤버십** | `member_membership`      | 회원별 멤버십 · AI 쿼터 (`member_id` PK/FK, `plan_type`: `FREE`/`PRO`, `pro_expires_at`, `ai_credits`, `daily_free_used`, `daily_usage_date`) — `005_payment.sql`                                                                                          | 토스페이먼츠 PRO · 공식 챌린지 크레딧 |
 | **결제/멤버십** | `payment_order`          | 토스페이먼츠 주문·승인·취소 이력 (`order_id` UNIQUE, `payment_key` UNIQUE, `plan_code`, `amount`, `granted_days`, `granted_credit`, `status`, `method`, `receipt_url`, `approved_at`, `canceled_at`) — `005_payment.sql`                                   | 토스페이먼츠 결제 · 환불              |
+| **관리자/운영** | `report`                 | 게시글·댓글 신고 (`reporter_id`, `target_type`: `BOARD`/`COMMENT`, `target_id`, `reason_type`, `status`: `PENDING`/`RESOLVED`/`REJECTED`, `uk_report_reporter_target`) — `010_report_problem_admin.sql`                                                    | 관리자 신고 관리 (F1318~F1336)        |
+| **관리자/운영** | `problem_report`         | 문제 오류 신고 (`problem_id` FK, `reporter_id` FK, `reason`, `status`: `PENDING`/`RESOLVED`/`REJECTED`, `handled_by`, `handled_at`) — `010_report_problem_admin.sql`                                                                                       | 문제 오류 신고/검수                   |
+| **관리자/운영** | `ai_call_log`            | FastAPI 호출 기록 (`member_id`, `call_type`, `used_model`, `success`, `latency_ms`, `error_message` — FK 없는 이력용) — `011_ai_call_admin_action_log.sql`                                                                                                 | 관리자 AI 호출 모니터링               |
+| **관리자/운영** | `admin_action_log`       | 관리자 변경 API 감사 로그 (`admin_id`, `action_type`, `target_type`, `target_id`, `detail` JSON — 같은 트랜잭션 기록, FK 없음) — `011_ai_call_admin_action_log.sql`                                                                                        | 관리자 활동 감사 로그                 |
+| **관리자/운영** | `site_notice`            | 서비스 상단 공지 배너 (`message`, `level`: `INFO`/`WARNING`, `starts_at`, `ends_at` KST, `chk_site_notice_period`) — `012_site_notice_banned_word.sql`                                                                                                     | 서비스 공지 배너                      |
+| **관리자/운영** | `banned_word`            | 게시판 금칙어 (`word` UNIQUE `uk_banned_word`, 대소문자·공백 무시 부분 일치 차단) — `012_site_notice_banned_word.sql`                                                                                                                                      | 게시판 금칙어 관리                    |
 
 ---
 
@@ -150,22 +162,21 @@ ORDER BY depth ASC, concept_id ASC;
 ### Case A. 로컬 DB를 처음 세팅하거나 `schema.sql`을 재실행하는 경우 (3분 완료)
 
 1. **최신 코드 받기**: `git pull origin main`
-2. **스키마 및 테이블 생성**: MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 기본·챌린지·커뮤니티 좋아요/이미지 테이블 생성)
-3. **결제·멤버십 테이블 생성**: MySQL Workbench에서 `docs/migrations/005_payment.sql` 전체 실행 (`CREATE TABLE IF NOT EXISTS` 멱등 실행)
-4. **Python 패키지 설치**:
+2. **통합 스키마 및 26개 테이블 생성**: MySQL Workbench에서 `docs/schema.sql` 전체 실행 (`resolve_db` 및 `001 ~ 012` 전체 반영 26개 테이블 일괄 생성 — 별도 마이그레이션 실행 불필요)
+3. **Python 패키지 설치**:
    ```bash
    pip install pandas pymysql cryptography
    ```
-5. **CSV 3종 일괄 적재**:
+4. **CSV 3종 일괄 적재**:
    ```bash
    cd data_pipeline
    winpty python load_csv_to_mysql.py   # Windows Git Bash
    # python load_csv_to_mysql.py        # PowerShell / CMD / macOS
    ```
-6. **3~6차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 (`v2.4`)
-7. _(선택)_ 시연용 챌린지·커뮤니티·좋아요·팔로우 샘플 데이터가 필요하면 `docs/dummy_data.sql` 실행
+5. **3~7차 SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 (`v2.5`)
+6. _(선택)_ 시연용 챌린지·커뮤니티·좋아요·팔로우 샘플 데이터가 필요하면 `docs/dummy_data.sql` 실행
 
-### Case B. 기존 `v2.0` ~ `v2.3` DB를 이미 적재해 둔 경우 (10초 갱신 — 권장)
+### Case B. 기존 `v2.0` ~ `v2.4` DB를 이미 적재해 둔 경우 (10초 갱신 — 권장)
 
 기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 최신 정제와 마이그레이션만 안전하게 추가합니다(`TRUNCATE` 불필요).
 
@@ -178,20 +189,25 @@ ORDER BY depth ASC, concept_id ASC;
    - `docs/migrations/007_challenge_tier_streak.sql`
    - `docs/migrations/008_board_like.sql`
    - `docs/migrations/009_community_image.sql`
+   - `docs/migrations/010_report_problem_admin.sql`
+   - `docs/migrations/011_ai_call_admin_action_log.sql`
+   - `docs/migrations/012_site_notice_banned_word.sql`
 
 ### ✅ 최종 정상 적재 확인 (공통)
 
 ```text
-=== DB 적재 최종 검증 (v2.5) ===
+=== DB 적재 최종 검증 (v2.7) ===
+ - 전체 테이블 수: 26개 (migrations 001 ~ 012 반영)
  - math_concepts: 1,631건
  - math_concept_edges: 3,446건
- - math_problems: 1,951건 (중학교 800 / 고등학교 950 / 대학교 201 · v2.4 회귀 검증 0건)
+ - math_problems: 1,918건 (중학교 794 / 고등학교 924 / 대학교 200 · is_active 컬럼 확인 · v2.5 회귀 검증 0건)
  - 결제/멤버십 테이블: member_membership, payment_order 생성 확인
  - 챌린지 확장 테이블: challenge_progress_log, challenge_tier_log 및 006/007 컬럼 확인
  - 커뮤니티 확장 테이블: board_like, community_image 생성 확인
+ - 관리자/운영 확장 테이블: report, problem_report, ai_call_log, admin_action_log, site_notice, banned_word 생성 확인
 ```
 
-> _(참고: 기존 로컬 DB에 삭제 대상 문항의 테스트 풀이·AI 로그가 남아 있으면 FK 보호로 해당 문항만 삭제가 보류될 수 있으며, 해당 테스트 로그를 정리한 뒤 재실행하면 정확히 1,951건이 됩니다.)_
+> _(참고: 기존 로컬 DB에 삭제 대상 문항의 테스트 풀이·AI 로그가 남아 있으면 FK 보호로 해당 문항만 삭제가 보류될 수 있으며, 해당 테스트 로그를 정리한 뒤 재실행하면 정확히 1,918건이 됩니다.)_
 
 ---
 
@@ -237,3 +253,12 @@ ORDER BY depth ASC, concept_id ASC;
   - KMMLU 누락 위·아래첨자 7건(`+4m²+`, `log₃(-n³+15n²...)`, `R³`, `a₀~a₁₀`, `m₁, m₂` 등) 개별 정제
   - MMMLU 대학수학(`abstract_algebra`, `college_mathematics`) 및 고등심화 평문 ASCII 수식(`sqrt()`, `^`, `_`, 이중 첨자 `a_{i_k}`, 극한 `\lim`) KaTeX 일괄 정제
   - MMMLU 화폐 달러(`$`)·이스케이프(`\$`)·퍼센트(`%`) KaTeX 충돌 8건 교정 (`question_odd_dollar`, `raw_sqrt` 포함 최종 0건 회귀 검증 통과)
+- **`v2.5` (2026-12-21)**: 실화면 전수 감사 기반 7차 SQL 일괄 정제 & 핵심 개념 오매핑 교정 (`clean_math_problems.sql`)
+  - `S3_` 수식 밖 `몇 \%` 8건, 오타(`성적과이`, `전 체의`), `#609` 원문자 함수(`f⁻¹(4)`), `#436·459·463` 어순, `#465` 객관식 5지선다 보기 분리, `#104`(`S3_중등_1_020158`) 4지선다 복원
+  - `KMMLU` 그리스문자 거듭제곱(`ω`, `α`, `β`), 대문자 여집합(`Aᶜ`/`Bᶜ`/`Sᶜ`), 이항계수·로그 밑·첨자(`x₁`, `f₁`)·오타 보정 및 `MMMLU` `\#`·`\in`·환(`\mathbb{Z}_3`) KaTeX 정규화
+  - `ORCA_KR` 중복 단위(`cm(cm)`)·오역(`직육면체`, `마름모`, `끈`, `정사각뿔`, `가영` 등) 교정 및 4개 출처 핵심 개념(`concept_id`) 오매핑 **153건**(`ORCA_KR` 130·`KMMLU` 15·`MMMLU` 7·`S3_` 1) 전수 재매핑
+  - 수식 증발 `KMMLU` 25건, 출제 오류 `KMMLU_Math_test_90`, VLM 이미지 캡션 잔여 `S3_중등_2_019068`, 복수정답+보기 누락 `S3_중등_1_020076`, 결함 명제 `MMMLU_abstract_algebra_34` 등 총 **29건** FK 보호 안전 삭제 (클린 DB 기준 `1,947 → 1,918건`, 확장 회귀 검증 **0건** 통과)
+- **`010 ~ 012` (2026-12-21)**: 통합 관리자 페이지 · 신고 · AI 모니터링 · 서비스 공지 · 금칙어 테이블 신설 (`docs/migrations/010_report_problem_admin.sql`, `011_ai_call_admin_action_log.sql`, `012_site_notice_banned_word.sql`)
+  - `010`: `math_problems.is_active` 추가, 게시글·댓글 신고(`report`) 및 문제 오류 신고(`problem_report`) 신설
+  - `011`: FastAPI 호출 기록(`ai_call_log`) 및 관리자 활동 감사 로그(`admin_action_log`) 신설 (이력 보존을 위해 FK 제외)
+  - `012`: 상단 서비스 공지 배너(`site_notice`) 및 게시판 금칙어(`banned_word`) 신설 (통합 `docs/schema.sql` 총 **26개 테이블** 반영)

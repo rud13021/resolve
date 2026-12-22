@@ -12,8 +12,22 @@ public final class AnswerGrader {
             Pattern.compile("\\\\(quad|qquad|enspace|thinspace|negthinspace|displaystyle|left|right|,|;|!|:|\\s)");
     private static final Pattern LATEX_TEXT_WRAPPER =
             Pattern.compile("\\\\(?:text|mathrm|mathbf|rm)\\{([^}]*)\\}");
+    private static final Pattern LATEX_LEQ = Pattern.compile("\\\\(?:leqq|leqslant|leq|le)(?![a-zA-Z])");
+    private static final Pattern LATEX_GEQ = Pattern.compile("\\\\(?:geqq|geqslant|geq|ge)(?![a-zA-Z])");
+    private static final Pattern LATEX_NEQ = Pattern.compile("\\\\(?:neq|ne)(?![a-zA-Z])");
+    private static final Pattern LATEX_PM = Pattern.compile("\\\\pm(?![a-zA-Z])");
+    private static final Pattern LATEX_TIMES = Pattern.compile("\\\\times(?![a-zA-Z])");
+    private static final Pattern LATEX_DIV = Pattern.compile("\\\\div(?![a-zA-Z])");
+    private static final Pattern LATEX_PI = Pattern.compile("\\\\pi(?![a-zA-Z])");
+    private static final Pattern LATEX_DEGREE =
+            Pattern.compile("\\^\\{\\s*\\\\circ\\s*\\}|\\^\\\\circ|(?<=[0-9])\\\\circ");
+    private static final Pattern LATEX_SQRT_BRACED = Pattern.compile("\\\\sqrt\\{([^{}]+)\\}");
+    private static final Pattern LATEX_SQRT_PLAIN = Pattern.compile("\\\\sqrt\\s*([0-9a-zA-Z])");
+    private static final Pattern UNICODE_SQRT_PAREN = Pattern.compile("√\\s*\\(([^()]+)\\)");
+    private static final Pattern UNICODE_SQRT_TOKEN = Pattern.compile("√\\s*([0-9]+(?:\\.[0-9]+)?|[a-zA-Z])");
     private static final Pattern LATEX_FRAC =
             Pattern.compile("\\\\d?frac\\{([^{}]+)\\}\\{([^{}]+)\\}");
+    private static final Pattern LATEX_SINGLE_EXP = Pattern.compile("\\^\\{([0-9a-zA-Z])\\}");
 
     private AnswerGrader() {
     }
@@ -75,18 +89,41 @@ public final class AnswerGrader {
                 .replace("－", "-")
                 .replace("＝", "=")
                 .replace("，", ",")
+                .replace("＜", "<")
+                .replace("＞", ">")
+                .replace("≤", "<=")
+                .replace("≥", ">=")
+                .replace("≠", "!=")
+                .replace("²", "^2")
+                .replace("³", "^3")
+                .replace("⁴", "^4")
                 .replace("$", "")
                 .replace("\\(", "")
                 .replace("\\)", "")
                 .replace("\\[", "")
                 .replace("\\]", "");
 
+        // \text{...}, \mathrm{...} 언래핑 및 LaTeX 공백/장식 명령 제거
+        s = LATEX_TEXT_WRAPPER.matcher(s).replaceAll("$1");
+        s = LATEX_SPACE_CMD.matcher(s).replaceAll("");
+
+        // 부등호 · 수학 기호 · 각도(°) 표준화
+        s = LATEX_LEQ.matcher(s).replaceAll("<=");
+        s = LATEX_GEQ.matcher(s).replaceAll(">=");
+        s = LATEX_NEQ.matcher(s).replaceAll("!=");
+        s = LATEX_PM.matcher(s).replaceAll("±");
+        s = LATEX_TIMES.matcher(s).replaceAll("×");
+        s = LATEX_DIV.matcher(s).replaceAll("÷");
+        s = LATEX_PI.matcher(s).replaceAll("π");
+        s = LATEX_DEGREE.matcher(s).replaceAll("°");
+
+        // \sqrt{...} / √... -> sqrt(...) 변환 (\frac{\sqrt{2}}{2} 호환을 위해 분수보다 선행)
+        s = replaceSquareRoots(s);
         // \frac{a}{b} -> a/b 변환
         s = replaceLatexFractions(s);
-        // \text{...}, \mathrm{...} 언래핑
-        s = LATEX_TEXT_WRAPPER.matcher(s).replaceAll("$1");
-        // \quad, \, 등 LaTeX 공백/장식 명령 제거
-        s = LATEX_SPACE_CMD.matcher(s).replaceAll("");
+        // 단일 문자 지수 ^{2} -> ^2
+        s = LATEX_SINGLE_EXP.matcher(s).replaceAll("^$1");
+
         // 공백 제거 · 소문자화 · 문장 끝 마침표 제거
         s = s.replaceAll("\\s+", "").toLowerCase();
         while (s.endsWith(".")) {
@@ -105,6 +142,21 @@ public final class AnswerGrader {
             case "5", "⑤" -> "⑤";
             default -> raw.trim();
         };
+    }
+
+    private static String replaceSquareRoots(String input) {
+        String current = input;
+        for (int i = 0; i < 3; i++) {
+            Matcher matcher = LATEX_SQRT_BRACED.matcher(current);
+            if (!matcher.find()) {
+                break;
+            }
+            current = matcher.replaceAll("sqrt($1)");
+        }
+        current = LATEX_SQRT_PLAIN.matcher(current).replaceAll("sqrt($1)");
+        current = UNICODE_SQRT_PAREN.matcher(current).replaceAll("sqrt($1)");
+        current = UNICODE_SQRT_TOKEN.matcher(current).replaceAll("sqrt($1)");
+        return current;
     }
 
     private static String replaceLatexFractions(String input) {

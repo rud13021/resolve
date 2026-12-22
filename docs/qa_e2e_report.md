@@ -1,8 +1,8 @@
-# ✅ Re:Solve 통합 검증 & E2E 테스트 리포트 (`v1.1`)
+# ✅ Re:Solve 통합 검증 & E2E 테스트 리포트 (`v1.3`)
 
-> **문서 목적**: 백엔드(`Spring Boot + MyBatis`), 프론트엔드(`Vue 3`), AI 서버(`FastAPI v0.2.3`), DB(`MySQL 8.4`) 전 구간의 핵심 사용자 흐름·에러 처리·동시성·보상 정책·커뮤니티 고도화에 대한 통합 검증 결과와 재현 근거를 기록합니다.  
-> **검증 기준일**: `2026-12-20`  
-> **관련 테스트 코드**: `backend/src/test/java/com/ssafy/resolve/domain/challenge/**`, `domain/board/**`, `domain/payment/service/ChallengeRewardFlowTest.java`, `ChallengeAiCreditRewardPolicyTest.java`
+> **문서 목적**: 백엔드(`Spring Boot + MyBatis`), 프론트엔드(`Vue 3`), AI 서버(`FastAPI v0.2.3`), DB(`MySQL 8.4`) 전 구간의 핵심 사용자 흐름·에러 처리·동시성·보상 정책·커뮤니티 고도화·통합 관리자 콘솔(`010~012`)에 대한 통합 검증 결과와 런타임 재현 근거를 기록합니다.  
+> **검증 기준일**: `2026-12-22`  
+> **관련 테스트 코드**: `backend/src/test/java/com/ssafy/resolve/domain/challenge/**`, `domain/board/**`, `domain/admin/**`, `domain/ai/service/AiCallRecorderTest.java`, `domain/payment/service/ChallengeRewardFlowTest.java`, `ChallengeAiCreditRewardPolicyTest.java`
 
 ---
 
@@ -10,9 +10,10 @@
 
 | 영역                                         | 실행 명령                                                            | 검증 범위                                                                                                                                                                                                                                                                                     |      결과      |
 | :------------------------------------------- | :------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------: |
-| **Backend (Gradle / JUnit 5)**               | `cd backend && ./gradlew test`                                       | 회원/인증/정지 필터, 커뮤니티(좋아요·이미지 업로드/동기화/정리 배치·숨김 접근 제어), 팔로우/회원 검색, 챌린지(규칙·진행 원장·등급·연속 풀기·추천 템플릿 개설·훅), 공식 챌린지 AI 크레딧 보상 연쇄 흐름(`ChallengeRewardFlowTest`, `ChallengeAiCreditRewardPolicyTest`), MyBatis XML 전체 로딩 |    **PASS**    |
-| **Frontend (Vite Production Build)**         | `cd frontend && npm run build`                                       | Vue 3 전 라우트(진단·트레일·문제풀이·오답 클리닉·대시보드·챌린지·수학 아케이드 5종·커뮤니티 수식/이미지/좋아요·결제·관리자) 번들링 및 수식 템플릿/이미지 토큰 스크립트 검증                                                                                                                   |    **PASS**    |
-| **Database (SQL 정제 `v2.4` 0건 회귀 검증)** | `data_pipeline/sql/clean_math_problems.sql` 검증 쿼리                | 보기 파손, 본문/보기 `$` 짝 불일치(`question_odd_dollar`), 평문 `sqrt(` 잔여(`raw_sqrt`), HTML 잔여 태그, 소수점 OCR 공백, HTML `<` 태그 오인 위험 전수 검사                                                                                                                                  | **0건 (PASS)** |
+| **Backend (Gradle / JUnit 5)**               | `cd backend && ./gradlew test`                                       | 회원/인증/정지 필터·탈퇴 비밀번호 확인, 마이페이지 내 활동 API, 커뮤니티(좋아요·이미지 업로드/동기화/정리 배치·숨김 접근 제어·금칙어 차단), 팔로우/회원 검색, 챌린지(규칙·진행 원장·등급·연속 풀기·추천 템플릿 개설·훅), 공식 챌린지 AI 크레딧 보상(`ChallengeRewardFlowTest`, `ChallengeAiCreditRewardPolicyTest`), 통합 관리자 콘솔(`010~012`: 신고·문제관리·AI 호출 기록 `AiCallRecorderTest`·활동 로그·공지 배너·금칙어·시스템 헬스), MyBatis XML 전체 로딩 |    **PASS**    |
+| **Frontend (Vite Production Build)**         | `cd frontend && npm run build`                                       | Vue 3 전 라우트(진단·트레일·문제풀이·오답 클리닉·대시보드·마이페이지 3탭·챌린지·수학 아케이드 5종·커뮤니티 수식/이미지/좋아요·결제·관리자 콘솔 12개 뷰) 번들링 및 수식 템플릿/이미지 토큰 스크립트 검증                                                                                                                   |    **PASS**    |
+| **Database (SQL 정제 `v2.5` 0건 회귀 검증)** | `data_pipeline/sql/clean_math_problems.sql` 검증 쿼리                | 보기 파손·미분리(`#465`/`#104`), 본문/보기 `$` 짝 불일치, `sqrt(` 잔여, 수식 밖 `\%`, 미이스케이프 `#`, `cm(cm)`, 원문자 함수(`#609`), `KMMLU` 결손 조건, 소수점 OCR 공백, HTML `<` 태그 오인 전수 검사 + 핵심 개념 오매핑 153건 재매핑 · 불량 29건 제거 (최종 **1,918문항**) | **0건 (PASS)** |
+| **신규 DB 클린 구축 검증 (`001~012`)**       | `docs/schema.sql` → `load_csv_to_mysql.py` → `clean_math_problems.sql` | 총 **26개 테이블** `DROP`/`CREATE` FK 참조 순서 무결성 확인, `math_concepts`(1,631)·`math_concept_edges`(3,446)·`math_problems`(1,976→1,918) 적재 및 `004~012` 멱등 재실행 확인 |    **PASS**    |
 | **챌린지 동시성 · HTTP 검증**                | 병렬 `curl` + `MySQL` 원장 확인 (`challenge_design.md` §13 C7 · §15) | 동일 문제 20건 동시 제출(+1 보장), 서로 다른 문제 20건(+20), 정원 1자리 10명 동시 참여(1명 성공/9명 409), 삭제↔제출·취소↔제출 경합(교착 0건), HTTP 58/58 및 §15 화면 시나리오 검증                                                                                                            |    **PASS**    |
 
 ---
@@ -30,7 +31,7 @@
 
 ---
 
-## 3. 챌린지 · 커뮤니티 UI · API · 에러 처리 통합 검증
+## 3. 챌린지 · 커뮤니티 · 관리자 UI · API · 에러 처리 통합 검증
 
 |     ID     | 검증 항목                                 | 연동 구간                                                                                       | 기대 결과                                                                                                                                                                                                                                        |   결과   |
 | :--------: | :---------------------------------------- | :---------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------: |
@@ -40,6 +41,7 @@
 | **ERR-04** | 기여 이력 챌린지 삭제 제한                | `DELETE /api/challenges/{id}` (`CHALLENGE_HAS_CONTRIBUTIONS`)                                   | 개설자 외 참여자 기여(`current_count > 0`) 존재 시 `409` + `data.code = "CHALLENGE_HAS_CONTRIBUTIONS"` 반환 및 삭제 차단                                                                                                                         | **PASS** |
 | **ERR-05** | 참여 취소 → 재참여 · 멱등 재동기화        | `DELETE /leave`, `POST /join`, `PATCH /progress`                                                | 취소 시 `DROPPED` 및 진행도 보존, 재참여 시 `counting_since` 갱신(취소 기간 제외), `PATCH /progress` 본문 무시·멱등 재계산                                                                                                                       | **PASS** |
 | **COM-01** | 커뮤니티 좋아요 · 수식 툴바 · 이미지 첨부 | `BoardLikeController`, `CommunityImageController`, `MathToolbar`, `BoardFormView`               | 게시글 좋아요 토글/동시성(`uk_board_like`)·인기순 정렬·좋아요한 글(`/mypage/likes`), 수식 툴바 삽입(IME 조합 포함)·실시간 분할 미리보기, 글(10장)·댓글(2장) 이미지 업로드(`![사진 N]` 토큰·EXIF 보정·리사이즈·숨김 글 `404` 차단·정리 배치) 정상 | **PASS** |
+| **ADM-01** | 통합 관리자 콘솔 · 신고 · 금칙어 · 모니터링 | `Admin*Controller` (`F1318~F1336`), `ReportController`, `SiteNoticeController`, `AiCallRecorder` | 비관리자 `/api/admin/**` `403`, 금칙어 포함 글/댓글 `400 BANNED_WORD_INCLUDED`, 신고 5건 자동 숨김·일괄 처리, 문제 비활성 시 출제 제외, 모든 변경 시 `admin_action_log` 동일 트랜잭션 적재, `ai_call_log` 성공/실패·지연시간 집계 정상 | **PASS** |
 
 ---
 
@@ -56,12 +58,62 @@
 
 ---
 
-## 5. 로컬 DB 증빙 확인용 SQL
+## 5. 핵심 화면 · 흐름별 런타임 실행 로그 & 결과표
 
-실제 DB에서 챌린지 원장·등급·공식 챌린지 크레딧 보상 적립 상태를 확인하는 검증 쿼리입니다.
+정적 코드 점검 외에 실제 실행 환경(`Frontend :5173` → `Backend :8080` → `FastAPI :8000` → `MySQL 8.4 :3306`)에서 확인한 핵심 시나리오의 요청·응답·로그 증빙 요약입니다.
+
+### 5-1. 핵심 흐름별 런타임 실행 결과표
+
+| 흐름 | 화면 진입 경로 | 호출 API (순서) | 실제 응답 상태 · 핵심 관측 결과 | DB / 로그 영속화 확인 |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. 3분 진단 → 트레일 · 아케이드** | `/diagnostic` → `/trails/:category` → `/arcade` | `GET /api/problems/diagnostic` → `POST /api/study-logs/diagnostic-submit` → `GET /api/trails/detail?category=` | `200 OK` · 5문항 일괄 채점, 최취약 영역(`weakestCategory`) 산출 및 대응 트레일·워밍업 아케이드 자동 연결 | `study_log`(진단 세션 분리) · `study_log_detail` 5행 적재 |
+| **2. 문제 풀이 → 지식 그래프 · AI RAG 튜터** | `/problems/:id` (탭 1·2) | `POST /api/study-logs/submit` → `GET /api/problems/:id/concepts` → `POST /api/ai/tutor` | `200 OK` · 오답 자동 등록 + `challengeUpdates` 반환, `depth 0~3` 선수 개념 그래프 렌더링, `usedModel: "gms/gpt-5.4-mini"` LaTeX 해설 응답 | `ai_coaching_log` (`RAG_TUTOR`) + `ai_call_log` (`success=1`, `latency_ms`) + `member_membership.daily_free_used +1` |
+| **3. 웹 손글씨 연습장 → Vision 과정 채점** | `/problems/:id` (탭 3) | `POST /api/ai/vision-grade` (`multipart/form-data`, 격자 제거 순백 PNG) | `200 OK` · `usedModel: "gms/gemini-3.5-flash"`, `ocrExtractedText` 원문 추출, `partialScore`(0~100)·`errorStep` JSON 파싱 실패 0건 | `ai_coaching_log` (`VISION_GRADING`, `partial_score`) + `ai_call_log` 적재 |
+| **4. 무료 쿼터 소진(`402`) → 토스 결제 승인** | `/problems/:id` → `UpgradeModal` → `/pricing` → `/payments/success` | `POST /api/ai/tutor` (`402`) → `POST /api/payments/prepare` → `POST /api/payments/confirm` | `402 AI_QUOTA_EXCEEDED` 모달 팝업 → 토스 SDK v2 결제 후 `200 OK` (`approveNo: 00000000`, `status: "DONE"`), 헤더 `✦ PRO` 즉시 점등 | `payment_order` (`DONE`, `receipt_url`) + `member_membership` (`plan_type='PRO'`, `pro_expires_at`) 갱신 |
+| **5. 공식 챌린지 완주 → 크레딧 자동 적립** | `/challenges/:id` → `/problems` → 제출 | `POST /api/study-logs/submit` | `200 OK` · `challengeUpdates[].newlyCompleted = true`, 보라색 축하 토스트 및 영구 크레딧 `+1(GOLD)` / `+2(완주)` 즉시 반영 | `challenge_progress_log` · `challenge_tier_log` + `member_membership.ai_credits` 동일 트랜잭션 적립 |
+| **6. AI 3중 폴백 & 실패 시 쿼터 미차감** | `/dashboard?tab=report` · `/admin/ai` | `POST /api/ai/reports/weekly` → `GET /api/admin/stats/ai` · `/api/admin/ai/failures` | 1순위 `404` + 2순위 `503` 동시 장애 시 3순위 `gemini/gemini-flash-latest`로 `200 OK` 무중단 응답; 전체 프로바이더 실패(`502`) 시 쿼터 미차감 | `ai_weekly_report` (`UPSERT`) + `ai_call_log` (`used_model`, `success=0/1`, `error_message`) 기록 |
+
+### 5-2. 주요 런타임 실행 로그 발췌
+
+```text
+[Case A] AI 3중 자동 폴백 실전 장애 복구 로그 (ai-server v0.2.3 · 2026-12-20 QA 실측)
+  1) 1순위 SSAFY GMS (gpt-5-mini)       -> HTTP 404 model_not_found (Deprecated)  [자동 폴백 트리거]
+  2) 2순위 공용 Gemini Gateway          -> HTTP 503 Service Unavailable           [자동 폴백 트리거]
+  3) 3순위 개인 Gemini API              -> HTTP 200 OK (used_model: "gemini/gemini-flash-latest")
+  4) 1순위 모델 gpt-5.4-mini 승격 후    -> HTTP 200 OK (used_model: "gms/gpt-5.4-mini")
+
+[Case B] AI 일일 무료 5회 소진(402) → 토스 결제 승인 → 쿼터 무제한 통과 로그
+  POST /api/ai/tutor (daily_free_used=5, ai_credits=0, plan_type=FREE)
+  -> HTTP 402 Payment Required
+     { "success": false, "data": { "code": "AI_QUOTA_EXCEEDED" }, "message": "오늘 무료 AI 횟수(5회)를 모두 사용했어요..." }
+  POST /api/payments/confirm { "paymentKey": "...", "orderId": "RS_...", "amount": 5900 }
+  -> HTTP 200 OK (FOR UPDATE 행 락 · 서버 금액 검증 · Idempotency-Key 적용, status="DONE", planType="PRO")
+  POST /api/ai/tutor (재요청)
+  -> HTTP 200 OK (PRO 무제한 통과, ai_coaching_log + ai_call_log 기록)
+
+[Case C] 문제 제출 → 공식 챌린지 등급/완주 → AI 크레딧 보상 로그
+  POST /api/study-logs/submit { "problemId": 236, "submittedAnswer": "②", "solvedSeconds": 42 }
+  -> HTTP 200 OK
+     challengeUpdates: [
+       { "challengeId": 2, "title": "12월 공식 100문제 챌린지", "currentCount": 1, "targetCount": 100, "newlyCompleted": false, "newTier": null },
+       { "challengeId": 8, "title": "4문제 풀기", "currentCount": 1, "targetCount": 4, "newlyCompleted": false, "newTier": "BRONZE" }
+     ]
+```
+
+---
+
+## 6. 로컬 DB 증빙 확인용 SQL 및 검증 결과
+
+실제 MySQL 8.4(`resolve_db`)에서 마스터 정제 결과, 챌린지 원장·등급, AI 실사용/실패/쿼터 로그, 관리자 감사 로그를 확인하는 검증 쿼리입니다.
 
 ```sql
--- 1) 최근 챌린지 진행 원장 & 등급 도달 로그 확인
+-- 1) 마스터 데이터 최종 건수 & v2.5 0건 회귀 검증 확인
+--    검증 결과 (2026-12-21 클린 DB): math_concepts 1,631 / math_concept_edges 3,446 / math_problems 1,918 (회귀 검증 0 rows)
+SELECT 'math_concepts' AS tbl, COUNT(*) AS cnt FROM math_concepts
+UNION ALL SELECT 'math_concept_edges', COUNT(*) FROM math_concept_edges
+UNION ALL SELECT 'math_problems', COUNT(*) FROM math_problems;
+
+-- 2) 최근 챌린지 진행 원장 & 등급 도달 로그 확인
 SELECT cp.participant_id, c.title, c.is_official, cp.current_count, cp.status,
        GROUP_CONCAT(DISTINCT ctl.tier ORDER BY ctl.tier_log_id) AS reached_tiers
 FROM challenge_participant cp
@@ -71,8 +123,19 @@ GROUP BY cp.participant_id, c.title, c.is_official, cp.current_count, cp.status
 ORDER BY cp.participant_id DESC
 LIMIT 10;
 
--- 2) 회원 멤버십 · 영구 AI 크레딧(공식 챌린지 보상 포함) 확인
+-- 3) 회원 멤버십 · 일일 무료 쿼터 · 영구 AI 크레딧(공식 챌린지 보상 포함) 확인
 SELECT member_id, plan_type, pro_expires_at, ai_credits, daily_free_used, daily_usage_date
 FROM member_membership
 ORDER BY member_id ASC;
+
+-- 4) AI 실사용(ai_coaching_log) & 호출 성공/실패/폴백 모델·지연시간(ai_call_log) 로그 확인
+SELECT call_type, used_model, success, COUNT(*) AS calls, ROUND(AVG(latency_ms)) AS avg_ms
+FROM ai_call_log
+GROUP BY call_type, used_model, success
+ORDER BY call_type, success DESC;
+
+-- 5) 관리자 활동 감사 로그(admin_action_log) & 시스템 테이블(26개) 존재 확인
+SELECT COUNT(*) AS table_count
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = 'resolve_db';  -- 기대 결과: 26
 ```
