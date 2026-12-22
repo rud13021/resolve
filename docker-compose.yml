@@ -78,11 +78,19 @@ services:
         VITE_TOSS_CLIENT_KEY: ${VITE_TOSS_CLIENT_KEY}
         VITE_KAKAO_CHANNEL_ID: ${VITE_KAKAO_CHANNEL_ID}
     restart: always
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
       - backend
 
 volumes:
   mysql_data:
   uploads:
+  caddy_data:
+  caddy_config:

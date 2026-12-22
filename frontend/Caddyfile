@@ -1,8 +1,12 @@
-:80 {
+{$SITE_DOMAIN::80} {
     encode gzip
+
+    # 모든 API 는 Spring Boot 로 (AI 서버는 Spring Boot 가 내부에서 호출)
     handle /api/* {
         reverse_proxy backend:8080
     }
+
+    # Vue (createWebHistory) - 새로고침해도 index.html 로
     handle {
         root * /srv
         try_files {path} /index.html
