@@ -39,6 +39,7 @@ import org.springframework.util.StringUtils;
 public class PaymentService {
 
     public static final int DAILY_FREE_AI_LIMIT = 5;
+    private static final Duration PRO_FULL_CANCEL_WINDOW = Duration.ofHours(24);
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter ORDER_DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
@@ -228,16 +229,16 @@ public class PaymentService {
 
         paymentMapper.insertMembershipIfAbsent(memberId);
         MemberMembership membership = paymentMapper.findMembershipForUpdate(memberId);
+        LocalDateTime now = LocalDateTime.now(KST);
 
-        // 크레딧 상품은 지급량 이상 보유 중일 때만 전액 취소 허용
-        if (order.getGrantedCredit() > 0 && membership.getAiCredits() < order.getGrantedCredit()) {
+        // 크레딧 일부 사용, 기간제 패스 만료 또는 24시간 경과 사용 건은 전액 취소 차단
+        if (!isOrderCancelable(order, membership, now)) {
             throw new BusinessException(ErrorCode.PAYMENT_CANCEL_NOT_ALLOWED);
         }
 
         String reason = StringUtils.hasText(rawReason) ? rawReason.trim() : "사용자 요청에 의한 결제 취소";
         tossPaymentsClient.cancelPayment(order.getPaymentKey(), reason, "cancel-" + orderId);
 
-        LocalDateTime now = LocalDateTime.now(KST);
         paymentMapper.updateOrderCanceled(orderId, reason, now);
 
         if (order.getGrantedCredit() > 0) {
@@ -276,7 +277,7 @@ public class PaymentService {
         long total = paymentMapper.countOrdersByMember(memberId);
         return PageResponse.of(content, safePage, safeSize, total);
     }
-    
+
     /**
      * 챌린지 완주 · 등급 달성 보상으로 영구 AI 크레딧을 적립한다.
      * 호출부 트랜잭션(REQUIRED)에 참여하므로, 상위 트랜잭션 롤백 시 함께 롤백된다.
@@ -290,6 +291,37 @@ public class PaymentService {
         MemberMembership membership = paymentMapper.findMembershipForUpdate(memberId);
         membership.setAiCredits(membership.getAiCredits() + credits);
         paymentMapper.updateMembership(membership);
+    }
+
+    /**
+     * 주문 취소(전액 환불) 가능 여부 단일 판정 메서드 (cancelOrder 및 주문 목록 cancelable 공통 사용).
+     * - 크레딧 상품: 지급량 이상 보유 중일 때만 허용
+     * - 기간제 PRO 패스: 현재 PRO 활성 + 해당 주문 기간 미만료 + 승인 후 24시간 이내일 때만 허용
+     */
+    boolean isOrderCancelable(PaymentOrder o, MemberMembership membership, LocalDateTime now) {
+        if (o == null || !"DONE".equals(o.getStatus()) || !StringUtils.hasText(o.getPaymentKey())) {
+            return false;
+        }
+        if (o.getGrantedCredit() > 0
+                && (membership == null || membership.getAiCredits() < o.getGrantedCredit())) {
+            return false;
+        }
+        if (o.getGrantedDays() > 0) {
+            if (!isProActive(membership, now)) {
+                return false;
+            }
+            LocalDateTime approvedAt = o.getApprovedAt() != null ? o.getApprovedAt() : o.getCreatedAt();
+            if (approvedAt == null) {
+                return false;
+            }
+            if (!approvedAt.plusDays(o.getGrantedDays()).isAfter(now)) {
+                return false;
+            }
+            if (now.isAfter(approvedAt.plus(PRO_FULL_CANCEL_WINDOW))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean isProActive(MemberMembership m, LocalDateTime now) {
@@ -329,10 +361,7 @@ public class PaymentService {
     }
 
     private OrderResponse toOrderResponse(PaymentOrder o, MemberMembership membership) {
-        boolean cancelable = "DONE".equals(o.getStatus())
-                && StringUtils.hasText(o.getPaymentKey())
-                && (o.getGrantedCredit() <= 0
-                || (membership != null && membership.getAiCredits() >= o.getGrantedCredit()));
+        boolean cancelable = isOrderCancelable(o, membership, LocalDateTime.now(KST));
 
         return new OrderResponse(
                 o.getPaymentId(),
@@ -369,6 +398,4 @@ public class PaymentService {
             return "resolve_u_" + memberId + "_fallback";
         }
     }
-    
-    
 }

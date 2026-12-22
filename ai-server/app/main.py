@@ -5,8 +5,9 @@ import logging
 import re
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from app.core.db import (
     fetch_problem_and_prereqs,
@@ -40,6 +41,15 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(TimeoutError)
+async def handle_timeout_error(_request: Request, exc: TimeoutError):
+    logger.error("AI 호출 제한 시간 초과: %s", exc)
+    return JSONResponse(
+        status_code=504,
+        content={"detail": str(exc) or "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요."},
+    )
+
+
 class TutorRequest(BaseModel):
     problem_id: int
     submitted_answer: str | None = None
@@ -67,15 +77,19 @@ def _extract_json_block(text: str) -> dict | None:
     for attempt in range(2):
         target = candidate if attempt == 0 else re.sub(r'(?<!\\)\\(?!["\\/bfnrtu])', r'\\\\', candidate)
         try:
-            return json.loads(target)
+            obj = json.loads(target)
+            if isinstance(obj, dict):
+                return obj
         except json.JSONDecodeError:
             brace = re.search(r"(\{.*\})", target, re.DOTALL)
             if brace:
                 try:
-                    return json.loads(brace.group(1))
+                    obj = json.loads(brace.group(1))
+                    if isinstance(obj, dict):
+                        return obj
                 except json.JSONDecodeError:
                     pass
-    logger.warning("Vision JSON 응답 파싱 실패 — 원문 텍스트로 폴백합니다.")
+    logger.warning("Vision JSON 응답 파싱 실패")
     return None
 
 
@@ -268,14 +282,20 @@ async def vision_grade_handwriting(
     )
 
     parsed = _extract_json_block(raw_output)
-    if not parsed:
-        parsed = {
-            "ocr_extracted_text": "(수식 자동 추출 실패 - 원문 첨삭을 확인하세요)",
-            "is_correct": False,
-            "partial_score": 0,
-            "error_step": None,
-            "ai_feedback": raw_output,
-        }
+    if not isinstance(parsed, dict) or not str(parsed.get("ai_feedback") or "").strip():
+        logger.error("Vision JSON 응답 파싱 실패 (model=%s): %.200s", used_model, raw_output)
+        raise HTTPException(
+            status_code=502,
+            detail="AI 손글씨 채점 응답을 해석하지 못했습니다. 무료 횟수는 차감되지 않았으니 다시 시도해 주세요.",
+        )
+
+    score = safe_parse_score(parsed.get("partial_score"), default=-1)
+    if score < 0:
+        logger.error("Vision partial_score 파싱 실패 (model=%s, raw=%r)", used_model, parsed.get("partial_score"))
+        raise HTTPException(
+            status_code=502,
+            detail="AI 손글씨 채점 점수를 해석하지 못했습니다. 무료 횟수는 차감되지 않았으니 다시 시도해 주세요.",
+        )
 
     return {
         "problem_id": problem_id,
@@ -283,9 +303,9 @@ async def vision_grade_handwriting(
         "traced_concept_ids": [c["concept_id"] for c in prereqs],
         "ocr_extracted_text": parsed.get("ocr_extracted_text", ""),
         "is_correct": bool(parsed.get("is_correct", False)),
-        "partial_score": safe_parse_score(parsed.get("partial_score"), default=0),
+        "partial_score": score,
         "error_step": parsed.get("error_step"),
-        "ai_feedback": parsed.get("ai_feedback", raw_output),
+        "ai_feedback": parsed.get("ai_feedback", ""),
     }
 
 
