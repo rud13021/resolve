@@ -51,7 +51,7 @@ const FEATURES = [
 ]
 
 const STATS = [
-  { value: '1,951', unit: '문항', label: '중·고·대학 정제 문제은행' },
+  { value: '1,918', unit: '문항', label: '중·고·대학 정제 문제은행' },
   { value: '1,631', unit: '개념', label: '교육과정 수학 개념 사전' },
   { value: '3,446', unit: '연결', label: '선수 ↔ 후속 지식 그래프' },
   { value: '3-Step', unit: '루프', label: '진단 · 첨삭 · 쌍둥이 졸업' },
@@ -149,7 +149,7 @@ onMounted(() => {
         <div class="hero-foot-links">
           <span>바로 풀어보고 싶다면</span>
           <RouterLink :to="{ name: 'problems' }" class="inline-go">
-            1,951개 문제은행 둘러보기 →
+            1,918개 문제은행 둘러보기 →
           </RouterLink>
         </div>
       </div>

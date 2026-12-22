@@ -1,4 +1,4 @@
-# 🖥️ Re:Solve 화면 설계서 (`v1.3`)
+# 🖥️ Re:Solve 화면 설계서 (`v1.4`)
 
 > **문서 목적**: Vue 3 Mobile-First 웹 애플리케이션의 전체 정보 구조(IA), 공통 레이아웃, 화면별 구성 요소·사용자 흐름·연동 API를 정의합니다.  
 > **디자인 시스템**: `Pretendard` 타이포그래피, `word-break: keep-all`, 시맨틱 컬러(코발트 블루 `#2f54eb`=학습 / 바이올렛 `#6d28d9`=AI·PRO / 에메랄드=정복 완료 / 앰버=취약 진단 / 레드=오답·구멍)
@@ -24,7 +24,7 @@ Re:Solve (/)
  │    │    ├── /trails/:category (TrailDetailView) — 영역 로드맵 + 🎮 영역 워밍업 게임 직결
  │    │    └── /trails/nodes/:conceptId (TrailNodeView) — 개념 설명 · 추천 영상 · 난이도별 연습
  │    ├── /arcade (ArcadeView) — 개념 트레일 1:1 연계 수학 사고력 아케이드 5종
- │    ├── /problems (ProblemListView) — 1,951문항 다중 필터 문제은행
+ │    ├── /problems (ProblemListView) — 1,918문항 다중 필터 문제은행
  │    │    └── /problems/:problemId (ProblemSolveView) — 풀이 · 자동채점 · 지식그래프 · AI 튜터 · 웹연습장/Vision
  │    ├── /wrong-notes (WrongNoteListView) — 오답 목록 · 다중 선택 시험지 PDF 모달
  │    │    └── /wrong-notes/:detailId (WrongNoteDetailView) — 3단계 오답 처방전 · 쌍둥이 극복 졸업

@@ -125,7 +125,7 @@ onMounted(fetchFilters)
         <span class="page-kicker">PROBLEM BANK</span>
         <h1 class="page-title">수학 문제은행</h1>
         <p class="page-sub">
-          중·고·대학 1,951문항 · 풀고 틀리면 선수 개념 역추적과 손글씨 AI 첨삭까지 한 번에 연결돼요.
+          중·고·대학 1,918문항 · 풀고 틀리면 선수 개념 역추적과 손글씨 AI 첨삭까지 한 번에 연결돼요.
         </p>
       </div>
       <div class="head-actions">
