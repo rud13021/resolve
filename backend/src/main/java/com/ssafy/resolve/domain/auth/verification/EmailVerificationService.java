@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 이메일 인증번호 발급 · 확인 (회원가입 · 탈퇴 계정 복구).
+ * 이메일 인증번호 발급 · 확인 (회원가입 · 탈퇴 계정 복구 · 비밀번호 재설정).
  * - 6자리 숫자, 유효 5분, 5회 틀리면 무효. 같은 이메일 · 용도로는 1분에 한 번만 보낸다.
  * - 새 번호를 보내면 이전 번호는 지운다. (가장 최근 1건만 유효)
  * - 원문은 저장하지 않고 SHA-256 해시만 저장한다.
@@ -101,7 +101,22 @@ public class EmailVerificationService {
                 && latest.getVerifiedAt().plus(VERIFIED_TTL).isAfter(LocalDateTime.now(clock));
     }
 
-    /** 인증을 쓰고 난 뒤(가입 · 복구 완료) 지운다. 같은 인증으로 두 번 가입하지 못하게 한다. */
+    /**
+     * 가장 최근 번호를 인증했고(verify 통과), 인증한 지 within 이 지나지 않았고, 보낸 번호가 그 번호와 같은지.
+     * isRecentlyVerified 는 이메일만 보므로, 이메일만 아는 남이 결과를 쓸 수 있는 곳(비밀번호 재설정)에서는 번호까지 다시 대조한다.
+     * 이미 verify 에서 확인한 번호를 다시 맞춰 보는 용도라 틀린 횟수는 올리지 않는다.
+     */
+    public boolean isVerifiedWithCode(String email, VerificationPurpose purpose, String code, Duration within) {
+        EmailVerification latest = verificationMapper.findLatest(email, purpose);
+        if (latest == null || !latest.isVerified()
+                || !latest.getVerifiedAt().plus(within).isAfter(LocalDateTime.now(clock))) {
+            return false;
+        }
+        return MessageDigest.isEqual(hash(code).getBytes(StandardCharsets.US_ASCII),
+                latest.getCodeHash().getBytes(StandardCharsets.US_ASCII));
+    }
+
+    /** 인증을 쓰고 난 뒤(가입 · 복구 · 비밀번호 재설정 완료) 지운다. 같은 인증을 두 번 쓰지 못하게 한다. */
     @Transactional
     public void consume(String email, VerificationPurpose purpose) {
         verificationMapper.deleteByEmailAndPurpose(email, purpose);
