@@ -1,4 +1,4 @@
-# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.7`)
+# 🗄️ Re:Solve DB 설계 명세서 & 로컬 세팅 가이드 (`v2.8`)
 
 > **문서 목적**: MySQL 8.4 기반 `resolve_db`의 전체 ERD(총 26개 테이블), 테이블 구조, 개발/AI 연동 시 반드시 알아야 할 규칙, 그리고 로컬 DB 초기 구축 및 데이터 갱신 절차를 정리한 기준 문서입니다.  
 > **관련 파일**: `docs/schema.sql`, `docs/migrations/001_member_social_login.sql` ~ `012_site_notice_banned_word.sql`, `data_pipeline/build_math_dataset.ipynb`, `data_pipeline/load_csv_to_mysql.py`, `data_pipeline/fix_data_bugs.py`, `data_pipeline/sql/clean_math_problems.sql`, `data_pipeline/output_csv/*.csv`  
@@ -43,7 +43,7 @@
    - `community_image`는 글·댓글 삭제 시 파일 경로 유실을 막기 위해 `ON DELETE SET NULL`로 연결만 끊고, 주기적 배치(`CommunityImageCleanupJob`)가 디스크 파일과 DB 행을 함께 삭제합니다.
    - `ai_call_log` · `admin_action_log`는 회원이나 대상이 삭제되어도 통계·감사 이력을 보존하기 위해 의도적으로 FK를 두지 않습니다.
 6. **스키마 변경 시 데이터 보존 주의**
-   - `docs/schema.sql` 상단에는 전체 26개 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장 시에는 `docs/migrations/004_admin.sql ~ 012_site_notice_banned_word.sql` 멱등 마이그레이션 파일로 점진 적용하며, `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 순서(통합 DDL → Python CSV 적재 → `clean_math_problems.sql`)를 지켜 수행합니다.
+   - `docs/schema.sql` 상단에는 전체 26개 테이블 `DROP TABLE IF EXISTS` 구문이 포함되어 있어 통째로 재실행하면 마스터 데이터까지 초기화됩니다. 운영/개발 중 기능 확장 시에는 `docs/migrations/004_admin.sql ~ 012_site_notice_banned_word.sql`로 점진 적용하며(`004`·`010`은 1회만 실행, 나머지는 멱등 SQL), `schema.sql`을 처음부터 다시 실행할 때는 반드시 아래 순서(통합 DDL → Python CSV 적재 → `clean_math_problems.sql`)를 지켜 수행합니다.
 
 ---
 
@@ -101,7 +101,7 @@ _(참고: `email_verification`(이메일 인증번호 해시), `ai_call_log`(AI 
 | **수학 마스터** | `math_concept_edges`     | 개념 연결 트리 (`from_concept_id` → `to_concept_id` 선수 개념)                                                                                                                                                                                             | 지식 그래프 엣지                      |
 | **수학 마스터** | `math_problems`          | 통합 문제 은행 (`problem_id`, `problem_code`, `school`, `grade`, `category`, `difficulty`, `concept_id`, `is_active` 010)                                                                                                                                  | 문제 풀이 / 추천 / 트레일 / F1320     |
 | **회원/소셜**   | `member`                 | 회원 정보 (`email`, `login_id`, `password` BCrypt, `provider`, `school_level`, `daily_goal_count`, `role`, `status`: `ACTIVE`/`INACTIVE`(탈퇴)/`SUSPENDED`(관리자 정지), `suspended_reason` · `suspended_at` · `suspended_by`)                             | F1306~F1310, F1318                    |
-| **회원/소셜**   | `email_verification`     | 이메일 6자리 인증번호 SHA-256 해시 (`email`, `purpose`: `SIGNUP`/`RESTORE`, `code_hash`, `attempt_count`, `expires_at`, `verified_at`) — `003`                                                                                                             | F1306, F1310                          |
+| **회원/소셜**   | `email_verification`     | 이메일 6자리 인증번호 SHA-256 해시 (`email`, `purpose`: `SIGNUP`/`RESTORE`/`PASSWORD_RESET`, `code_hash`, `attempt_count`, `expires_at`, `verified_at`) — `003`                                                                                            | F1306, F1310                          |
 | **회원/소셜**   | `member_follow`          | 팔로우/팔로잉 관계 (`follower_id`, `following_id`)                                                                                                                                                                                                         | F1311                                 |
 | **학습/오답**   | `study_log`              | 일일 학습 세션 헤더 (`log_id`, `member_id`, `study_date`, `title`, `memo`)                                                                                                                                                                                 | F1301~F1304                           |
 | **학습/오답**   | `study_log_detail`       | 개별 문제 풀이 & 오답노트 (`is_correct`, `is_wrong_note`, `is_resolved`, `wrong_reason`, `wrong_memo`)                                                                                                                                                     | F1301~F1305                           |
@@ -181,22 +181,22 @@ ORDER BY depth ASC, concept_id ASC;
 기존 회원·게시글·챌린지·학습 기록 데이터를 유지한 채 최신 정제와 마이그레이션만 안전하게 추가합니다(`TRUNCATE` 불필요).
 
 1. **최신 코드 받기**: `git pull origin main`
-2. **SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(멱등 스크립트로 여러 번 실행해도 안전)_
-3. **마이그레이션 순서대로 실행** (미적용 파일만 실행, 모두 멱등 SQL):
-   - `docs/migrations/004_admin.sql`
+2. **SQL 일괄 정제 실행**: MySQL Workbench에서 `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(참고: 운영 중 관리자가 `PUT /api/admin/problems/{id}`로 수정한 문항이 있다면 재실행 시 정제값으로 덮어쓸 수 있으므로 초기 적재·업그레이드 시 1회 실행을 권장)_
+3. **마이그레이션 순서대로 실행** (미적용 파일만 실행 — **`004`·`010`은 1회만 실행**, 나머지는 멱등 SQL):
+   - `docs/migrations/004_admin.sql` *(1회 실행)*
    - `docs/migrations/005_payment.sql`
    - `docs/migrations/006_challenge.sql`
    - `docs/migrations/007_challenge_tier_streak.sql`
    - `docs/migrations/008_board_like.sql`
    - `docs/migrations/009_community_image.sql`
-   - `docs/migrations/010_report_problem_admin.sql`
+   - `docs/migrations/010_report_problem_admin.sql` *(1회 실행)*
    - `docs/migrations/011_ai_call_admin_action_log.sql`
    - `docs/migrations/012_site_notice_banned_word.sql`
 
 ### ✅ 최종 정상 적재 확인 (공통)
 
 ```text
-=== DB 적재 최종 검증 (v2.7) ===
+=== DB 적재 최종 검증 (v2.8) ===
  - 전체 테이블 수: 26개 (migrations 001 ~ 012 반영)
  - math_concepts: 1,631건
  - math_concept_edges: 3,446건
