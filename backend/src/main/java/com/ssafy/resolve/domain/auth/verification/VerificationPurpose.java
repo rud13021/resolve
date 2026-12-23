@@ -4,7 +4,8 @@ package com.ssafy.resolve.domain.auth.verification;
 public enum VerificationPurpose {
 
     SIGNUP("회원가입"),
-    RESTORE("계정 복구");
+    RESTORE("계정 복구"),
+    PASSWORD_RESET("비밀번호 재설정");
 
     /** 메일 제목 · 본문에 쓰는 이름 */
     private final String label;

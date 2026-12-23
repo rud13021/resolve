@@ -12,7 +12,11 @@ import {
 import { readGoogleEmail } from '@/utils/googleToken'
 import { safeRedirect } from '@/utils/redirect'
 import { focusField, useFormValidation } from '@/composables/useFormValidation'
-import { readLoginEmail, useLoginWithEmail } from '@/composables/useLoginWithEmail'
+import {
+  passwordResetState,
+  readLoginEmail,
+  useLoginWithEmail,
+} from '@/composables/useLoginWithEmail'
 import FormField from '@/components/common/FormField.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import GoogleButton from '@/components/auth/GoogleButton.vue'
@@ -39,6 +43,15 @@ const signupLink = computed(() => ({
   name: 'signup',
   query: redirect.value ? { redirect: redirect.value } : {},
 }))
+// 비밀번호 찾기. 이메일을 입력해 두었으면 찾기 화면에 채우도록 state 로 넘긴다. (쿼리에는 넣지 않는다)
+const passwordResetLink = computed(() => {
+  const identifier = form.identifier.trim()
+  return {
+    name: 'password-reset',
+    query: redirect.value ? { redirect: redirect.value } : {},
+    state: passwordResetState(identifier.includes('@') ? identifier : ''),
+  }
+})
 
 // 로그인 페이지로 보내진 이유 (라우터 가드 · 401 인터셉터가 reason 쿼리로 알려 준다)
 const REASON_MESSAGES = {
@@ -152,6 +165,9 @@ async function onSubmit() {
     <p v-if="route.query.signup === 'done'" class="alert alert-success notice" role="status">
       회원가입이 완료되었어요. 로그인해 주세요.
     </p>
+    <p v-else-if="route.query.reset === 'done'" class="alert alert-success notice" role="status">
+      비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.
+    </p>
     <p v-else-if="reasonMessage" class="alert alert-info notice" role="status">
       {{ reasonMessage }}
     </p>
@@ -201,6 +217,9 @@ async function onSubmit() {
       <button class="btn btn-primary btn-block" type="submit" :disabled="loading">
         {{ loading ? '로그인 중…' : '로그인' }}
       </button>
+      <RouterLink :to="passwordResetLink" class="text-link forgot-link">
+        비밀번호를 잊으셨나요?
+      </RouterLink>
     </form>
 
     <GoogleButton
@@ -229,6 +248,11 @@ async function onSubmit() {
 <style scoped>
 .notice {
   margin: 0 0 16px;
+}
+
+.forgot-link {
+  align-self: center;
+  font-size: 14px;
 }
 
 .footer-link {

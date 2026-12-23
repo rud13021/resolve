@@ -37,6 +37,24 @@ export const restore = (identifier, password, code) =>
   http.post('/api/auth/restore', { identifier, password, code })
 
 /**
+ * 비밀번호 찾기 인증번호 받기 → { email, expiresIn, resendIn }
+ * (1분 안에 다시 요청하면 429, 가입하지 않은 이메일이면 404 · Google 가입 계정이면 400 — 둘 다 data.field = 'email')
+ */
+export const sendPasswordResetCode = (email) =>
+  http.post('/api/auth/password-reset/send-code', { email })
+
+/** 비밀번호 찾기 인증번호 확인 (틀리면 400, data.field = 'code') */
+export const verifyPasswordResetCode = (email, code) =>
+  http.post('/api/auth/password-reset/verify-code', { email, code })
+
+/**
+ * 비밀번호 재설정 (code 는 verifyPasswordResetCode 로 확인한 번호)
+ * 확인하지 않았거나 확인 후 10분이 지났으면 400 EMAIL_NOT_VERIFIED (data.field = 'code')
+ */
+export const resetPassword = (email, code, newPassword) =>
+  http.post('/api/auth/password-reset', { email, code, newPassword })
+
+/**
  * Google 로그인. idToken 은 Google 버튼이 돌려준 credential.
  * → 가입한 계정: { registered: true, login: { accessToken, …, member } }
  * → 처음 온 계정: { registered: false, profile: { email, name } } (추가 정보를 받아 googleSignup 호출)
