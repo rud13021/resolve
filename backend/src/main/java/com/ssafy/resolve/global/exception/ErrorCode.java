@@ -45,8 +45,12 @@ public enum ErrorCode {
     LOGIN_ID_ALREADY_SET(HttpStatus.CONFLICT, "아이디는 한 번 정하면 바꿀 수 없습니다.", "loginId"),
     LOGIN_ID_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Google 계정으로 가입한 회원은 아이디를 설정할 수 없습니다."),
     PASSWORD_NOT_SET(HttpStatus.BAD_REQUEST, "Google 계정으로 가입한 회원은 비밀번호를 변경할 수 없습니다."),
+    /** 비밀번호 찾기. 가입 여부는 check-email 로도 알 수 있으므로 같은 정책으로 알려 준다. */
+    PASSWORD_RESET_EMAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "가입하지 않은 이메일입니다.", "email"),
+    PASSWORD_RESET_GOOGLE_ACCOUNT(HttpStatus.BAD_REQUEST,
+            "Google 계정으로 가입한 회원은 비밀번호가 없어요. Google 로그인을 이용해 주세요.", "email"),
 
-    // 이메일 인증번호 (회원가입 · 탈퇴 계정 복구)
+    // 이메일 인증번호 (회원가입 · 탈퇴 계정 복구 · 비밀번호 재설정)
     EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "이메일 인증을 완료해 주세요.", "code"),
     EMAIL_CODE_NOT_REQUESTED(HttpStatus.BAD_REQUEST, "인증번호를 먼저 받아 주세요.", "code"),
     EMAIL_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증번호가 만료되었습니다. 인증번호를 다시 받아 주세요.", "code"),

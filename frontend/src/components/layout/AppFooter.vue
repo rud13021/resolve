@@ -7,12 +7,7 @@ import { RouterLink } from 'vue-router'
     <div class="footer-inner">
       <div class="footer-brand">
         <RouterLink :to="{ name: 'home' }" class="brand">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-              <path d="M5 19L12 5l7 14" stroke-linecap="round" stroke-linejoin="round" />
-              <circle cx="12" cy="14" r="2.2" fill="currentColor" stroke="none" />
-            </svg>
-          </span>
+          <img class="brand-mark" src="@/assets/logo-mark.png" alt="" aria-hidden="true" />
           <span class="brand-text">Re<span class="brand-colon">:</span>Solve</span>
         </RouterLink>
         <p class="brand-desc">지식 그래프 개념 역추적 · 손글씨 Vision AI 수학 성장 플랫폼</p>
@@ -64,19 +59,11 @@ import { RouterLink } from 'vue-router'
 }
 
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: linear-gradient(135deg, #2f54eb 0%, #5b21b6 100%);
-  color: #ffffff;
-}
-
-.brand-mark svg {
-  width: 14px;
-  height: 14px;
+  object-fit: cover;
 }
 
 .brand-text {

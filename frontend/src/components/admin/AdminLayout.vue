@@ -36,12 +36,7 @@ async function logout() {
   <div class="admin-shell" :class="{ collapsed }">
     <aside class="sidebar" aria-label="관리자 메뉴">
       <RouterLink :to="{ name: 'admin-dashboard' }" class="brand" aria-label="관리자 대시보드">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M5 19L12 5l7 14" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="12" cy="14" r="2.2" fill="currentColor" stroke="none" />
-          </svg>
-        </span>
+        <img class="brand-mark" src="@/assets/logo-mark.png" alt="" aria-hidden="true" />
         <span class="brand-text">Re:Solve <small>관리자</small></span>
       </RouterLink>
 
@@ -203,20 +198,12 @@ async function logout() {
 }
 
 .brand-mark {
-  display: inline-flex;
+  display: block;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: var(--color-primary);
-  color: #fff;
-}
-
-.brand-mark svg {
-  width: 20px;
-  height: 20px;
+  object-fit: cover;
 }
 
 .brand-text {

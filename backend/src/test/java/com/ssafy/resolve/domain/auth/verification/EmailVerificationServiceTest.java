@@ -15,6 +15,7 @@ import com.ssafy.resolve.domain.auth.verification.EmailVerificationService.CodeI
 import com.ssafy.resolve.global.exception.BusinessException;
 import com.ssafy.resolve.global.exception.ErrorCode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,8 @@ class EmailVerificationServiceTest {
     private static final String EMAIL = "user@resolve.com";
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 9, 12, 0, 0);
+    /** 비밀번호 재설정에서 인증 뒤 허용하는 시간 */
+    private static final Duration WITHIN = Duration.ofMinutes(10);
 
     private EmailVerificationMapper mapper;
     private VerificationMailSender mailSender;
@@ -193,5 +196,51 @@ class EmailVerificationServiceTest {
 
         when(mapper.findLatest(EMAIL, VerificationPurpose.RESTORE)).thenReturn(null);
         assertThat(service.isRecentlyVerified(EMAIL, VerificationPurpose.RESTORE)).isFalse();
+    }
+
+    // ---- 번호까지 다시 대조 (비밀번호 재설정) ----
+
+    private EmailVerification verifiedAt(LocalDateTime verifiedAt) {
+        EmailVerification row = saved("123456", verifiedAt.minusMinutes(1));
+        row.setPurpose(VerificationPurpose.PASSWORD_RESET);
+        row.setVerifiedAt(verifiedAt);
+        return row;
+    }
+
+    @Test
+    void 인증했고_번호가_같고_시간_안이면_인증된_번호다() {
+        when(mapper.findLatest(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(verifiedAt(NOW.minusMinutes(9)));
+
+        assertThat(service.isVerifiedWithCode(EMAIL, VerificationPurpose.PASSWORD_RESET, "123456", WITHIN)).isTrue();
+        verify(mapper, never()).increaseAttemptCount(any());
+    }
+
+    @Test
+    void 인증했어도_번호가_다르면_인증된_번호가_아니고_틀린_횟수도_올리지_않는다() {
+        when(mapper.findLatest(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(verifiedAt(NOW.minusMinutes(1)));
+
+        assertThat(service.isVerifiedWithCode(EMAIL, VerificationPurpose.PASSWORD_RESET, "654321", WITHIN)).isFalse();
+        verify(mapper, never()).increaseAttemptCount(any());
+    }
+
+    @Test
+    void 인증한_지_정한_시간이_지나면_인증된_번호가_아니다() {
+        when(mapper.findLatest(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(verifiedAt(NOW.minusMinutes(10)));
+
+        assertThat(service.isVerifiedWithCode(EMAIL, VerificationPurpose.PASSWORD_RESET, "123456", WITHIN)).isFalse();
+    }
+
+    @Test
+    void 아직_인증하지_않은_번호는_맞아도_인증된_번호가_아니다() {
+        when(mapper.findLatest(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(saved("123456", NOW.minusMinutes(1)));
+
+        assertThat(service.isVerifiedWithCode(EMAIL, VerificationPurpose.PASSWORD_RESET, "123456", WITHIN)).isFalse();
+    }
+
+    @Test
+    void 받은_기록이_없으면_인증된_번호가_아니다() {
+        when(mapper.findLatest(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(null);
+
+        assertThat(service.isVerifiedWithCode(EMAIL, VerificationPurpose.PASSWORD_RESET, "123456", WITHIN)).isFalse();
     }
 }

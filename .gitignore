@@ -37,3 +37,5 @@ Thumbs.db
 # 6. 개인 작업 메모
 todoList.md
 .metadata/
+# 서버 초기 설정 스크립트 (개인 보관)
+resolve-deploy-setup.sh
