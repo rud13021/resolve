@@ -11,34 +11,39 @@ const membership = useMembershipStore()
 
 const confirming = ref(true)
 const errorMessage = ref('')
+const unknown = ref(false) // 응답을 못 받아 결제 결과를 모르는 상태
 const result = ref(null)
 
-onMounted(async () => {
+async function confirm() {
   const paymentKey = String(route.query.paymentKey || '').trim()
   const orderId = String(route.query.orderId || '').trim()
   const amount = Number(route.query.amount || 0)
 
-  if (!paymentKey || !orderId || !amount) {
-    errorMessage.value = '결제 승인 정보가 올바르지 않습니다. 요금제 페이지에서 다시 시도해 주세요.'
-    confirming.value = false
-    return
-  }
-
+  confirming.value = true
+  errorMessage.value = ''
+  unknown.value = false
   try {
+    if (!paymentKey || !orderId || !amount) {
+      errorMessage.value = '결제 승인 정보가 올바르지 않습니다. 요금제 페이지에서 다시 시도해 주세요.'
+      return
+    }
     const { data } = await confirmPayment({ paymentKey, orderId, amount })
     result.value = data
     if (data?.membership) {
       membership.setStatus(data.membership)
     }
   } catch (error) {
-    errorMessage.value = getErrorMessage(
-      error,
-      '결제 승인 확인에 실패했습니다. 결제 내역을 확인하거나 다시 시도해 주세요.',
-    )
+    // 응답이 아예 없거나(타임아웃·네트워크 끊김), 서버가 토스의 응답을 못 받은 경우(504)
+    unknown.value = !error.response || error.response.status === 504
+    errorMessage.value = unknown.value
+      ? '응답이 늦어 결제 결과를 아직 확인하지 못했습니다. 새로 결제하지 말고 결과를 다시 확인해 주세요.'
+      : getErrorMessage(error, '결제 승인 확인에 실패했습니다. 결제 내역을 확인해 주세요.')
   } finally {
     confirming.value = false
   }
-})
+}
+
+onMounted(confirm)
 </script>
 
 <template>
@@ -51,10 +56,13 @@ onMounted(async () => {
 
     <article v-else-if="errorMessage" class="card result-box is-error">
       <span class="icon-circle ic-err">!</span>
-      <h1>결제 승인에 실패했습니다</h1>
+      <h1>{{ unknown ? '결제 결과를 확인하지 못했습니다' : '결제 승인에 실패했습니다' }}</h1>
       <p>{{ errorMessage }}</p>
       <div class="btn-row">
-        <RouterLink :to="{ name: 'pricing' }" class="btn btn-primary">요금제로 돌아가기</RouterLink>
+        <button v-if="unknown" type="button" class="btn btn-primary" @click="confirm">
+          결과 다시 확인
+        </button>
+        <RouterLink v-else :to="{ name: 'pricing' }" class="btn btn-primary">요금제로 돌아가기</RouterLink>
       </div>
     </article>
 

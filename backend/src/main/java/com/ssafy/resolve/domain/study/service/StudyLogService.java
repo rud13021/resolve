@@ -75,7 +75,11 @@ public class StudyLogService {
     @Transactional
     public void updateLog(Long memberId, Long logId, StudyLogRequest request) {
         StudyLog log = getOwnedLog(memberId, logId);
-        if (request.studyDate() != null) {
+        if (request.studyDate() != null && !request.studyDate().equals(log.getStudyDate())) {
+            // 풀이 날짜의 기준은 solved_at 이므로, 풀이가 있으면 일지 날짜도 고정한다
+            if (studyLogMapper.countDetails(logId) > 0) {
+                throw new BusinessException(ErrorCode.STUDY_DATE_LOCKED);
+            }
             log.setStudyDate(request.studyDate());
         }
         if (request.title() != null && !request.title().isBlank()) {

@@ -52,12 +52,15 @@ public class ProblemService {
         );
     }
 
-    public ProblemDetailResponse getProblem(Long problemId, boolean includeAnswer) {
+    /** 정답 · 해설은 요청한 회원이 이 문제를 한 번이라도 제출했을 때만 넣는다. */
+    public ProblemDetailResponse getProblem(Long problemId, boolean includeAnswer, Long memberId) {
         ProblemDetailResponse problem = problemMapper.findById(problemId);
         if (problem == null) {
             throw new BusinessException(ErrorCode.PROBLEM_NOT_FOUND);
         }
-        return includeAnswer ? problem : problem.withoutAnswer();
+        boolean answerAllowed = includeAnswer && memberId != null
+                && problemMapper.existsSubmission(memberId, problemId);
+        return answerAllowed ? problem : problem.withoutAnswer();
     }
 
     public List<ConceptNodeResponse> getConceptTree(Long problemId, Long memberId) {

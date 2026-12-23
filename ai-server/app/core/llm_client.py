@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 
 PROVIDER_TIMEOUT_SEC = 25.0
 TOTAL_TIMEOUT_SEC = 55.0
+# 뒤에 남은 폴백 제공자 하나마다 미리 확보해 두는 최소 응답 시간
+FALLBACK_RESERVE_SEC = 15.0
 
 _gms_client: AsyncOpenAI | None = (
     AsyncOpenAI(
@@ -75,8 +77,8 @@ def _normalize_image_mime(mime: str) -> str:
     return "image/png"
 
 
-def _remaining_step_timeout(deadline: float) -> float:
-    remaining = deadline - time.monotonic()
+def _remaining_step_timeout(deadline: float, providers_left: int = 0) -> float:
+    remaining = deadline - time.monotonic() - FALLBACK_RESERVE_SEC * providers_left
     if remaining <= 1.0:
         raise TimeoutError(f"전체 AI 호출 제한 시간({int(TOTAL_TIMEOUT_SEC)}초)을 초과했습니다.")
     return min(PROVIDER_TIMEOUT_SEC, remaining)
@@ -277,7 +279,8 @@ async def call_llm(
     if _gms_client is not None:
         model = settings.GMS_VISION_MODEL if use_vision else settings.GMS_TEXT_MODEL
         try:
-            step_timeout = _remaining_step_timeout(deadline)
+            fallback_count = sum(c is not None for c in (_gateway_http_client, _gemini_client))
+            step_timeout = _remaining_step_timeout(deadline, fallback_count)
             if model.lower().startswith("gemini-"):
                 content = await asyncio.wait_for(
                     _call_gms_gemini(model, messages, resolved_temp, json_mode, timeout=step_timeout),
@@ -309,7 +312,7 @@ async def call_llm(
     # 2순위: SSAFY 공용 Gemini Gateway (네이티브 REST API)
     if _gateway_http_client is not None:
         try:
-            step_timeout = _remaining_step_timeout(deadline)
+            step_timeout = _remaining_step_timeout(deadline, 1 if _gemini_client is not None else 0)
             content = await asyncio.wait_for(
                 _call_gemini_gateway(messages, use_vision=use_vision, timeout=step_timeout),
                 timeout=step_timeout,

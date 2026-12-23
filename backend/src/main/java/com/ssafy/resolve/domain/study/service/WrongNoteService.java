@@ -96,7 +96,8 @@ public class WrongNoteService {
         if (twinProblem == null) {
             throw new BusinessException(ErrorCode.PROBLEM_NOT_FOUND);
         }
-        if (!originalProblem.conceptId().equals(twinProblem.conceptId())) {
+        boolean sameProblem = twinProblem.problemId().equals(originalProblem.problemId());
+        if (sameProblem || !originalProblem.conceptId().equals(twinProblem.conceptId())) {
             throw new BusinessException(ErrorCode.TWIN_PROBLEM_MISMATCH);
         }
 
@@ -123,15 +124,16 @@ public class WrongNoteService {
             message = "아직 오답입니다. 선수 개념 징검다리 문제나 AI 튜터로 원인을 점검한 뒤 다시 도전해 보세요.";
         }
 
+        boolean correct = submitResult.correct();
         return new WrongNoteVerifyResponse(
                 wrongDetail.getDetailId(),
                 twinProblem.problemId(),
                 submitResult.detailId(),
                 submitResult.submittedAnswer(),
-                submitResult.correctAnswer(),
-                submitResult.correct(),
+                correct ? submitResult.correctAnswer() : null,
+                correct,
                 resolved,
-                submitResult.solution(),
+                correct ? submitResult.solution() : null,
                 message,
                 List.copyOf(challengeUpdates.values())
         );

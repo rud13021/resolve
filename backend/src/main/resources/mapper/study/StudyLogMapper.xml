@@ -89,4 +89,7 @@
         )
     </insert>
 
+	<select id="countDetails" resultType="int">
+        SELECT COUNT(*) FROM study_log_detail WHERE log_id = #{logId}
+    </select>
 </mapper>

@@ -32,4 +32,6 @@ public interface StudyLogMapper {
     int deleteLog(@Param("logId") Long logId);
 
     int insertDetail(StudyLogDetail detail);
+    
+    int countDetails(@Param("logId") Long logId);
 }

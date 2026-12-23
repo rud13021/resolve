@@ -140,8 +140,8 @@ async function handleUpdate(logId) {
   try {
     await updateStudyLog(logId, {
       studyDate: editForm.studyDate || todayIso(),
-      title: editForm.title.trim() || null,
-      memo: editForm.memo.trim() || null,
+      title: editForm.title.trim() || null, // 제목은 서버가 빈 값을 받아도 기존 제목을 유지한다
+      memo: editForm.memo.trim(),
     })
     editingId.value = null
     noticeMessage.value = '학습 일지를 수정했어요.'
@@ -315,7 +315,8 @@ onMounted(fetchLogs)
           <div class="editor-row">
             <label class="form-field date-col">
               <span class="field-label">학습 날짜</span>
-              <input v-model="editForm.studyDate" type="date" class="input" required />
+              <input v-model="editForm.studyDate" type="date" class="input" required
+                :disabled="log.solvedCount > 0" />
             </label>
             <label class="form-field title-col">
               <span class="field-label">세션 제목</span>

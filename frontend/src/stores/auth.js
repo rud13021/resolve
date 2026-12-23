@@ -116,13 +116,18 @@ export const useAuthStore = defineStore('auth', () => {
     return data
   }
 
-  /** 새로고침 후 저장된 토큰이 있으면 회원 정보를 복원하고, 유효하지 않으면 로그아웃 상태로 만든다. */
+  /**
+   * 저장된 토큰이 있으면 회원 정보를 복원한다.
+   * 토큰이 무효(401) · 정지(403)면 http.js 인터셉터가 이미 로그인 상태를 지운다.
+   * 서버 오류(5xx) · 네트워크 오류는 토큰이 무효라는 뜻이 아니므로 토큰을 남기고 다음 이동 때 다시 시도한다.
+   */
   async function initialize() {
     if (!accessToken.value) return
     try {
       await fetchMe()
-    } catch {
-      clearAuth()
+    } catch (error) {
+      const status = error?.response?.status
+      if (status && status < 500) clearAuth()
     }
   }
 

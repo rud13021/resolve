@@ -31,6 +31,7 @@ const editForm = reactive({
 })
 const saving = ref(false)
 const saveMessage = ref('')
+const saveError = ref('') // 저장 실패. 불러오기 실패(errorMessage)와 나눈다
 
 // 쌍둥이 극복 인증 & 연습장 상태
 const selectedTwinId = ref(null)
@@ -91,6 +92,7 @@ async function fetchClinic() {
   loading.value = true
   errorMessage.value = ''
   saveMessage.value = ''
+  saveError.value = ''
   selectedTwinId.value = null
   twinDetail.value = null
   twinAnswer.value = ''
@@ -120,10 +122,11 @@ async function fetchClinic() {
 async function handleSaveMeta() {
   saving.value = true
   saveMessage.value = ''
-  errorMessage.value = ''
+  saveError.value = ''
   try {
     await updateWrongNote(detailId.value, {
-      wrongReason: editForm.wrongReason || null,
+      // '' = 지움, null = 바꾸지 않음 (ProfileTab 과 같은 규칙)
+      wrongReason: editForm.wrongReason,
       wrongMemo: editForm.wrongMemo,
       resolved: editForm.resolved,
     })
@@ -132,7 +135,7 @@ async function handleSaveMeta() {
     clinic.value.wrongNote.resolved = editForm.resolved
     saveMessage.value = '오답 원인과 회고 메모가 저장되었습니다.'
   } catch (error) {
-    errorMessage.value = getErrorMessage(error, '저장에 실패했어요.')
+    saveError.value = getErrorMessage(error, '저장에 실패했어요.')
   } finally {
     saving.value = false
   }
@@ -147,12 +150,13 @@ async function selectTwin(problemId) {
   twinLoading.value = true
   try {
     const { data } = await getProblem(problemId, false)
+    if (selectedTwinId.value !== problemId) return
     twinDetail.value = data
     twinStartedAt.value = Date.now()
   } catch {
-    twinDetail.value = null
+    if (selectedTwinId.value === problemId) twinDetail.value = null
   } finally {
-    twinLoading.value = false
+    if (selectedTwinId.value === problemId) twinLoading.value = false
   }
 }
 
@@ -336,6 +340,8 @@ watch(detailId, fetchClinic, { immediate: true })
         <textarea v-model="editForm.wrongMemo" class="input textarea" rows="3"
           placeholder="왜 틀렸는지, 다음에 같은 유형을 만났을 때 확인할 포인트를 적어두세요."></textarea>
 
+        <p v-if="saveError" class="alert alert-error" role="alert">{{ saveError }}</p>
+
         <div class="save-bar">
           <span v-if="saveMessage" class="save-ok" role="status">{{ saveMessage }}</span>
           <button type="button" class="btn btn-primary btn-sm save-btn" :disabled="saving" @click="handleSaveMeta">
@@ -442,10 +448,12 @@ watch(detailId, fetchClinic, { immediate: true })
                 <strong>
                   <MathContent :content="verifyResult.submittedAnswer" inline />
                 </strong>
-                · 정답:
-                <strong>
-                  <MathContent :content="verifyResult.correctAnswer" inline />
-                </strong>
+                <template v-if="verifyResult.correctAnswer">
+                  · 정답:
+                  <strong>
+                    <MathContent :content="verifyResult.correctAnswer" inline />
+                  </strong>
+                </template>
               </p>
               <div v-if="verifyResult.solution" class="solution-body">
                 <MathContent :content="verifyResult.solution" mode="html" />

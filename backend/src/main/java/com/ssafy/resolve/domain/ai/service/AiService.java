@@ -43,6 +43,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.multipart.MultipartFile;
 import com.ssafy.resolve.domain.payment.service.PaymentService;
+import com.ssafy.resolve.domain.payment.dto.AiQuotaReservation;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -62,12 +64,21 @@ public class AiService {
     private final PaymentService paymentService;
     private final AiCallRecorder aiCallRecorder;
 
+    private <T> T withAiQuota(Long memberId, Supplier<T> work) {
+        AiQuotaReservation reservation = paymentService.reserveAiQuota(memberId);
+        try {
+            return work.get();
+        } catch (RuntimeException e) {
+            paymentService.releaseAiQuota(memberId, reservation);
+            throw e;
+        }
+    }
+
     /**
      * 1. 선수 개념 역추적 RAG 튜터 진단 호출 및 로그 저장
      */
     public AiTutorResponse diagnoseWithTutor(Long memberId, AiTutorRequest request) {
         ensureProblemExists(request.problemId());
-        paymentService.ensureAiQuotaAvailable(memberId);
         Long validDetailId = validateOptionalDetailId(memberId, request.detailId());
 
         Map<String, Object> payload = new HashMap<>();
@@ -75,30 +86,31 @@ public class AiService {
         payload.put("submitted_answer", cleanOptionalString(request.submittedAnswer()));
         payload.put("student_question", cleanOptionalString(request.studentQuestion()));
 
-        FastApiDtos.TutorResponse aiRes = callTutorEndpoint(memberId, payload);
+        return withAiQuota(memberId, () -> {
+            FastApiDtos.TutorResponse aiRes = callTutorEndpoint(memberId, payload);
 
-        List<Integer> tracedIds = aiRes.tracedConceptIds() != null ? aiRes.tracedConceptIds() : List.of();
-        AiCoachingLog logEntity = AiCoachingLog.builder()
-                .memberId(memberId)
-                .detailId(validDetailId)
-                .problemId(request.problemId())
-                .coachingType("RAG_TUTOR")
-                .tracedConceptIds(toJsonString(tracedIds))
-                .aiFeedback(aiRes.aiFeedback())
-                .build();
-        aiMapper.insertCoachingLog(logEntity);
-        paymentService.consumeAiQuota(memberId);
+            List<Integer> tracedIds = aiRes.tracedConceptIds() != null ? aiRes.tracedConceptIds() : List.of();
+            AiCoachingLog logEntity = AiCoachingLog.builder()
+                    .memberId(memberId)
+                    .detailId(validDetailId)
+                    .problemId(request.problemId())
+                    .coachingType("RAG_TUTOR")
+                    .tracedConceptIds(toJsonString(tracedIds))
+                    .aiFeedback(aiRes.aiFeedback())
+                    .build();
+            aiMapper.insertCoachingLog(logEntity);
 
-        return new AiTutorResponse(
-                logEntity.getCoachingId(),
-                request.problemId(),
-                validDetailId,
-                aiRes.usedModel(),
-                tracedIds,
-                aiRes.prerequisiteTree() != null ? aiRes.prerequisiteTree() : List.of(),
-                aiRes.aiFeedback(),
-                LocalDateTime.now()
-        );
+            return new AiTutorResponse(
+                    logEntity.getCoachingId(),
+                    request.problemId(),
+                    validDetailId,
+                    aiRes.usedModel(),
+                    tracedIds,
+                    aiRes.prerequisiteTree() != null ? aiRes.prerequisiteTree() : List.of(),
+                    aiRes.aiFeedback(),
+                    LocalDateTime.now()
+            );
+        });
     }
 
     /**
@@ -107,7 +119,6 @@ public class AiService {
     public AiVisionGradeResponse gradeHandwriting(
             Long memberId, Long problemId, Long detailId, String submittedAnswer, MultipartFile image) {
         ensureProblemExists(problemId);
-        paymentService.ensureAiQuotaAvailable(memberId);
         Long validDetailId = validateOptionalDetailId(memberId, detailId);
 
         if (image == null || image.isEmpty()) {
@@ -149,66 +160,68 @@ public class AiService {
         };
         multipartBody.add("image", new HttpEntity<>(fileResource, fileHeaders));
 
-        FastApiDtos.VisionResponse aiRes = callVisionEndpoint(memberId, multipartBody);
+        return withAiQuota(memberId, () -> {
+            FastApiDtos.VisionResponse aiRes = callVisionEndpoint(memberId, multipartBody);
 
-        List<Integer> tracedIds = aiRes.tracedConceptIds() != null ? aiRes.tracedConceptIds() : List.of();
-        AiCoachingLog logEntity = AiCoachingLog.builder()
-                .memberId(memberId)
-                .detailId(validDetailId)
-                .problemId(problemId)
-                .coachingType("VISION_GRADING")
-                .handwritingImageUrl(null)
-                .ocrExtractedText(aiRes.ocrExtractedText())
-                .tracedConceptIds(toJsonString(tracedIds))
-                .aiFeedback(aiRes.aiFeedback())
-                .partialScore(aiRes.partialScore())
-                .build();
-        aiMapper.insertCoachingLog(logEntity);
-        paymentService.consumeAiQuota(memberId);
+            List<Integer> tracedIds = aiRes.tracedConceptIds() != null ? aiRes.tracedConceptIds() : List.of();
+            AiCoachingLog logEntity = AiCoachingLog.builder()
+                    .memberId(memberId)
+                    .detailId(validDetailId)
+                    .problemId(problemId)
+                    .coachingType("VISION_GRADING")
+                    .handwritingImageUrl(null)
+                    .ocrExtractedText(aiRes.ocrExtractedText())
+                    .tracedConceptIds(toJsonString(tracedIds))
+                    .aiFeedback(aiRes.aiFeedback())
+                    .partialScore(aiRes.partialScore())
+                    .build();
+            aiMapper.insertCoachingLog(logEntity);
 
-        return new AiVisionGradeResponse(
-                logEntity.getCoachingId(),
-                problemId,
-                validDetailId,
-                aiRes.usedModel(),
-                tracedIds,
-                aiRes.ocrExtractedText(),
-                aiRes.isCorrect(),
-                aiRes.partialScore(),
-                aiRes.errorStep(),
-                aiRes.aiFeedback(),
-                LocalDateTime.now()
-        );
+            return new AiVisionGradeResponse(
+                    logEntity.getCoachingId(),
+                    problemId,
+                    validDetailId,
+                    aiRes.usedModel(),
+                    tracedIds,
+                    aiRes.ocrExtractedText(),
+                    aiRes.isCorrect(),
+                    aiRes.partialScore(),
+                    aiRes.errorStep(),
+                    aiRes.aiFeedback(),
+                    LocalDateTime.now()
+            );
+        });
     }
 
     /**
      * 3. AI 주간 메타인지 리포트 생성 및 저장 (동일 주간은 최신본으로 갱신)
      */
     public AiWeeklyReportResponse generateWeeklyReport(Long memberId, int days) {
-    	paymentService.ensureAiQuotaAvailable(memberId);
-    	Map<String, Object> payload = Map.of(
+        Map<String, Object> payload = Map.of(
                 "member_id", memberId,
                 "days", days
         );
-        FastApiDtos.WeeklyReportResponse aiRes = callWeeklyReportEndpoint(memberId, payload);
 
-        LocalDate weekStart = LocalDate.parse(aiRes.weekStartDate());
-        LocalDate weekEnd = LocalDate.parse(aiRes.weekEndDate());
+        return withAiQuota(memberId, () -> {
+            FastApiDtos.WeeklyReportResponse aiRes = callWeeklyReportEndpoint(memberId, payload);
 
-        AiWeeklyReport entity = AiWeeklyReport.builder()
-                .memberId(memberId)
-                .weekStartDate(weekStart)
-                .weekEndDate(weekEnd)
-                .weakCategory(aiRes.weakCategory())
-                .rootConceptId(aiRes.rootConceptId())
-                .summaryJson(toJsonString(aiRes.summaryJson()))
-                .aiReportContent(aiRes.aiReportContent())
-                .build();
-        aiMapper.upsertWeeklyReport(entity);
-        paymentService.consumeAiQuota(memberId);
-        
-        AiWeeklyReportRow saved = aiMapper.findWeeklyReportByMemberAndStartDate(memberId, weekStart);
-        return toWeeklyReportResponse(saved, aiRes.usedModel());
+            LocalDate weekStart = LocalDate.parse(aiRes.weekStartDate());
+            LocalDate weekEnd = LocalDate.parse(aiRes.weekEndDate());
+
+            AiWeeklyReport entity = AiWeeklyReport.builder()
+                    .memberId(memberId)
+                    .weekStartDate(weekStart)
+                    .weekEndDate(weekEnd)
+                    .weakCategory(aiRes.weakCategory())
+                    .rootConceptId(aiRes.rootConceptId())
+                    .summaryJson(toJsonString(aiRes.summaryJson()))
+                    .aiReportContent(aiRes.aiReportContent())
+                    .build();
+            aiMapper.upsertWeeklyReport(entity);
+
+            AiWeeklyReportRow saved = aiMapper.findWeeklyReportByMemberAndStartDate(memberId, weekStart);
+            return toWeeklyReportResponse(saved, aiRes.usedModel());
+        });
     }
 
     public PageResponse<AiCoachingLogResponse> getCoachingLogs(
