@@ -135,7 +135,7 @@ CREATE TABLE member (
 CREATE TABLE email_verification (
     verification_id BIGINT       NOT NULL AUTO_INCREMENT COMMENT '인증번호 발급 ID',
     email           VARCHAR(100) NOT NULL COMMENT '인증번호를 보낸 이메일',
-    purpose         VARCHAR(20)  NOT NULL COMMENT '용도 (SIGNUP: 회원가입 / RESTORE: 탈퇴 계정 복구)',
+    purpose         VARCHAR(20)  NOT NULL COMMENT '용도 (SIGNUP: 회원가입 / RESTORE: 탈퇴 계정 복구 / PASSWORD_RESET: 비밀번호 재설정)',
     code_hash       CHAR(64)     NOT NULL COMMENT '6자리 인증번호의 SHA-256 해시 (원문은 저장하지 않음)',
     attempt_count   INT          NOT NULL DEFAULT 0 COMMENT '틀린 횟수 (5회면 이 번호는 무효)',
     expires_at      DATETIME     NOT NULL COMMENT '만료 시각 (발급 후 5분)',

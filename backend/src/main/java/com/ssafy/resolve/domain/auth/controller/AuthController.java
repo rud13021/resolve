@@ -10,10 +10,12 @@ import com.ssafy.resolve.domain.auth.dto.GoogleRestoreRequest;
 import com.ssafy.resolve.domain.auth.dto.GoogleSignupRequest;
 import com.ssafy.resolve.domain.auth.dto.LoginRequest;
 import com.ssafy.resolve.domain.auth.dto.LoginResponse;
+import com.ssafy.resolve.domain.auth.dto.PasswordResetRequest;
 import com.ssafy.resolve.domain.auth.dto.RestoreRequest;
 import com.ssafy.resolve.domain.auth.dto.SignupRequest;
 import com.ssafy.resolve.domain.auth.service.AuthService;
 import com.ssafy.resolve.domain.auth.service.GoogleAuthService;
+import com.ssafy.resolve.domain.auth.service.PasswordResetService;
 import com.ssafy.resolve.domain.member.dto.MemberResponse;
 import com.ssafy.resolve.global.auth.LoginMember;
 import com.ssafy.resolve.global.common.ApiResponse;
@@ -38,6 +40,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final GoogleAuthService googleAuthService;
+    private final PasswordResetService passwordResetService;
 
     @Operation(summary = "이메일 중복 확인", description = "가입 전에 이메일을 쓸 수 있는지 확인합니다. 로그인 없이 호출할 수 있습니다.")
     @GetMapping("/check-email")
@@ -103,6 +106,33 @@ public class AuthController {
     @PostMapping("/restore")
     public ApiResponse<LoginResponse> restore(@Valid @RequestBody RestoreRequest request) {
         return ApiResponse.ok(authService.restore(request), "계정이 복구되었습니다.");
+    }
+
+    @Operation(summary = "비밀번호 찾기 인증번호 받기",
+            description = "F1310 · 가입한 이메일로 6자리 인증번호를 보냅니다. 유효 5분, 같은 이메일로는 1분에 한 번(429). "
+                    + "가입하지 않은 이메일이면 404, Google 로 가입한 계정이면 400(둘 다 data.field=email), 메일 설정 전이면 503.")
+    @PostMapping("/password-reset/send-code")
+    public ApiResponse<EmailCodeResponse> sendPasswordResetCode(@Valid @RequestBody EmailCodeRequest request) {
+        return ApiResponse.ok(passwordResetService.sendCode(request), "인증번호를 보냈습니다.");
+    }
+
+    @Operation(summary = "비밀번호 찾기 인증번호 확인",
+            description = "받은 인증번호를 확인합니다. 확인한 뒤 10분 안에 같은 번호로 새 비밀번호를 설정해야 합니다. "
+                    + "틀리면 400(data.field=code), 5회 틀리면 다시 받아야 합니다.")
+    @PostMapping("/password-reset/verify-code")
+    public ApiResponse<Void> verifyPasswordResetCode(@Valid @RequestBody EmailCodeVerifyRequest request) {
+        passwordResetService.verifyCode(request);
+        return ApiResponse.ok(null, "이메일 인증이 완료되었습니다.");
+    }
+
+    @Operation(summary = "비밀번호 재설정",
+            description = "F1310 · 확인을 마친 인증번호와 새 비밀번호를 받아 비밀번호를 바꿉니다. 인증은 한 번만 쓸 수 있습니다. "
+                    + "인증하지 않았거나 10분이 지났으면 400(EMAIL_NOT_VERIFIED, data.field=code). "
+                    + "이미 발급된 accessToken 은 만료 전까지 유효합니다.")
+    @PostMapping("/password-reset")
+    public ApiResponse<Void> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
+        passwordResetService.resetPassword(request);
+        return ApiResponse.ok(null, "비밀번호가 변경되었습니다.");
     }
 
     @Operation(summary = "Google 로그인",
