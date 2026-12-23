@@ -1,7 +1,7 @@
-# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.5`)
+# 📚 [SSAFY 관통 프로젝트] Re:Solve 데이터 파이프라인 · 정제 히스토리 & 서비스 아키텍처 가이드 (`v2.6`)
 
-> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~7차 정제(이상치 탐지 `SELECT` · 수학적 검산 · 멱등 SQL 보정 · 0건 회귀 검증) → MySQL 8.4 적재 → AI 모델/3중 폴백 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
-> **관련 문서**: `docs/db_design_guide.md` (`v2.6`), `docs/schema.sql`, `docs/api_spec.md` (`v1.7`), `docs/ai_utilization_guide.md` (`v1.3`)
+> **문서 목적**: **Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼**의 원본 데이터 수집 → 1~7차 정제(이상치 탐지 `SELECT` · 수학적 검산 · SQL 보정 · 0건 회귀 검증 · 현직 교과서 편집자 검수) → MySQL 8.4 적재 → AI 모델/3중 폴백 최적화 · 모바일 퍼스트 UI/UX까지의 전체 구축 내역을 정리한 기준 문서입니다.  
+> **관련 문서**: `docs/db_design_guide.md` (`v2.8`), `docs/schema.sql`, `docs/api_spec.md` (`v1.13`), `docs/ai_utilization_guide.md` (`v1.4`)
 
 ---
 
@@ -19,18 +19,18 @@
  │    ├── 📄 fix_data_bugs.py                     (2차 보정 스크립트: 전수 무결성 검증 · 도메인 TF-IDF 재매핑)
  │    ├── 📄 load_csv_to_mysql.py                 (MySQL 8.4 3NF 기준 일괄 적재 스크립트)
  │    ├── 📁 sql/
- │    │    └── 📄 clean_math_problems.sql         (3~7차 SQL 일괄 정제 스크립트 — v2.5 멱등 실행)
+ │    │    └── 📄 clean_math_problems.sql         (3~7차 SQL 일괄 정제 스크립트 — v2.5)
  │    └── 📁 output_csv/
  │         ├── 📄 math_concepts.csv               (초·중·고 수학 개념 사전 — 1,631건)
  │         ├── 📄 math_concept_edges.csv          (상위 → 선수 개념 지식 그래프 — 3,446건)
  │         └── 📄 math_problems_clean_final.csv   (통합 문제 은행 — 1,976건 적재 → SQL 정제 1,918건)
  ├── 📁 docs/
- │    ├── 📄 data_pipeline_guide.md               (현재 문서 v2.5)
- │    ├── 📄 db_design_guide.md                   (ERD 19개 테이블, 로컬 DB 세팅 가이드 v2.6)
- │    ├── 📄 api_spec.md                          (전체 REST API 명세서 v1.7)
- │    ├── 📄 ai_utilization_guide.md              (AI 3중 폴백 · 프롬프트 엔지니어링 가이드 v1.3)
- │    ├── 📄 schema.sql                           (MySQL 8.4 DDL)
- │    └── 📁 migrations/                          (004_admin ~ 009_community_image 멱등 SQL)
+ │    ├── 📄 data_pipeline_guide.md               (현재 문서 v2.6)
+ │    ├── 📄 db_design_guide.md                   (ERD 26개 테이블, 로컬 DB 세팅 가이드 v2.8)
+ │    ├── 📄 api_spec.md                          (전체 REST API 명세서 v1.13)
+ │    ├── 📄 ai_utilization_guide.md              (AI 3중 폴백 · 프롬프트 엔지니어링 가이드 v1.4)
+ │    ├── 📄 schema.sql                           (MySQL 8.4 통합 DDL — 001~012 전체 26개 테이블 반영)
+ │    └── 📁 migrations/                          (001_member_social_login ~ 012_site_notice_banned_word)
  ├── 📁 backend/                                  (Spring Boot + MyBatis)
  ├── 📁 frontend/                                 (Vue 3 + KaTeX + Mobile-First 디자인 시스템)
  └── 📁 ai-server/                                (Python FastAPI v0.2.3 · 3중 폴백 GMS gpt-5.4-mini / gemini-3.5-flash)
@@ -50,7 +50,7 @@
 | **4차 정밀 QA SQL 정제 (`v2.2`)**       | `clean_math_problems.sql`                                    | 수열 제곱/첨자 충돌(`a₂²` vs `a₂₂`) 선교정 + 수열 아래첨자(`aₙ`, `bₙ`, `Sₙ`) 보정, S3 깨진 보기·HTML 잔여물·중복/빈 번호 정리, MMMLU 평문 LaTeX 보기 43건 `$` 래핑, 엑셀 날짜 오염(`2-Jan` 등) 8건 분수 원복, HWP 깨짐 문자 제거, `<p>`→`⟨p⟩`·부등호 HTML 오인 방어, 조건 누락·출제 오류 5건 삭제       | 1,956 → **1,951건** (`-5`)  |
 | **5차 PDF·전수 QA SQL 정제 (`v2.3`)**   | `clean_math_problems.sql`                                    | 수식 내 공백 없는 `<b` HTML 오인 5건 방어, 3차원 좌표 오타(`KMMLU_Math_test_253`: `A(1. 0, -1)` → `A(1, 0, -1)`) 단독 교정, 객관식 보기 22건 및 `S3_` 본문 소수점 OCR 공백(`9. 8` → `9.8`) 일괄 제거                                                                                                    |     **1,951건** (유지)      |
 | **6차 대학·화폐수식 SQL 정제 (`v2.4`)** | `clean_math_problems.sql`                                    | KMMLU 누락 위·아래첨자 7건(`+4m²+`, `log₃(-n³+15n²...)`, `R³`, `a₀~a₁₀`, `m₁, m₂`) 개별 정제, MMMLU 대학수학·고등심화 평문 ASCII 수식(`sqrt()`, `^`, `_`, 이중 첨자 `a_{i_k}`, `\lim`) KaTeX 일괄 정제, 화폐 달러(`$`)·퍼센트(`%`) KaTeX 충돌 8건 교정 (`question_odd_dollar`·`raw_sqrt` 포함 0건 통과) |     **1,951건** (유지)      |
-| **7차 전수 감사·개념 교정 SQL 정제 (`v2.5`)** | `clean_math_problems.sql` | `S3` 수식 밖 `\%` 8건·보기 혼입(`#465`)·번호 누락(`#104`)·원문자 함수(`#609`)·어순 복원, `KMMLU` 그리스문자/여집합/이항계수/로그 밑 보정, `MMMLU` `\#`·`\in`·환(`\mathbb{Z}_3`) KaTeX 정규화, `ORCA_KR` 오역·중복단위(`cm(cm)`) 교정, 핵심 개념(`concept_id`) 오매핑 **153건** 전수 재매핑, 수식 증발·출제오류·복수정답 **29건** FK 보호 삭제 (`v2.5` 확장 회귀 검증 0건 통과) | 1,947 → **1,918건** (`-29`, 클린 DB 기준) |
+| **7차 전수 감사·개념 교정 SQL 정제 (`v2.5`)** | `clean_math_problems.sql` | `S3` 수식 밖 `\%` 8건·보기 혼입(`#465`)·번호 누락(`#104`)·원문자 함수(`#609`)·어순 복원, `KMMLU` 그리스문자/여집합/이항계수/로그 밑 보정, `MMMLU` `\#`·`\in`·환(`\mathbb{Z}_3`) KaTeX 정규화, `ORCA_KR` 오역·중복단위(`cm(cm)`) 교정, 핵심 개념(`concept_id`) 오매핑 **153건** 전수 재매핑, 수식 증발·출제오류·복수정답 **29건** FK 보호 삭제 (`v2.5` 확장 회귀 검증 0건 통과 · 현직 고교 공통수학2·미적분1 교과서 편집자 해설 검수 양호) | 1,947 → **1,918건** (`-29`, 클린 DB 기준) |
 
 ### 2-2. 최종 마스터 테이블 스펙
 
@@ -73,10 +73,10 @@
 
 ## ⚙️ 3. DB 적재 파이프라인 (End-to-End 실행 절차)
 
-`docs/schema.sql`은 상단에서 기본·확장 테이블을 초기화하므로, 클린 세팅 시 **DDL 생성 → `005_payment.sql` 실행 → Python CSV 적재(FK 부모→자식 순) → 멱등 SQL 정제(`v2.5`)** 순서로 실행합니다. _(원본 JSON부터 CSV를 처음부터 다시 생성할 때는 `data_pipeline/build_math_dataset.ipynb`에서 `Run All` 1회만 실행하면 중간 임시 CSV 없이 최종 3종 CSV가 그대로 생성됩니다.)_
+`docs/schema.sql`은 `001 ~ 012` 마이그레이션이 모두 반영된 **총 26개 테이블**을 일괄 초기화하므로, 클린 세팅 시 **통합 DDL 생성 → Python CSV 적재(FK 부모→자식 순) → SQL 정제(`v2.5`)** 순서로 실행합니다. _(원본 JSON부터 CSV를 처음부터 다시 생성할 때는 `data_pipeline/build_math_dataset.ipynb`에서 `Run All` 1회만 실행하면 중간 임시 CSV 없이 최종 3종 CSV가 그대로 생성됩니다.)_
 
 ```bash
-# Step 1) MySQL Workbench에서 docs/schema.sql 전체 실행 + docs/migrations/005_payment.sql 실행 (총 19개 테이블 생성)
+# Step 1) MySQL Workbench에서 docs/schema.sql 전체 실행 (001~012 반영 총 26개 테이블 일괄 생성)
 
 # Step 2) Python 일괄 적재 (math_concepts -> math_concept_edges -> math_problems 순 적재)
 pip install pandas pymysql cryptography
@@ -116,7 +116,7 @@ winpty python load_csv_to_mysql.py   # Windows Git Bash (PowerShell/macOS: pytho
 
 ## 🔍 5. 3~7차 실화면 QA 기반 이상치 탐지(`SELECT`) → 정제(`UPDATE/DELETE`) → 검증 사이클
 
-실제 Vue 3(KaTeX + DOMPurify) 화면과 오답 시험지 PDF 출력에서 발견된 결함들을 **① `SELECT` 전수 탐지 → ② 수학적 검산 및 예외 분리 → ③ 멱등 SQL(`clean_math_problems.sql`) 작성 → ④ 0건 회귀 검증**의 4단계 사이클로 해결했습니다.
+실제 Vue 3(KaTeX + DOMPurify) 화면과 오답 시험지 PDF 출력에서 발견된 결함들을 **① `SELECT` 전수 탐지 → ② 수학적 검산 및 예외 분리 → ③ SQL(`clean_math_problems.sql`) 작성 → ④ 0건 회귀 검증**의 4단계 사이클로 해결했습니다.
 
 ### 5-1. 이상치 탐지용 `SELECT` 진단 쿼리 (Discovery Queries)
 
@@ -283,7 +283,7 @@ WHERE problem_code LIKE 'KMMLU_%'
 - **해결**:
   - `math_concepts` 실존 PK 기준으로 4개 출처 핵심 개념 오매핑 **153건**을 전수 재매핑
   - `S3_`/`KMMLU`/`MMMLU`/`ORCA_KR` 텍스트·보기·KaTeX 결함 정밀 교정 및 불량 문항 **29건** FK 보호 안전 삭제 (`1,947 → 1,918건`)
-  - 6개 확장 회귀 검증 항목(`s3_escaped_pct_outside_math`, `unescaped_hash_in_math`, `dup_cm_unit`, `circled_func_bug`, `mc_incomplete_choices`, `kmmlu_missing_cond`)을 추가해 **전수 0건 회귀 검증** 달성
+  - 6개 확장 회귀 검증 항목(`s3_escaped_pct_outside_math`, `unescaped_hash_in_math`, `dup_cm_unit`, `circled_func_bug`, `mc_incomplete_choices`, `kmmlu_missing_cond`)을 추가해 **전수 0건 회귀 검증** 달성 및 현직 고교 공통수학2·미적분1 교과서 편집자 피드백(해설 퀄리티·표현 오류 양호) 확보
 
 ### 5-3. 정제 완료 후 0건 회귀 검증 쿼리 (`v2.5` Final Validation Query)
 
@@ -359,11 +359,12 @@ WHERE problem_code LIKE 'KMMLU_%'
 - **멀티 프로바이더 3중 자동 폴백 클라이언트 (`llm_client.py`, `config.py`)**:
   - **1순위 SSAFY GMS 텍스트 (`gpt-5.4-mini`)**: 기존 `gpt-4o-mini`의 순열 곱 위수 오계산·환각을 추론 모델로 해소하고, `gpt-5-mini` 지원 종료(Deprecated)에 대응해 직계 후속 `gpt-5.4-mini`로 업그레이드(추론 모델 `temperature` 자동 생략 분기).
   - **1순위 SSAFY GMS Vision (`gemini-3.5-flash`)**: `httpx` 기반 GMS Gemini `generateContent` REST 경로 + `temperature=0.0` 고정으로 첨자(`a₆` vs `a₅`)·숫자 오독을 줄이고 줄 단위 독립 검산 정확도를 향상.
-  - **2순위 공용 Gemini Gateway → 3순위 개인 Gemini API**: 1순위 GMS 실패 시 `httpx` 커스텀 `User-Agent`로 공용 게이트웨이 네이티브 REST(`/v1/generate`, `/v1/generate/vision`)로, 동시 장애 시 3순위 개인 Gemini API(`gemini-flash-latest`)로 무중단 자동 전환(실전 `404`+`503` 동시 장애 시 `200 OK` 검증 완료).
-- **프롬프트 가드레일 (`app/main.py`)**:
+  - **2순위 공용 Gemini Gateway → 3순위 개인 Gemini API**: 1순위 GMS 실패 시 `httpx` 커스텀 `User-Agent`로 공용 게이트웨이 네이티브 REST(`/v1/generate`, `/v1/generate/vision`)로, 동시 장애 시 3순위 개인 Gemini API(`gemini-flash-latest`)로 무중단 자동 전환(실전 `404`+`503` 동시 장애 시 `200 OK` 검증 완료). 단계별 15초 폴백 타임아웃 예약(`FALLBACK_RESERVE_SEC`, 전체 55초)으로 지연 시에도 3순위 실행 여력을 보장.
+- **프롬프트 가드레일 & 파싱 안정성 (`app/main.py`)**:
   - **독립 검산 우선 & 비약 금지**: 정답에 억지 끼워맞춤 차단, 결손 문항 시 누락 사실 정직 안내
   - **대학수학 개념 트리 선별 활용**: 중·고등 교육과정 트리 밖의 대학수학 문항에 무관한 고교 개념이 매핑된 경우 억지 인용을 금지하고 정확한 대학수학 기초 정의를 직접 설명
-  - **Vision 정밀 OCR & JSON 복구**: 모범 해설 복사 금지, `LaTeX` 이스케이프 충돌(`\times`, `\frac`) 자동 복구 파서 적용
+  - **Vision 정밀 OCR & JSON 복구**: 모범 해설 복사 금지, JSON 이스케이프 기반 `_LATEX_COLLISION_RE`(`\rightarrow`, `\theta_1`, `\underline`, `\times`, `\frac`) 자동 복구 파서 적용(최종 파싱 실패 시 `502` 반환 및 선차감 쿼터 자동 환불)
+  - **문제 추천 단일화**: LLM을 쓰지 않는 쌍둥이·징검다리 추천은 Spring Boot(`ProblemMapper.xml`, `is_active = 1`)로 단일화하고 AI 서버 미사용 중복 API 제거
 
 ### 6-2. 프론트엔드 렌더링 방어 & 모바일 퍼스트 UX 개선
 
@@ -376,7 +377,7 @@ WHERE problem_code LIKE 'KMMLU_%'
   - 손글씨 업로드 UI를 **카메라 바로 촬영(`capture="environment"`) / 앨범 선택** 2버튼으로 분리하고, 갤럭시·아이폰 고화소 사진(최대 25MB)을 전송 직전 Canvas에서 2000px 이하로 자동 회전·리사이즈·압축
   - `vite.config.js` `/api` 프록시(`Origin` 헤더 보정 + `allowedHosts: true`)로 내부 Wi-Fi 및 강의실 외부망(`cloudflared` HTTPS 터널)에서 즉시 모바일 시연 가능
 - **브랜드 아이덴티티 & 실시간 1:1 상담 (`KakaoChatButton.vue`)**:
-  - 전용 브랜드 로고 · 파비콘(`favicon.ico`) · 모바일 홈 화면 아이콘(`apple-touch-icon.png`) 적용
+  - 전용 R 브랜드 로고(`logo-mark.png`) · 파비콘(`favicon.ico`) · 모바일 홈 화면 아이콘(`apple-touch-icon.png`) 적용
   - 카카오톡 채널 1:1 상담 플로팅 버튼 전역 배치 (모바일 하단 5탭 바 회피 배치 및 `@media print` 자동 숨김)
 - **나만의 오답 시험지 인쇄 / PDF 내보내기 (`WrongNoteExamModal.vue`)**:
   - 오답 클리닉 문항 체크 선택(페이지 이동 유지) → 1단/2단 구성 · 풀이 여백 조절 · 뒷장 빠른 정답표 & 모범 해설 자동 페이지 분할 조판
@@ -396,8 +397,8 @@ WHERE problem_code LIKE 'KMMLU_%'
   - 오답 클리닉 처방전(`WrongNoteDetailView.vue`)에 원문제 객관식 보기 파싱 및 내 오답·정답 배지 하이라이트, AI 튜터·손글씨 탭 직행 링크(`?tab=tutor|vision`), 쌍둥이 문제 접이식 웹 연습장 및 실제 경과 시간 측정(`solvedSeconds`) 연동
 - **토스페이먼츠 결제 · PRO 멤버십 · AI 일일 무료 쿼터 & 공식 챌린지 크레딧 보상 (`domain/payment`, `PricingView.vue`, `UpgradeModal.vue`, `stores/membership.js`)**:
   - 기존 `member` 테이블을 건드리지 않고 독립 테이블(`member_membership`, `payment_order`, `005_payment.sql`)로 분리 구현
-  - 학생 맞춤 5종 상품(PRO 7일/30일/90일 패스 · 영구 크레딧 15/55회팩), 서버 금액 위변조 검증 + `SELECT ... FOR UPDATE` 락 + `Idempotency-Key` 승인, 동적 `window.location.origin` 콜백으로 로컬·터널·배포 호환
-  - 매일 한국시간(KST) 00시 무료 AI 5회 자동 리셋, 초과 시 `402 AI_QUOTA_EXCEEDED` 업그레이드 모달 팝업, 헤더/대시보드 `PRO` 배지 및 `Re:Solve PRO` 스페셜 성취 뱃지 연동
+  - 학생 맞춤 5종 상품(PRO 7일/30일/90일 패스 · 영구 크레딧 15/55회팩), 서버 금액 위변조 검증(`FAILED` 커밋 보존) + `SELECT ... FOR UPDATE` 락 + `Idempotency-Key` 승인(`504` 응답 미수신 시 결과 재확인 UI), 동적 `window.location.origin` 콜백으로 로컬·터널·배포 호환
+  - 매일 한국시간(KST) 00시 무료 AI 5회 자동 리셋, `FOR UPDATE` 행 잠금 선차감·실패 환불, 초과 시 `402 AI_QUOTA_EXCEEDED` 업그레이드 모달(서버 가격 동적 조회) 팝업, 헤더/대시보드 `PRO` 배지 및 `Re:Solve PRO` 스페셜 성취 뱃지 연동
   - `ChallengeAiCreditRewardPolicy(@Primary)`로 **공식 챌린지 한정 `GOLD(+1)` · `완주(+2)` 영구 AI 크레딧 자동 적립** 및 축하 토스트 연동
 - **개념 트레일 연계 수학 사고력 아케이드 5종 (`views/arcade/ArcadeView.vue`, `components/arcade/*`)**:
   - 5대 영역과 1:1 매핑된 인터랙티브 게임(수식 워들 · 함수 그래프 저격수 · 도형 변환 랩 4종 도형/`y=x` 대칭/Par 난이도 상승 · 통계 밸런스 · 60초 수리 콤보 스프린트 대학수학 32 OX 비복원 덱+5종 동적 계산·연타 방지), 트레일 상세 ↔ 아케이드 양방향 직결 및 대시보드 뱃지 3종 연동
@@ -408,18 +409,18 @@ WHERE problem_code LIKE 'KMMLU_%'
 
 ## 🛠️ 7. 서비스 기능 명세 (필수 스펙 + Re:Solve 차별화 AI 기능)
 
-SSAFY 관통 프로젝트 기준 기획서의 요구사항(F1301~F1317)을 수학 도메인으로 1:1 치환하고, 지식 그래프·Vision AI 특화 기능을 결합했습니다.
+SSAFY 관통 프로젝트 기준 기획서의 요구사항(F1301~F1317)을 수학 도메인으로 1:1 치환하고, 지식 그래프·Vision AI 특화 기능 및 통합 관리자 콘솔(`F1318~F1336`)을 결합했습니다.
 
 ### ✅ [Part A] 필수 및 추가 기능 (Spring Boot + Vue 3)
 
 | 기능 ID         | 기존 기획서 명세              | Re:Solve 구현 내용                                                                                                                                                                                                            | 주요 테이블                                                                                   |
 | :-------------- | :---------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
-| **F1301~F1304** | 식단 기록 CRUD                | **일일 학습 세션 & 오답 클리닉 CRUD**<br>• 대시보드 내 `내 학습 일지` 탭(`StudyLogPanel`) CRUD, 자동 채점(LaTeX 정규화·동의어 허용), 3분 진단/일반 학습 세션 자동 분리, 오답 원인 태깅/메모, 쌍둥이 극복 졸업 인증            | `study_log`,<br>`study_log_detail`,<br>`math_problems`                                        |
+| **F1301~F1304** | 식단 기록 CRUD                | **일일 학습 세션 & 오답 클리닉 CRUD**<br>• 대시보드 내 `내 학습 일지` 탭(`StudyLogPanel`) CRUD(풀이 포함 일지 날짜 잠금), 자동 채점(LaTeX 정규화·동의어 허용), 3분 진단/일반 학습 세션 자동 분리, 오답 원인 태깅/메모, 쌍둥이 극복 졸업 인증 | `study_log`,<br>`study_log_detail`,<br>`math_problems`                                        |
 | **F1305**       | 영양성분 분석 및 시각화       | **입체 학습 대시보드 (4탭)**<br>• 최근 16주 학습 잔디, **45종** 성취·영역·챌린지·아케이드·PRO 뱃지 & 학습자 등급, 영역별 밸런스(정답률 vs Vision 부분점수 진단 태그), 취약 개념 TOP 5 뿌리 역추적, 최근 7일 학습 추이         | `study_log_detail`,<br>`math_problems`,<br>`ai_coaching_log`                                  |
-| **F1306~F1310** | 회원 CRUD & 로그인/로그아웃   | **회원 관리 & JWT/소셜 인증**<br>• 이메일/아이디 로그인, 이메일 인증번호, Google OAuth, 탈퇴 계정 복구, 회원 검색, 학교급(중/고/대학), 학년, 일일 목표 문항 수 관리                                                           | `member`,<br>`email_verification`                                                             |
+| **F1306~F1310** | 회원 CRUD & 로그인/로그아웃   | **회원 관리 & JWT/소셜 인증**<br>• 이메일/아이디 로그인, 이메일 인증번호, 비밀번호 찾기, Google OAuth, 탈퇴 시 비밀번호 확인 & 계정 복구, 마이페이지 3탭, 회원 검색, 학교급(중/고/대학), 학년, 일일 목표 문항 수 관리         | `member`,<br>`email_verification`                                                             |
 | **F1311**       | 팔로우/팔로잉                 | **학습 메이트 팔로우**<br>• 팔로우 추가/취소, 맞팔로우 배지, 공개 프로필, 팔로잉 피드, 팔로잉/팔로워 목록 검색·삭제, 댓글 즉시 팔로우                                                                                         | `member_follow`                                                                               |
 | **F1312~F1313** | 챌린지 정보관리 & 사용자 참여 | **학습 습관 챌린지 (5종·등급·연속)**<br>• 5종 목표 유형(`STREAK_SOLVE` 포함), 추천 템플릿, 진행 원장 중복 방지, 브론즈~마스터 등급 사다리, 바로 학습 CTA, 완주 인증글 공유, **공식 챌린지 AI 크레딧 자동 보상**               | `challenge`,<br>`challenge_participant`,<br>`challenge_progress_log`,<br>`challenge_tier_log` |
-| **F1314~F1315** | 커뮤니티 게시판 및 댓글 CRUD  | **수학 질문방 & 풀이 공유 커뮤니티**<br>• 문제 ID(`problem_id`) 태그, 좋아요/인기순 정렬/좋아요한 글, 팔로잉 피드, **LaTeX 수식 툴바·분할 실시간 미리보기**, **글·댓글 이미지 첨부 및 자동 정리 배치**, 관리자 숨김/정지 연동 | `board`, `board_like`,<br>`comment`, `community_image`                                        |
+| **F1314~F1315** | 커뮤니티 게시판 및 댓글 CRUD  | **수학 질문방 & 풀이 공유 커뮤니티**<br>• 문제 ID(`problem_id`) 태그, 좋아요/인기순 정렬/좋아요한 글, 팔로잉 피드, **LaTeX 수식 툴바·분할 실시간 미리보기**, **글·댓글 이미지 첨부 및 자동 정리 배치**, 신고·금칙어 차단·관리자 연동 | `board`, `board_like`,<br>`comment`, `community_image`,<br>`report`, `banned_word`            |
 
 ### 🚀 [Part B] Re:Solve 핵심 차별화 & AI 심화 기능 (F1316~F1317)
 
@@ -437,4 +438,4 @@ SSAFY 관통 프로젝트 기준 기획서의 요구사항(F1301~F1317)을 수�
 6. **📊 입체 학습 대시보드 & AI 주간 메타인지 학습 리포트**
    - 최근 16주 학습 잔디, **45종** 성취·영역·챌린지·아케이드·PRO 뱃지, 영역별 정답률 vs Vision 부분점수 밸런스를 한눈에 제공하고, 최근 N일(기본 7일) 풀이 통계와 반복 오답·뿌리 선수 개념을 분석해 주간 메타인지 리포트와 다음 주 3-Step 실천 루틴을 처방·아카이빙합니다.
 7. **💳 토스페이먼츠 학생 맞춤 멤버십(PRO) & AI 크레딧 쿼터 시스템**
-   - 핵심 학습 루프(문제은행·진단·트레일·아케이드·지식 그래프·오답 시험지 PDF)는 평생 무료 개방하고, API 원가가 발생하는 AI 3종에 매일 KST 무료 5회 + 영구 크레딧(공식 챌린지 보상 연동) + 기간제 PRO 무제한 패스를 연동해 실서비스 수준의 BM과 결제·영수증·환불 흐름을 구현했습니다.
+   - 핵심 학습 루프(문제은행·진단·트레일·아케이드·지식 그래프·오답 시험지 PDF)는 평생 무료 개방하고, API 원가가 발생하는 AI 3종에 `FOR UPDATE` 선차감·실패 환불 + 매일 KST 무료 5회 + 영구 크레딧(공식 챌린지 보상 연동) + 기간제 PRO 무제한 패스를 연동해 실서비스 수준의 BM과 결제·영수증·환불 흐름을 구현했습니다.

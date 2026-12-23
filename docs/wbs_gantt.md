@@ -1,4 +1,4 @@
-# 📅 Re:Solve WBS & Gantt Chart (`v1.4`)
+# 📅 Re:Solve WBS & Gantt Chart (`v1.5`)
 
 > **프로젝트명**: Re:Solve : 개념 역추적·AI 첨삭 수학 성장 플랫폼  
 > **전체 수행 기간**: `2026-11-24` ~ `2026-12-24` (사전 데이터·아키텍처 구축 + 공식 관통 기간 `12/11 ~ 12/24`, 최종 발표 `12/24` 약 8분)  
@@ -45,7 +45,8 @@ gantt
     AI gpt-5.4-mini · 수식 v2.4 · 아케이드:done, p5_2, 2026-12-20, 1d
     7차 전수 감사·개념 재매핑 정제(v2.5)  :done, p5_2b, 2026-12-21, 1d
     마이페이지 3탭 · 통합 관리자(010~012) :done, p5_2c, 2026-12-21, 1d
-    AWS EC2·Docker·GitLab 배포 · QA       :active, p5_3, 2026-12-21, 2d
+    AWS EC2·Docker·GitLab 배포 · QA       :done, p5_3, 2026-12-21, 2d
+    비밀번호 찾기·코드리뷰 17건·CI/문서동기화:done, p5_4, 2026-12-23, 1d
 
     section Phase 6. 발표 준비 · 최종 제출
     발표 자료(8분 14장 PPTX) 제작       :done, p6_1, 2026-12-21, 2d
@@ -80,8 +81,9 @@ gantt
 | **5.1**  | 챌린지·커뮤니티 | 챌린지 §15 UX(학습 직행·추천 템플릿·배너·완주 공유), 게시글 좋아요(`008`), 수식 툴바·분할 미리보기, 이미지 첨부(`009`) | `008`·`009` SQL, `MathToolbar.vue`, `ImageAttachButton.vue`, `community_image.md` | 김영효 | 12/15 ~ 12/19 |  완료   |
 | **5.2**  | QA · 정제 v2.4  | AI 1순위 `gpt-5.4-mini` 교체(Deprecated 대응), 6차 SQL 정제(`v2.4` 0건 통과), 아케이드 2종 고도화·연타 방지            | `config.py`, `clean_math_problems.sql (v2.4)`, `GeoTransform/SprintGame`          | 최경환 |     12/20     |  완료   |
 | **5.2b** | 7차 정제 v2.5   | 실화면 전수 감사 기반 개념 오매핑 153건 재매핑, `ORCA_KR` 오역·`S3`/`KMMLU`/`MMMLU` 수식 보정, 결손 29건 삭제(최종 1,918문항 · 0건 통과) | `clean_math_problems.sql (v2.5)`, 문서·PPT 전면 동기화                            | 최경환 |     12/21     |  완료   |
-| **5.2c** | 마이페이지·관리자| 마이페이지 3탭 개편(프로필·내 활동·계정)·탈퇴 비밀번호 본인 확인, 통합 관리자 콘솔(`F1318~F1336`: 신고·문제오류·공지 배너·금칙어·AI 호출 모니터링·활동 로그) | `010~012` SQL, `MyPageView` 3탭, 관리자 화면·API, `api_spec.md (v1.11)`            | 김영효 |     12/21     |  완료   |
-| **5.3**  | AWS 배포 · QA   | AWS 계정 생성 → EC2 인스턴스 → Docker 설치 → 프로젝트 배포 → GitLab 자동 배포(`deploy` 브랜치) 및 배포 환경 E2E 회귀 테스트 | 운영 배포 URL, Docker/GitLab CI 설정, 최종 QA 체크리스트                          | 김영효(배포) / 공동(QA) | 12/21 ~ 12/22 | 진행 중 |
-| **6.1**  | 발표 자료       | 최종 발표 자료(약 8분 분량 14장 PPTX) 제작 및 생성 스크립트 자동화, 시연 계정 및 대표 문제 세팅                         | `docs/ReSolve_Final_Presentation.pptx`, `docs/generate_presentation.py`, `demo_seed.sql` |  공동  | 12/21 ~ 12/22 |  완료   |
-| **6.2**  | 리허설 · 제출   | 로컬/실서버 통합 오류 테스트, 8분 발표 리허설(타임체크), 라이브 시연 백업 영상 녹화, 최종 저장소 마감                   | 최종 발표 자료, 시연 백업 영상                                                    |  공동  | 12/22 ~ 12/23 | 진행 중 |
+| **5.2c** | 마이페이지·관리자| 마이페이지 3탭 개편(프로필·내 활동·계정)·탈퇴 비밀번호 본인 확인, 통합 관리자 콘솔(`F1318~F1336`: 신고·문제오류·공지 배너·금칙어·AI 호출 모니터링·활동 로그) | `010~012` SQL, `MyPageView` 3탭, 관리자 화면·API, `api_spec.md`                   | 김영효 |     12/21     |  완료   |
+| **5.3**  | AWS 배포 · QA   | AWS 계정 생성 → EC2 인스턴스 → Docker 설치 → 프로젝트 배포 → GitLab 자동 배포(`deploy` 브랜치) 및 배포 환경 E2E 회귀 테스트 | 운영 배포 URL(`re-solve.duckdns.org`), Docker/GitLab CI 설정, 최종 QA 체크리스트  | 김영효(배포) / 공동(QA) | 12/21 ~ 12/22 |  완료   |
+| **5.4**  | 최종 보강·리뷰  | 비밀번호 찾기·브랜드 R 로고, 코드 리뷰 핵심 17건(보안·결제·선차감 쿼터·경합·Vision LaTeX), CI `/api/site-notice` 헬스체크·Compose 검증, `StudyAndProblemReviewTest`(총 72개 테스트 통과), 현직 교과서 편집자 검수·전체 문서 동기화 | `ExternalHttp`, `AiQuotaReservation`, `StudyAndProblemReviewTest`, `.gitlab-ci.yml`, `docker-compose.yml`, 전체 문서·PPT 최신화 |  공동  |     12/23     |  완료   |
+| **6.1**  | 발표 자료       | 최종 발표 자료(약 8분 분량 14장 PPTX) 제작 및 생성 스크립트 자동화, 시연 계정 및 대표 문제 세팅                         | `docs/ReSolve_Final_Presentation.pptx`, `docs/generate_presentation.py`, `demo_seed.sql` |  공동  | 12/21 ~ 12/23 |  완료   |
+| **6.2**  | 리허설 · 제출   | 실서버 통합 오류 테스트, 8분 발표 리허설(타임체크), 라이브 시연 백업 영상 녹화, 최종 저장소 마감                        | 최종 발표 자료, 시연 백업 영상                                                    |  공동  | 12/22 ~ 12/23 | 진행 중 |
 | **6.3**  | 최종 발표       | SSAFY 1학기 관통 프로젝트 최종 발표(약 8분) 및 질의응답                                                                 | 발표 완료                                                                         |  공동  |     12/24     |  예정   |
