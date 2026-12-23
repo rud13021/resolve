@@ -30,7 +30,7 @@
 | **학습 습관 챌린지**         | 5종 목표 유형(`SOLVE_COUNT`/`CORRECT_COUNT`/`STUDY_DAYS`/`WRONG_RESOLVE`/`STREAK_SOLVE`), 진행 원장 중복 방지, 브론즈~마스터 등급 사다리, **원클릭 추천 템플릿 칩 6종 · 배너 미리보기/기본 배너 · 바로 학습하러 가기 CTA · 완주 인증글 공유**, **공식 챌린지 `GOLD(+1)`·`완주(+2)` AI 크레딧 자동 적립**                                                        |
 | **입체 대시보드**            | **4개 세부 탭(`학습 요약 · 성취 뱃지 · AI 주간 리포트 · 내 학습 일지`)**, 누적/일일 목표, **최근 16주 학습 잔디**, **45종 성취·영역·챌린지·아케이드·PRO 뱃지 & 학습자 칭호(Lv.1~6)**, 영역 밸런스(정답률 vs Vision), 취약 개념 TOP 5 뿌리 역추적, 학습 일지 CRUD                                                                                                |
 | **결제 · 멤버십**            | **토스페이먼츠 SDK v2 연동**(학생 맞춤 PRO 7/30/90일 패스 & 영구 AI 크레딧 15/55회팩), 서버 금액 위변조 검증·`Idempotency-Key`·`FOR UPDATE` 락 승인, 헤더/대시보드 `PRO` 배지, 무료 5회 소진 모달(`402`), 결제 내역·영수증·결제 취소(혜택 회수)                                                                                                                 |
-| **소셜 · 마이페이지 · 커뮤니티 · 관리자** | 이메일/아이디 로그인·이메일 인증·Google OAuth·**탈퇴 시 비밀번호 본인 확인 & 탈퇴 계정 복구**, **마이페이지 3탭(프로필·내 활동[작성 글/댓글/참여 챌린지]·계정)**, **닉네임 회원 검색·맞팔로우 배지·댓글 즉시 팔로우·팔로잉 피드**, **커뮤니티 좋아요·인기순·LaTeX 수식 툴바 & 분할 미리보기·글(10장)/댓글(2장) 이미지 첨부(EXIF 보정·정리 배치)·신고/금칙어 차단**, **통합 관리자 콘솔(`F1318~F1336`: 회원 정지·신고 처리·문제 비활성/수정·서비스 공지 배너·금칙어·AI 호출 모니터링·활동 로그)**, **카카오톡 채널 1:1 상담** |
+| **소셜 · 마이페이지 · 커뮤니티 · 관리자** | 이메일/아이디 로그인·이메일 인증·비밀번호 찾기·Google OAuth·**탈퇴 시 비밀번호 본인 확인 & 탈퇴 계정 복구**, **마이페이지 3탭(프로필·내 활동[작성 글/댓글/참여 챌린지]·계정)**, **닉네임 회원 검색·맞팔로우 배지·댓글 즉시 팔로우·팔로잉 피드**, **커뮤니티 좋아요·인기순·LaTeX 수식 툴바 & 분할 미리보기·글(10장)/댓글(2장) 이미지 첨부(EXIF 보정·정리 배치)·신고/금칙어 차단**, **통합 관리자 콘솔(`F1318~F1336`: 회원 정지·신고 처리·문제 비활성/수정·서비스 공지 배너·금칙어·AI 호출 모니터링·활동 로그)**, **카카오톡 채널 1:1 상담** |
 
 ---
 
@@ -69,10 +69,10 @@ SSAFY 기본 기획의 AI 심화 요구사항(`F1316 ~ F1317`)을 수학 교육 
 ### 2. 서버 단 중계 & API 키 환경변수 격리 원칙
 
 - **프론트엔드 직접 호출 금지**: Vue 3(`:5173`)는 어떠한 LLM API 키도 보유하지 않으며, 항상 JWT 인증을 거쳐 Spring Boot(`:8080`)만 호출합니다.
-- **중앙 통제 파이프라인**: `Spring Boot (AiService)`가 **① 쿼터 확인(`402 AI_QUOTA_EXCEEDED`) → ② FastAPI(`:8000`) 중계 호출 → ③ 결과 저장 → ④ 성공 시에만 쿼터 1회 차감(`502` 실패 시 미차감) → ⑤ 호출 지표 기록**을 일괄 처리합니다.
+- **중앙 통제 파이프라인**: `Spring Boot (AiService)`가 **① `FOR UPDATE` 행 잠금 선차감(`402 AI_QUOTA_EXCEEDED`) → ② FastAPI(`:8000`) 중계 호출 → ③ 결과 저장 → ④ 실패 시 선차감 쿼터 자동 환불 → ⑤ 호출 지표 기록**을 일괄 처리합니다.
 - **환경변수·시크릿 분리 (Git 제외)**:
-  - `ai-server/.env`: `GMS_API_KEY` (1순위), `GEMINI_GATEWAY_KEY` (2순위), `GEMINI_API_KEY` (3순위), DB 접속 정보
-  - `backend/src/main/resources/application-secret.yml`: MySQL 계정, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, SMTP, `TOSS_SECRET_KEY`
+  - `ai-server/.env`: `ai-server/.env.example` 복사 후 `GMS_API_KEY` (1순위), `GEMINI_GATEWAY_KEY` (2순위), `GEMINI_API_KEY` (3순위), DB 접속 정보 입력
+  - `backend/src/main/resources/application-secret.yml`: `application-secret.yml.example` 복사 후 `spring.datasource.*`, `jwt.secret`(32바이트 이상), `app.google.client-id`, `spring.mail.*`, `app.toss.secret-key` 입력
   - `frontend/.env.local`: 공개 클라이언트 키(`VITE_TOSS_CLIENT_KEY`, `VITE_YOUTUBE_API_KEY`)만 제한 사용
 
 ### 3. AI 실사용 · 실패 · 쿼터 로그 테이블 연동
@@ -92,8 +92,8 @@ SSAFY 기본 기획의 AI 심화 요구사항(`F1316 ~ F1317`)을 수학 교육 
 | 검증 영역 | 실행 근거 및 런타임 관측 결과 | 상태 |
 | :--- | :--- | :--: |
 | **신규 DB 구축 & 7차 SQL 정제 (`v2.5`)** | `docs/schema.sql` 26개 테이블 클린 생성 → 개념 1,631 / 엣지 3,446 / 문제 **1,918건** · 확장 회귀 검증 **0건** | **PASS** |
-| **백엔드 · 프론트 자동화 검증** | `./gradlew test` (인증·마이페이지·커뮤니티·챌린지·결제·관리자 `010~012`·`AiCallRecorderTest`) · `npm run build` 통과 | **PASS** |
-| **AI 3중 폴백 & 쿼터 보호 (`v0.2.3`)** | 1순위 `gpt-5-mini 404` + 2순위 Gateway `503` 동시 장애 시 3순위 Gemini `200 OK` 무중단 응답, `gpt-5.4-mini` 승격 후 1순위 `200 OK` 복구, 무료 5회 소진 시 `402` 차단 | **PASS** |
+| **백엔드 · 프론트 자동화 검증** | `./gradlew test` (인증·비밀번호 찾기·마이페이지·커뮤니티·챌린지·결제·관리자 `010~012`·`AiCallRecorderTest`) · `npm run build` 통과 | **PASS** |
+| **AI 3중 폴백 & 쿼터 보호 (`v0.2.3`)** | 1순위 `gpt-5-mini 404` + 2순위 Gateway `503` 동시 장애 시 3순위 Gemini `200 OK` 무중단 응답, `gpt-5.4-mini` 승격 후 1순위 `200 OK` 복구, 행 잠금 선차감·실패 환불 및 무료 5회 소진 시 `402` 차단 | **PASS** |
 | **챌린지 동시성 & 공식 크레딧 보상** | 동일 문제 20건 병렬 제출(+1 보장), 정원 1자리 10명 경합(1성공/9 `409`), 교착 0건, HTTP 58/58, 공식 챌린지 `GOLD(+1)`/`완주(+2)` 크레딧 적립 확인 | **PASS** |
 | **토스 결제 · 커뮤니티 · 관리자** | 테스트 결제 승인(`approveNo: 00000000`) → `PRO` 즉시 반영, 금칙어 `400 BANNED_WORD_INCLUDED`, 신고·활동 로그(`admin_action_log`) 적재 확인 | **PASS** |
 
@@ -106,7 +106,7 @@ SSAFY 기본 기획의 AI 심화 요구사항(`F1316 ~ F1317`)을 수학 교육 
 | **NF1301** | 사용자 편의성 (UX · 입력 보조 · 오류 안내) | • **학습·커뮤니티 UX**: `MathToolbar.vue` (LaTeX 수식 툴바·분할 미리보기), `HandwritingPad.vue` (웹 손글씨 연습장), `AppToast.vue` (실시간 진행·등급·보상 토스트), AI 3단계 스켈레톤 로딩, `utils/error.js` 필드별 오류 표시, `KakaoChatButton.vue` (1:1 상담) |
 | **NF1302** | 가용성 (반응형 웹 · 크로스 디바이스) | • **Viewport**: `frontend/index.html` (`width=device-width, initial-scale=1.0`)<br>• **Media Query & 유연 레이아웃**: `AppHeader.vue` (`@media (max-width: 1040px)`, `@media (max-width: 900px)` 하단 고정 5탭 바 + 슬라이드 드로어 전환), `HomeView.vue` (`@media (max-width: 980px)`, `(max-width: 720px)` Grid 반응형), `PricingView.vue` (`960px`/`640px`), `ProblemListView.vue` (`820px`/`640px`), `assets/main.css` (`word-break: keep-all`, 버튼 줄바꿈 방지), `KakaoChatButton.vue` (모바일 하단 탭바 회피·`@media print` 숨김) |
 | **NF1303** | 응답성 (성능 최적화 · 비동기 · 모니터링) | • **DB·서버**: `docs/schema.sql` 복합 인덱스(`idx_problem_filter`, `idx_detail_member_wrong`, `idx_detail_member_solved`, `idx_cp_member_status`, `idx_board_type_created`), `study_log_detail.member_id` 역정규화, `PageResponse` 서버 페이징, `ORDER BY RAND()` 배제, FastAPI `asyncio.to_thread()` DB 격리 + `AsyncOpenAI`/`httpx` 비동기 호출<br>• **프론트·관측성**: `router/index.js` 라우트 Lazy-Loading, 손글씨 사진 2000px 클라이언트 리사이즈/압축, `localStorage` 개념 영상 캐싱, `ai_call_log.latency_ms` 응답시간(평균·P95) 관리자 실시간 모니터링 |
-| **NF1304** | 정확성 (채점 정규화 · 동시성 · 무결성) | • **채점·데이터**: `AnswerGrader` 수식/분수/동의어 정규화, `clean_math_problems.sql` 7차 정제(`v2.5`, 1,918문항 확장 회귀 검증 0건)<br>• **동시성·무결성**: 챌린지 진행 원장 `UNIQUE(participant_id, unit_key)` + `INSERT IGNORE` + 행 잠금 순서 통일(병렬 20건 교착 0건), 토스 결제 `SELECT ... FOR UPDATE` + 금액 검증 + `Idempotency-Key` |
+| **NF1304** | 정확성 (채점 정규화 · 동시성 · 무결성) | • **채점·데이터**: `AnswerGrader` 수식/분수/동의어 정규화, `clean_math_problems.sql` 7차 정제(`v2.5`, 1,918문항 확장 회귀 검증 0건)<br>• **동시성·무결성**: 챌린지 진행 원장 `UNIQUE(participant_id, unit_key)` + `INSERT IGNORE` + 행 잠금 순서 통일(병렬 20건 교착 0건), AI 쿼터 `FOR UPDATE` 선차감·실패 환불, 토스 결제 `SELECT ... FOR UPDATE` + 금액 검증 + `Idempotency-Key` |
 
 ---
 
@@ -123,7 +123,7 @@ resolve/
  │    ├── fix_data_bugs.py              # 2차 전수 무결성 보정 스크립트
  │    ├── load_csv_to_mysql.py          # MySQL 8.4 3NF 기준 CSV 일괄 적재 스크립트
  │    ├── sql/
- │    │    └── clean_math_problems.sql  # 3~7차 SQL 일괄 정제 스크립트 (v2.5 멱등 실행, 최종 1,918문항 · 0건 회귀 검증)
+ │    │    └── clean_math_problems.sql  # 3~7차 SQL 일괄 정제 스크립트 (v2.5, 최종 1,918문항 · 0건 회귀 검증)
  │    └── output_csv/                   # 정제 마스터 CSV 3종 (개념 1,631 · 엣지 3,446 · 문제 1,976)
  └── docs/
       ├── requirements_spec.md          # 요구사항 정의서 (v1.3)
@@ -131,8 +131,8 @@ resolve/
       ├── wbs_gantt.md                  # WBS & Gantt Chart (v1.4)
       ├── screen_design.md              # 화면 설계서 (v1.4)
       ├── db_design_guide.md            # ERD(26개 테이블), 테이블 명세, 로컬 DB 세팅 가이드 (v2.7)
-      ├── api_spec.md                   # 전체 REST API 명세서 (v1.12 · F1318~F1336 반영)
-      ├── ai_utilization_guide.md       # AI 활용 · 3중 폴백 & 프롬프트 엔지니어링 가이드 (v1.3)
+      ├── api_spec.md                   # 전체 REST API 명세서 (v1.13 · F1318~F1336 반영)
+      ├── ai_utilization_guide.md       # AI 활용 · 3중 폴백 & 프롬프트 엔지니어링 가이드 (v1.4)
       ├── data_pipeline_guide.md        # 데이터 파이프라인 · 정제 히스토리 & 아키텍처 가이드 (v2.5)
       ├── qa_e2e_report.md              # 통합 검증 & E2E 테스트 리포트 (v1.3)
       ├── challenge_design.md           # 학습 습관 챌린지 상세 설계서 (진행 원장 · 등급 · 연속 기록 · §15 피드백)
@@ -151,7 +151,7 @@ resolve/
 | 팀원       | 담당 영역                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **최경환** | 데이터 수집·7차 정제(`v2.5`) 파이프라인 & 지식 그래프 구축 · DB 설계 · FastAPI AI 서버(3중 폴백/`gpt-5.4-mini` RAG 튜터/`gemini-3.5-flash` Vision 채점/주간 리포트) · 문제은행/3분 진단/개념 트레일/수학 사고력 아케이드 5종/학습 기록/웹 손글씨 연습장/오답 클리닉(시험지 PDF)/인터랙티브 지식 그래프 & 개념 영상/입체 대시보드(잔디·45종 뱃지)/토스페이먼츠 결제·PRO 멤버십·공식 챌린지 AI 크레딧 보상/카카오톡 상담 연동                                     |
-| **김영효** | 회원·JWT 인증(아이디/이메일 인증/Google OAuth/탈퇴 비밀번호 본인 확인·복구)·마이페이지 3탭 개편(프로필·내 활동·계정)·팔로우(회원 검색·맞팔로우·댓글 팔로우·팔로잉 피드) · 수학 질문방 커뮤니티(게시글/댓글·좋아요/인기순·LaTeX 수식 툴바/분할 미리보기·이미지 업로드/정리 배치·신고/금칙어) · 학습 습관 챌린지(5종 목표·진행 원장·등급·연속 풀기·출석 달력·추천 템플릿·학습 직행·완주 공유·공통 토스트) · 통합 관리자 콘솔(`F1318~F1336`: 회원 정지·신고·문제오류·공지 배너·금칙어·AI 호출 모니터링·활동 로그, `010~012`) · AWS EC2·Docker·GitLab 자동 배포 · 공통 인프라(`http.js`, `MathContent`, `AppPagination`, 레이아웃) |
+| **김영효** | 회원·JWT 인증(아이디/이메일 인증/비밀번호 찾기/Google OAuth/탈퇴 비밀번호 본인 확인·복구)·마이페이지 3탭 개편(프로필·내 활동·계정)·팔로우(회원 검색·맞팔로우·댓글 팔로우·팔로잉 피드) · 수학 질문방 커뮤니티(게시글/댓글·좋아요/인기순·LaTeX 수식 툴바/분할 미리보기·이미지 업로드/정리 배치·신고/금칙어) · 학습 습관 챌린지(5종 목표·진행 원장·등급·연속 풀기·출석 달력·추천 템플릿·학습 직행·완주 공유·공통 토스트) · 통합 관리자 콘솔(`F1318~F1336`: 회원 정지·신고·문제오류·공지 배너·금칙어·AI 호출 모니터링·활동 로그, `010~012`) · AWS EC2·Docker·GitLab 자동 배포 · 공통 인프라(`http.js`, `MathContent`, `AppPagination`, 레이아웃) |
 
 ---
 
@@ -168,13 +168,14 @@ resolve/
    ```
 3. SQL 일괄 정제 및 추가 마이그레이션 실행:
    - `data_pipeline/sql/clean_math_problems.sql` 전체 실행 _(최종 검증 `v2.5`: 개념 1,631 / 엣지 3,446 / 문제 1,918 · 회귀 검증 0건)_
-   - 기존 DB 업데이트 시 미적용 마이그레이션만 `004_admin.sql` ~ `012_site_notice_banned_word.sql` 순서대로 실행 (모두 멱등 SQL, 통합 `schema.sql`로 신규 구축 시 생략 가능)
+   - 기존 DB 업데이트 시 미적용 마이그레이션만 `004_admin.sql` ~ `012_site_notice_banned_word.sql` 순서대로 실행 (`004`·`010`은 1회만 실행, 나머지는 멱등 SQL · 통합 `schema.sql`로 신규 구축 시 생략 가능)
 
 ### 2. AI 서버 실행 (FastAPI · `http://localhost:8000`)
 
-`ai-server/.env`에 DB 접속 정보 및 `GMS_API_KEY`(기본 텍스트 모델 `gpt-5.4-mini`, 선택 폴백: `GEMINI_GATEWAY_KEY`, `GEMINI_API_KEY`)를 설정한 뒤 실행합니다.
+예시 파일을 복사해 `ai-server/.env`를 만든 뒤 DB 접속 정보 및 `GMS_API_KEY`(기본 텍스트 모델 `gpt-5.4-mini`, 선택 폴백: `GEMINI_GATEWAY_KEY`, `GEMINI_API_KEY`)를 설정합니다.
 
 ```bash
+cp ai-server/.env.example ai-server/.env
 cd ai-server
 pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --port 8000
@@ -182,14 +183,17 @@ python -m uvicorn app.main:app --reload --port 8000
 
 ### 3. 백엔드 실행 (Spring Boot · `http://localhost:8080`)
 
-`backend/src/main/resources/application-secret.yml`(Git 제외)에 MySQL 계정, JWT 시크릿, Google Client ID, SMTP 메일 설정, 토스페이먼츠 시크릿 키(`app.toss.secret-key`)를 입력한 뒤 실행합니다. _(Gradle Toolchain은 **JDK 21**을 요구합니다.)_
+예시 파일을 복사해 `backend/src/main/resources/application-secret.yml`(Git 제외)을 만든 뒤 필수(`spring.datasource.username`, `spring.datasource.password`, `jwt.secret` 32바이트 이상), 이메일 가입·비밀번호 찾기용(`spring.mail.*`), 선택(`app.google.client-id`, `app.toss.secret-key`) 값을 입력합니다. _(Gradle Toolchain은 **JDK 21**을 요구합니다.)_
 
 ```bash
+cp backend/src/main/resources/application-secret.yml.example backend/src/main/resources/application-secret.yml
 cd backend
 ./gradlew bootRun
 ```
 
 ### 4. 프론트엔드 실행 (Vue 3 · `http://localhost:5173`)
+
+_(Node.js 22.18 이상 22.x 또는 24.12 이상 권장 — `frontend/package.json` `engines` 기준)_
 
 ```bash
 cd frontend
@@ -209,14 +213,14 @@ npm run dev
 
 ### 최경환
 
-1. **"AI 성능보다 데이터 품질이 서비스의 신뢰도를 결정한다"**  
-   4개 이기종 데이터셋(AI Hub·KMMLU·Orca-Math·MMMLU)을 합쳐 2,010문항을 적재한 뒤 실화면과 AI 튜터로 검수하며 수열의 `a22`($a_{22}$ vs $a_2^2$), 3차원 좌표 오타, `<p>`·`x<b$` HTML 태그 오인, 대학수학 평문 ASCII 수식(`sqrt()`, `^`, `_`) 및 화폐 `$` 충돌, 외부 데이터셋 TF-IDF 개념 오매핑 153건 및 수식 증발 문항 29건 등 수학 도메인 특유의 예외를 마주했습니다. **`SELECT` 전수 탐지 → 수학적 검산 → 멱등 SQL 보정(`v2.0 → v2.5`) → 0건 회귀 검증** 사이클을 반복하며 데이터 엔지니어링의 핵심은 예외를 끝까지 파고드는 검증 집요함임을 체감했습니다.
-2. **"환각은 프롬프트 문장 몇 줄이 아니라 아키텍처와 가드레일로 줄여야 한다"**  
-   MySQL `WITH RECURSIVE`로 정확한 교육과정 선수 개념 트리를 추출해 RAG 컨텍스트로 주입하고, 텍스트 추론(`gpt-5.4-mini`)과 손글씨 Vision(`gemini-3.5-flash`)의 역할을 분리한 뒤 독립 검산 우선·JSON/LaTeX 복구 파서·3중 프로바이더 자동 폴백(`GMS → 공용 Gateway → Gemini API`)까지 구축했습니다. 특히 QA 중 `gpt-5-mini` 지원 종료(`404`)와 공용 Gateway `503` 장애가 동시에 발생했을 때 3중 폴백으로 서비스가 무중단 동작하는 것을 직접 확인하며 실서비스 수준 AI 파이프라인의 가치를 체감했습니다.
-3. **"학생의 학습 동선 끝까지 고민하는 UX와 지속 가능한 비즈니스 모델"**  
-   웹 손글씨 연습장, 지식 그래프 개념 영상, A4 오답 시험지 PDF, 개념 트레일 연계 수학 아케이드 5종, 16주 잔디·45종 성취 뱃지에 더해 일일 무료 5회 + 토스페이먼츠 PRO/크레딧 결제와 공식 챌린지 AI 크레딧 보상까지 연결하며 '기능 모음'이 아니라 '하나의 서비스'를 설계하는 시야를 얻었습니다.
-4. **"문서 동기화와 명확한 계약이 2인 풀스택 협업의 속도를 만든다"**  
-   `api_spec.md`, `db_design_guide.md`, 독립 마이그레이션 SQL(`004~012`)을 변경 시점마다 최신화해 4개 기술 계층을 2인이 충돌 없이 빠르게 통합할 수 있었습니다.
+1. **"데이터 적재·정제의 중요성과 대학 수학 개념 연결에 대한 아쉬움"**  
+   4개 이기종 데이터셋(AI Hub·KMMLU·Orca-Math·MMMLU)을 합쳐 2,010문항을 적재한 뒤 실화면과 AI 튜터로 검수하며 수열의 `a22`($a_{22}$ vs $a_2^2$), `<p>`·`x<b$` HTML 태그 오인, 대학수학 평문 ASCII 수식(`sqrt()`, `^`, `_`), 외부 데이터셋 TF-IDF 개념 오매핑 153건과 수식 증발 문항 29건 등 수학 도메인 특유의 예외를 끝까지 파고들어 7차 정제(`v2.5`)를 마쳤습니다. 고등학교 공통수학2·미적분1 교과서 편집자분께 검수 피드백을 받아 해설 퀄리티와 수학적 표현 오류가 크지 않음을 확인한 점은 큰 보람이었지만, **대학 수학 공식 개념 트리 데이터를 찾지 못해 대학 개념이 중·고등 지식 그래프처럼 완전히 이어지지 못한 점**이 가장 아쉬웠고 서비스 신뢰도의 출발점이 결국 탄탄한 데이터 적재·정제임을 깊이 깨달았습니다.
+2. **"환각은 프롬프트 몇 줄이 아니라 RAG 파이프라인과 가드레일로 제어해야 한다"**  
+   MySQL `WITH RECURSIVE`로 교육과정 선수 개념 트리를 결정론적으로 추출해 RAG 컨텍스트로 주입하고, 텍스트 추론(`gpt-5.4-mini`)과 손글씨 Vision(`gemini-3.5-flash`)의 역할을 분리한 뒤 독립 검산 가드레일·JSON/LaTeX 복구 파서·3중 프로바이더 자동 폴백(`GMS → 공용 Gateway → Gemini API`)과 단계별 타임아웃 예약까지 구축했습니다. 특히 QA 중 `gpt-5-mini` 지원 종료(`404`)와 공용 Gateway `503` 장애가 동시에 발생했을 때 3중 폴백으로 서비스가 무중단 동작하는 것을 직접 확인하며 실서비스 수준 AI 파이프라인의 가치를 체감했습니다.
+3. **"다양한 레퍼런스 탐색과 실제 서비스 수준의 UI/프론트엔드 완성도 고민"**  
+   웹 손글씨 연습장, 지식 그래프 개념 영상, A4 오답 시험지 PDF, 개념 트레일 연계 수학 아케이드 5종, 16주 잔디·45종 성취 뱃지, 토스페이먼츠 PRO/크레딧 결제까지 구현하면서, 단순히 기능이 동작하는 수준을 넘어 **다양한 실제 서비스들의 UI 구성과 레퍼런스를 폭넓게 참고하고 "어떻게 하면 프론트엔드를 더 직관적이고 완성도 높아 보이게 만들 수 있을까"를 깊게 고민하는 과정**이 사용자 몰입도와 서비스 첫인상을 크게 좌우한다는 점을 절실히 느꼈습니다.
+4. **"정량적 피드백 지표의 가치와 명확한 협업 계약"**  
+   `api_spec.md`, `db_design_guide.md`, 독립 마이그레이션 SQL(`004~012`)을 변경 시점마다 동기화해 4개 기술 계층을 2인이 충돌 없이 빠르게 통합할 수 있었습니다. 이번 현직 교과서 편집자 피드백에 더해, 앞으로는 **실제 사용자 피드백과 설문조사를 통해 정량적 지표(만족도·오답 극복률 등)를 확보하고 개선 근거로 녹여낸다면** 서비스의 완성도와 설득력이 한층 더 높아질 것이라는 배움을 얻었습니다.
 
 ### 김영효
 
