@@ -28,13 +28,13 @@ services:
       DB_HOST: mysql
       DB_PORT: 3306
       DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 를 .env 에 넣으세요}
       DB_NAME: ${DB_NAME}
       GMS_API_KEY: ${GMS_API_KEY}
-      GMS_BASE_URL: ${GMS_BASE_URL}
-      GMS_GEMINI_BASE_URL: ${GMS_GEMINI_BASE_URL}
-      GMS_TEXT_MODEL: ${GMS_TEXT_MODEL}
-      GMS_VISION_MODEL: ${GMS_VISION_MODEL}
+      GMS_BASE_URL: ${GMS_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}
+      GMS_GEMINI_BASE_URL: ${GMS_GEMINI_BASE_URL:-https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com/v1beta}
+      GMS_TEXT_MODEL: ${GMS_TEXT_MODEL:-gpt-5.4-mini}
+      GMS_VISION_MODEL: ${GMS_VISION_MODEL:-gemini-3.5-flash}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GEMINI_GATEWAY_KEY: ${GEMINI_GATEWAY_KEY}
       TZ: Asia/Seoul
@@ -49,7 +49,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${DB_NAME}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: ${DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 을 .env 에 넣으세요}
       JWT_ACCESSTOKENEXPIRATIONMS: ${JWT_ACCESS_TOKEN_EXPIRATION_MS}
       APP_AISERVER_BASEURL: http://ai-server:8000
       APP_CORS_ALLOWEDORIGINS: ${PUBLIC_URL}
