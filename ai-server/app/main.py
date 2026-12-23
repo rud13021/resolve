@@ -11,7 +11,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from app.core.db import (
     fetch_problem_and_prereqs,
-    fetch_recommended_problems,
     fetch_weekly_study_summary,
 )
 from app.core.llm_client import call_llm, close_llm_clients
@@ -62,17 +61,21 @@ class WeeklyReportRequest(BaseModel):
 
 
 _LATEX_COLLISION_RE = re.compile(
-    r'(?<!\\)\\(times|text|theta|tan|to|tau|triangle|frac|forall|beta|binom|begin|bar|big|right|rho|neq|ne|nabla|nu|not)\b'
+    r"(?<!\\)\\(?="
+    r"[bfrt][A-Za-z]"
+    r"|u(?![0-9A-Fa-f]{4})"
+    r"|n(?:abla|eq|e|otin|ot|u)(?![A-Za-z])"
+    r")"
 )
 _NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def _extract_json_block(text: str) -> dict | None:
-    """LLM 응답에서 JSON 추출 + LaTeX 이스케이프 충돌(\times, \frac 등) 자동 복구"""
+    """LLM 응답에서 JSON 추출 + LaTeX 이스케이프 충돌(\rightarrow, \theta_1 등) 자동 복구"""
     cleaned = text.strip()
     fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
     candidate = fenced.group(1) if fenced else cleaned
-    candidate = _LATEX_COLLISION_RE.sub(r'\\\\\1', candidate)
+    candidate = _LATEX_COLLISION_RE.sub(r"\\\\", candidate)
 
     for attempt in range(2):
         target = candidate if attempt == 0 else re.sub(r'(?<!\\)\\(?!["\\/bfnrtu])', r'\\\\', candidate)
@@ -113,33 +116,9 @@ async def health_check():
     return {"status": "ok", "service": "resolve-ai-server", "version": "0.2.3"}
 
 
-# ============================================================================
-# 1. 쌍둥이 & 징검다리 문제 추천 API
-# ============================================================================
-@app.get("/api/ai/recommend/{problem_id}")
-async def recommend_problems(problem_id: int):
-    problem, prereqs = await asyncio.to_thread(fetch_problem_and_prereqs, problem_id)
-    if not problem:
-        raise HTTPException(status_code=404, detail="문제를 찾을 수 없습니다.")
-
-    prereq_ids = [c["concept_id"] for c in prereqs if c["depth"] >= 1]
-    twins, stepping_stones = await asyncio.to_thread(
-        fetch_recommended_problems,
-        problem_id=problem_id,
-        concept_id=problem["concept_id"],
-        prereq_ids=prereq_ids,
-    )
-    return {
-        "problem_id": problem_id,
-        "core_concept": {"concept_id": problem["concept_id"], "name": problem["concept_name"]},
-        "prerequisite_tree": prereqs,
-        "twin_problems": twins,
-        "stepping_stone_problems": stepping_stones,
-    }
-
 
 # ============================================================================
-# 2. 선수 개념 역추적 RAG 튜터 API
+# 1. 선수 개념 역추적 RAG 튜터 API
 # ============================================================================
 @app.post("/api/ai/tutor/diagnose")
 async def rag_tutor_diagnose(req: TutorRequest):

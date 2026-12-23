@@ -160,7 +160,14 @@ function applyRouteTabQuery({ scroll = false } = {}) {
   }
 }
 
+// 문제가 바뀔 때마다 1씩 늘린다. 요청을 보낼 때의 값과 다르면 늦게 온 응답이다.
+let problemSeq = 0
+
 function resetLocalState() {
+  problemSeq += 1
+  submitting.value = false
+  tutorLoading.value = false
+  visionLoading.value = false
   stopStageTimers()
   activeTab.value = 'concepts'
   submittedAnswer.value = ''
@@ -188,12 +195,14 @@ async function loadProblemData() {
   loading.value = true
   errorMessage.value = ''
   resetLocalState()
+  const seq = problemSeq // resetLocalState() 가 값을 늘린 뒤에 잡는다
   try {
     const [probRes, conceptRes, recRes] = await Promise.all([
       getProblem(problemId.value, false),
       getProblemConcepts(problemId.value),
       getProblemRecommend(problemId.value),
     ])
+    if (seq !== problemSeq) return
     problem.value = probRes.data
     concepts.value = conceptRes.data ?? []
     recommend.value = recRes.data ?? { twinProblems: [], steppingStoneProblems: [] }
@@ -203,18 +212,23 @@ async function loadProblemData() {
       loadHistory()
     }
   } catch (error) {
+    if (seq !== problemSeq) return
     errorMessage.value = getErrorMessage(error, '문제를 불러오지 못했어요.')
   } finally {
-    loading.value = false
-    if (problem.value) {
-      applyRouteTabQuery({ scroll: true })
+    if (seq === problemSeq) {
+      loading.value = false
+      if (problem.value) {
+        applyRouteTabQuery({ scroll: true })
+      }
     }
   }
 }
 
 async function loadHistory() {
+  const seq = problemSeq
   try {
     const { data } = await getCoachingLogs({ problemId: problemId.value, page: 0, size: 10 })
+    if (seq !== problemSeq) return
     coachingHistory.value = data.content ?? []
   } catch {
     // 이력 조회 실패는 화면 흐름을 막지 않음
@@ -229,15 +243,16 @@ async function handleSubmit() {
     return
   }
 
+  const seq = problemSeq
+  const targetProblemId = problemId.value
   submitting.value = true
   try {
     const { data } = await submitProblem({
-      problemId: problemId.value,
+      problemId: targetProblemId,
       submittedAnswer: answer,
       solvedSeconds: elapsedSeconds.value,
       addToWrongNote: addToWrongNote.value,
     })
-    submitResult.value = data
     notifyChallengeUpdates(data.challengeUpdates)
 
     const hasChallengeMilestone = (data?.challengeUpdates ?? []).some(
@@ -253,13 +268,19 @@ async function handleSubmit() {
       }
     }
 
+    if (seq !== problemSeq) return
+    submitResult.value = data
     stopTimer()
-    const conceptRes = await getProblemConcepts(problemId.value)
+    const conceptRes = await getProblemConcepts(targetProblemId)
+    if (seq !== problemSeq) return
     concepts.value = conceptRes.data ?? []
   } catch (error) {
+    if (seq !== problemSeq) return
     submitError.value = getErrorMessage(error, '채점 요청에 실패했어요.')
   } finally {
-    submitting.value = false
+    if (seq === problemSeq) {
+      submitting.value = false
+    }
   }
 }
 
@@ -269,6 +290,7 @@ async function handleAskTutor() {
     membership.openUpgradeModal()
     return
   }
+  const seq = problemSeq
   tutorLoading.value = true
   tutorStageIdx.value = 0
   if (tutorStageTimer !== null) window.clearInterval(tutorStageTimer)
@@ -285,10 +307,12 @@ async function handleAskTutor() {
       submittedAnswer: submitResult.value?.submittedAnswer || submittedAnswer.value.trim() || null,
       studentQuestion: tutorQuestion.value.trim() || null,
     })
+    membership.fetchStatus() // 횟수는 이미 차감됐으므로 화면과 상관없이 갱신한다
+    if (seq !== problemSeq) return
     tutorResult.value = data
     loadHistory()
-    membership.fetchStatus()
   } catch (error) {
+    if (seq !== problemSeq) return
     if (isQuotaExceededError(error)) {
       membership.fetchStatus()
       membership.openUpgradeModal(getErrorMessage(error))
@@ -296,10 +320,12 @@ async function handleAskTutor() {
     }
     tutorError.value = getErrorMessage(error, 'AI 튜터 진단에 실패했어요. 잠시 후 다시 시도해 주세요.')
   } finally {
-    tutorLoading.value = false
-    if (tutorStageTimer !== null) {
-      window.clearInterval(tutorStageTimer)
-      tutorStageTimer = null
+    if (seq === problemSeq) {
+      tutorLoading.value = false
+      if (tutorStageTimer !== null) {
+        window.clearInterval(tutorStageTimer)
+        tutorStageTimer = null
+      }
     }
   }
 }
@@ -390,24 +416,31 @@ async function prepareUploadImage(file, degrees) {
 }
 
 async function handleVisionGrade() {
+  const seq = problemSeq
+  const targetProblemId = problemId.value
+  const mode = visionInputMode.value
+  const selectedFile = visionFile.value
+  const rotation = visionRotation.value
+  const detailId = submitResult.value?.detailId ?? null
+  const answerText = visionAnswer.value.trim() || submittedAnswer.value.trim() || undefined
+
   visionError.value = ''
   if (membership.loaded && !membership.canUseAi) {
     membership.openUpgradeModal()
     return
   }
-  let uploadImage = null
 
-  if (visionInputMode.value === 'pad') {
-    uploadImage = await handwritingPadRef.value?.exportImageFile(`solve-${problemId.value}.png`)
+  let uploadImage = null
+  if (mode === 'pad') {
+    uploadImage = await handwritingPadRef.value?.exportImageFile(`solve-${targetProblemId}.png`)
+    if (seq !== problemSeq) return
     if (!uploadImage) {
       visionError.value = '웹 연습장에 풀이 과정을 먼저 작성해 주세요.'
       return
     }
-  } else {
-    if (!visionFile.value) {
-      visionError.value = '손글씨 풀이 사진을 먼저 선택해 주세요.'
-      return
-    }
+  } else if (!selectedFile) {
+    visionError.value = '손글씨 풀이 사진을 먼저 선택해 주세요.'
+    return
   }
 
   visionLoading.value = true
@@ -420,19 +453,22 @@ async function handleVisionGrade() {
   }, 4200)
 
   try {
-    if (visionInputMode.value === 'upload') {
-      uploadImage = await prepareUploadImage(visionFile.value, visionRotation.value)
+    if (mode === 'upload') {
+      uploadImage = await prepareUploadImage(selectedFile, rotation)
+      if (seq !== problemSeq) return
     }
     const { data } = await requestVisionGrade({
-      problemId: problemId.value,
+      problemId: targetProblemId,
       image: uploadImage,
-      detailId: submitResult.value?.detailId ?? null,
-      submittedAnswer: visionAnswer.value.trim() || submittedAnswer.value.trim() || undefined,
+      detailId,
+      submittedAnswer: answerText,
     })
+    membership.fetchStatus() // 횟수는 이미 차감됐으므로 화면과 상관없이 갱신한다
+    if (seq !== problemSeq) return
     visionResult.value = data
     loadHistory()
-    membership.fetchStatus()
   } catch (error) {
+    if (seq !== problemSeq) return
     if (isQuotaExceededError(error)) {
       membership.fetchStatus()
       membership.openUpgradeModal(getErrorMessage(error))
@@ -440,10 +476,12 @@ async function handleVisionGrade() {
     }
     visionError.value = getErrorMessage(error, '손글씨 Vision 채점에 실패했어요.')
   } finally {
-    visionLoading.value = false
-    if (visionStageTimer !== null) {
-      window.clearInterval(visionStageTimer)
-      visionStageTimer = null
+    if (seq === problemSeq) {
+      visionLoading.value = false
+      if (visionStageTimer !== null) {
+        window.clearInterval(visionStageTimer)
+        visionStageTimer = null
+      }
     }
   }
 }

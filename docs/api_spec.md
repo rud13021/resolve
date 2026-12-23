@@ -1,7 +1,7 @@
-# 📡 Re:Solve 전체 REST API 명세서 (`v1.12`)
+# 📡 Re:Solve 전체 REST API 명세서 (`v1.13`)
 
 > **문서 목적**: Frontend(`Vue 3`), Backend(`Spring Boot + MyBatis`), AI Server(`Python FastAPI`) 간 실제 구현 기준 통신 계약서입니다.  
-> **관련 문서**: `docs/db_design_guide.md` (`v2.7`), `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.5`), `docs/ai_utilization_guide.md` (`v1.3`), `docs/design/community_image.md`
+> **관련 문서**: `docs/db_design_guide.md` (`v2.7`), `docs/schema.sql`, `docs/data_pipeline_guide.md` (`v2.5`), `docs/ai_utilization_guide.md` (`v1.4`), `docs/design/community_image.md`
 
 ---
 
@@ -17,7 +17,7 @@
 
 - **인증 헤더**: 로그인 이후 모든 인증 필요 API는 HTTP 헤더에 JWT 토큰을 포함합니다.
   - `Authorization: Bearer <accessToken>`
-- **프론트 → AI 호출 원칙**: 프론트엔드는 **항상 Spring Boot(`8080`)만 호출**합니다. Spring Boot가 쿼터를 확인한 뒤 `RestClient`로 FastAPI(`8000`)를 호출해 결과를 `ai_coaching_log` / `ai_weekly_report` 테이블에 저장하고, 호출 성공·실패·응답시간 지표를 `ai_call_log`에 기록한 뒤 반환합니다.
+- **프론트 → AI 호출 원칙**: 프론트엔드는 **항상 Spring Boot(`8080`)만 호출**합니다. Spring Boot가 `FOR UPDATE` 행 잠금으로 쿼터를 1회 선차감(예약)한 뒤 `RestClient`로 FastAPI(`8000`)를 호출해 결과를 `ai_coaching_log` / `ai_weekly_report` 테이블에 저장하고, 호출·저장 실패 시 선차감한 쿼터를 자동 환불하며, 호출 성공·실패·응답시간 지표를 `ai_call_log`에 기록한 뒤 반환합니다.
 - **개발 환경 모바일 접속 & 프록시 (`vite.config.js`, `http.js`)**:
   - `vite dev` 환경에서는 Axios `baseURL`을 상대 경로(`''`)로 두고 Vite `/api` 프록시(`Origin: http://localhost:5173` 보정)를 통해 Spring Boot(`8080`)로 전달합니다.
   - 같은 Wi-Fi의 내부 IP(`http://192.168.x.x:5173`) 또는 외부망(강의실)에서 `cloudflared tunnel --url http://localhost:5173` HTTPS 임시 터널(`allowedHosts: true`)로 스마트폰 로그인 및 카메라 촬영 테스트가 가능합니다.
@@ -27,7 +27,7 @@
   // 성공
   { "success": true, "data": { ... }, "message": "요청이 처리되었습니다." }
 
-  // 실패 (400 / 401 / 402 / 403 / 404 / 409 / 413 / 429 / 500 / 502 / 503)
+  // 실패 (400 / 401 / 402 / 403 / 404 / 409 / 413 / 429 / 500 / 502 / 503 / 504)
   { "success": false, "data": null, "message": "오류 사유 메시지" }
 
   // 실패 — 특정 입력 필드의 오류 (검증 실패 400 · 중복 409 등)
@@ -108,7 +108,7 @@
 | `GET`  | `/api/problems`                       |  X   | 문제 목록 필터 조회 + 페이징<br>Query: `?school=&grade=&category=&difficulty=&problemType=&conceptId=&keyword=&page=0&size=20`           |
 | `GET`  | `/api/problems/filters`               |  X   | 문제 필터 선택지 메타데이터 (`schools`, `categories`, `difficulties`, `problemTypes`)                                                    |
 | `GET`  | `/api/problems/diagnostic`            | 선택 | **3분 빠른 개념 진단 (5문항)**: `?school=` 또는 로그인 회원 학교급 기준으로 영역별 5문항 추출                                            |
-| `GET`  | `/api/problems/{problemId}`           |  X   | 문제 상세 조회 (`?includeAnswer=false` 기본 — 제출 전 정답/모범 해설 숨김)                                                               |
+| `GET`  | `/api/problems/{problemId}`           | 선택 | 문제 상세 조회 (`?includeAnswer=false` 기본 — `includeAnswer=true`라도 **해당 문제를 한 번 이상 제출한 기록이 있는 로그인 회원에게만** 서버에서 정답/모범 해설 반환) |
 | `GET`  | `/api/problems/{problemId}/concepts`  | 선택 | **선수 개념 구멍 지도**: 핵심 개념(`depth=0`)~선수 개념(`depth=1~3`) 트리 + 로그인 시 회원의 개념별 풀이/정답 수 및 `masteryStatus` 반환 |
 | `GET`  | `/api/problems/{problemId}/recommend` | 선택 | **쌍둥이 문제**(동일 `concept_id`) & **징검다리 문제**(선수 개념 쉬운 문항) 추천                                                         |
 
@@ -132,7 +132,7 @@
 | F1302   | `GET`    | `/api/study-logs`                   |  O   | 내 학습 세션 목록 조회 (`?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`) — 대시보드 16주 학습 잔디 집계에도 공용 활용                                                                                                                                                                                                                                                                                                                                                                     |
 | F1302   | `GET`    | `/api/study-logs/{logId}`           |  O   | 특정 학습 세션 상세 + 소속 문제 풀이 목록 조회                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | F1301   | `POST`   | `/api/study-logs`                   |  O   | 일일 학습 세션 생성 (`studyDate`, `title`, `memo`) → `{ logId }`                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| F1303   | `PUT`    | `/api/study-logs/{logId}`           |  O   | 학습 세션 수정 (`studyDate`, `title`, `memo` 모두 수정 허용)                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| F1303   | `PUT`    | `/api/study-logs/{logId}`           |  O   | 학습 세션 수정 (`title`, `memo` 수정 — `memo`는 `""` 전송 시 비움 / `null`은 유지. `studyDate`는 **풀이 기록이 없는 일지에 한해** 수정 허용, 풀이가 있으면 `409 STUDY_DATE_LOCKED`)                                                                                                                                                                                                                                                                                                 |
 | F1304   | `DELETE` | `/api/study-logs/{logId}`           |  O   | 학습 세션 삭제 (`CASCADE`로 하위 풀이 내역 함께 삭제)                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | F1301   | `POST`   | `/api/study-logs/submit`            |  O   | **문제 답안 제출 & 자동 채점**<br>Body: `{ "logId": null, "problemId": 2, "submittedAnswer": "④", "solvedSeconds": 45, "addToWrongNote": true }`<br>• `logId` 생략 시 오늘 날짜 **일반 학습 세션** 자동 생성·연결 (`3분 개념 진단` 세션과 분리 유지)<br>• **오답일 때만** 오답노트 자동 등록 (`addToWrongNote=false`이면 미등록)<br>• 진행 중인 관련 챌린지 달성 수치(`current_count`/`progress_rate`) 자동 증가 — 이번 제출로 반영된 챌린지는 응답 `challengeUpdates`에 담김 (§5) |
 | F1301   | `POST`   | `/api/study-logs/diagnostic-submit` |  O   | **3분 개념 진단 일괄 제출**<br>Body: `{ "items": [{ "problemId": 1, "submittedAnswer": "②", "solvedSeconds": 30 }, ...] }`<br>→ 5문항 일괄 채점, 독립 진단 세션 생성, 영역별 정답률 및 `weakestCategory` 반환                                                                                                                                                                                                                                                                      |
@@ -150,9 +150,9 @@
 | :------ | :------- | :----------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | F1302   | `GET`    | `/api/wrong-notes`                   |  O   | 내 오답노트 목록 조회 (`?resolved=false&wrongReason=개념부족&category=...&page=0&size=20`)                                                                                           |
 | F1302   | `GET`    | `/api/wrong-notes/{detailId}`        |  O   | **오답 클리닉 처방전 상세**: 오답 정보 + 선수 개념 구멍 지도 + 징검다리 문제 + 쌍둥이 문제 통합 반환                                                                                 |
-| F1303   | `PATCH`  | `/api/wrong-notes/{detailId}`        |  O   | 오답 원인(`개념부족`/`계산실수`/`문제오독`/`시간부족`), 메모(`wrongMemo`), 극복 여부(`resolved`) 수정                                                                                |
+| F1303   | `PATCH`  | `/api/wrong-notes/{detailId}`        |  O   | 오답 원인(`개념부족`/`계산실수`/`문제오독`/`시간부족`, `""` 전송 시 `NULL` 해제 / `null`은 유지), 메모(`wrongMemo`), 극복 여부(`resolved`) 수정                                     |
 | F1304   | `DELETE` | `/api/wrong-notes/{detailId}`        |  O   | 오답노트 제외 (`is_wrong_note = 0` 처리)                                                                                                                                             |
-| F1303   | `POST`   | `/api/wrong-notes/{detailId}/verify` |  O   | **쌍둥이 문제 극복 졸업 인증**<br>Body: `{ "twinProblemId": 4, "submittedAnswer": "2", "solvedSeconds": 60 }`<br>→ 동일 개념 쌍둥이 문제 정답 시 원 오답 자동 `resolved = true` 전환 |
+| F1303   | `POST`   | `/api/wrong-notes/{detailId}/verify` |  O   | **쌍둥이 문제 극복 졸업 인증**<br>Body: `{ "twinProblemId": 4, "submittedAnswer": "2", "solvedSeconds": 60 }`<br>→ 원문제와 다른 동일 개념 쌍둥이 문제로만 인증 가능하며, 정답 시 원 오답 자동 `resolved = true` 전환 (오답 시 정답·해설은 숨기고 맞혔을 때만 반환) |
 
 ### 4-3. 입체 대시보드 (`F1305`)
 
@@ -250,11 +250,11 @@
 
 | Method | Endpoint                             | 인증 | 설명 및 DB 저장 대상                                                                                                                                                                                                                                                                                                                                                                                                     |
 | :----- | :----------------------------------- | :--: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ AI 쿼터 확인(`402 AI_QUOTA_EXCEEDED`) → FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 및 쿼터 1회 차감                                                                                                                                                                     |
-| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(서버 ≤10MB · **웹 손글씨·수식 연습장**의 격자 제거 순백 PNG 직결 전송 또는 모바일 25MB 촬영본을 2000px 이하로 자동 리사이즈/회전/압축 후 전송), `detailId`(선택), `submittedAnswer`(선택)<br>→ AI 쿼터 확인 → FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 및 쿼터 1회 차감 |
+| `POST` | `/api/ai/tutor`                      |  O   | **선수 개념 역추적 RAG 튜터 진단**<br>Body: `{ "problemId": 2, "detailId": 9, "submittedAnswer": "3", "studentQuestion": "..." }`<br>→ `FOR UPDATE` 행 잠금으로 AI 쿼터 1회 선차감(`402 AI_QUOTA_EXCEEDED`) → FastAPI 호출 후 `ai_coaching_log` (`RAG_TUTOR`) 저장 (호출·저장 실패 시 선차감 쿼터 자동 환불)                                                                                                                  |
+| `POST` | `/api/ai/vision-grade`               |  O   | **손글씨 풀이 노트 Vision 채점 & 단계별 첨삭** (`multipart/form-data`)<br>Form/Query: `problemId`, `image`(서버 ≤10MB · **웹 손글씨·수식 연습장**의 격자 제거 순백 PNG 직결 전송 또는 모바일 25MB 촬영본을 2000px 이하로 자동 리사이즈/회전/압축 후 전송), `detailId`(선택), `submittedAnswer`(선택)<br>→ `FOR UPDATE` 행 잠금으로 AI 쿼터 1회 선차감(`402`) → FastAPI 호출 후 `ai_coaching_log` (`VISION_GRADING`, `partialScore` 포함) 저장 (실패 시 자동 환불) |
 | `GET`  | `/api/ai/coaching-logs`              |  O   | 내 AI 튜터·Vision 채점 이력 페이징 목록 (`?problemId=&coachingType=RAG_TUTOR\|VISION_GRADING&page=0&size=20`)                                                                                                                                                                                                                                                                                                            |
 | `GET`  | `/api/ai/coaching-logs/{coachingId}` |  O   | AI 코칭·Vision 채점 이력 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                                                  |
-| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → AI 쿼터 확인 → `ai_weekly_report` 저장(`UPSERT`) 및 쿼터 1회 차감                                                                                                                                                                                                                                                                                           |
+| `POST` | `/api/ai/reports/weekly`             |  O   | **AI 주간 메타인지 리포트 생성** (`{ "days": 7 }`, 1~30일) → `FOR UPDATE` 행 잠금으로 AI 쿼터 1회 선차감(`402`) → `ai_weekly_report` 저장(`UPSERT`) (실패 시 자동 환불)                                                                                                                                                                                                                                                  |
 | `GET`  | `/api/ai/reports/weekly`             |  O   | 내 주간 메타인지 리포트 아카이브 목록 조회                                                                                                                                                                                                                                                                                                                                                                               |
 | `GET`  | `/api/ai/reports/weekly/{reportId}`  |  O   | 주간 메타인지 리포트 단건 상세 조회                                                                                                                                                                                                                                                                                                                                                                                      |
 
@@ -263,7 +263,6 @@
 | Method | FastAPI Endpoint                 | Content-Type          | Request                                                                    | Response 핵심 필드                                                                                                                             |
 | :----- | :------------------------------- | :-------------------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`  | `/health`                        | -                     | -                                                                          | `status`, `service`, `version` (`0.2.3`)                                                                                                       |
-| `GET`  | `/api/ai/recommend/{problem_id}` | -                     | Path: `problem_id`                                                         | `core_concept`, `prerequisite_tree[]`, `twin_problems[]`, `stepping_stone_problems[]`                                                          |
 | `POST` | `/api/ai/tutor/diagnose`         | `application/json`    | `{ "problem_id": 2, "submitted_answer": "3", "student_question": "..." }`  | `used_model`, `traced_concept_ids[]`, `prerequisite_tree[]`, `ai_feedback`                                                                     |
 | `POST` | `/api/ai/vision/grade`           | `multipart/form-data` | Form: `problem_id`, `image`(jpg/png/webp, ≤10MB), `submitted_answer`(선택) | `used_model`, `traced_concept_ids[]`, `ocr_extracted_text`, `is_correct`, `partial_score`, `error_step`, `ai_feedback`                         |
 | `POST` | `/api/ai/report/weekly`          | `application/json`    | `{ "member_id": 1, "days": 7 }`                                            | `used_model`, `week_start_date`, `week_end_date`, `weak_category`, `root_concept_id`, `root_concept_name`, `summary_json`, `ai_report_content` |
@@ -273,7 +272,7 @@
 > - **1순위 SSAFY GMS 텍스트 (`gpt-5.4-mini`)**: OpenAI Chat Completions 경로(추론 모델 파라미터 호환 처리)로 동작하며, 독립 검산 우선 · 정답 억지 끼워맞춤 금지 · 결손 문항 정직 안내 · 대학수학 무관 개념 배제 가드레일을 적용합니다. (`gpt-5-mini` Deprecated 대응 교체 완료)
 > - **1순위 SSAFY GMS Vision (`gemini-3.5-flash`)**: `httpx` 기반 GMS Gemini `generateContent` REST 경로 + `temperature=0.0`으로 고정하여, 모범 해설 복사 금지 · 첨자/숫자 정밀 OCR · 줄 단위 독립 검산 · JSON/LaTeX 이스케이프 자동 복구를 수행합니다.
 > - **2순위 SSAFY 공용 Gemini Gateway (`gateway/gemini-web`)**: 1순위 GMS 실패 시 `httpx` 커스텀 `User-Agent`로 네이티브 REST API(`/v1/generate`, `/v1/generate/vision`)를 호출해 텍스트·Vision 모두 무중단 폴백합니다.
-> - **3순위 개인 Gemini API (`gemini-flash-latest`)**: 1·2순위 모두 불가 시 OpenAI 호환 엔드포인트로 최종 폴백합니다.
+> - **3순위 개인 Gemini API (`gemini-flash-latest`)**: 1·2순위 모두 불가 시 OpenAI 호환 엔드포인트로 최종 폴백하며, 단계별 타임아웃 예약(`FALLBACK_RESERVE_SEC = 15초`, 전체 55초)으로 앞선 제공자 지연 시에도 폴백 성공 여력을 확보합니다.
 
 ---
 
@@ -474,7 +473,7 @@
 | `GET`  | `/api/payments/plans`                   |  X   | 학생 맞춤 결제 상품 5종 목록 조회 (`PASS_7D` 2,900원 · `PRO_30D` 5,900원 · `PRO_90D` 13,900원 · `CREDIT_15` 1,900원 · `CREDIT_50` 4,900원/55크레딧)                                                                                  |
 | `GET`  | `/api/payments/membership`              |  O   | 내 멤버십 현황 조회 → `{ planType, proActive, proExpiresAt, remainingProDays, dailyFreeLimit: 5, dailyFreeUsed, dailyFreeRemaining, aiCredits, canUseAi }`                                                                           |
 | `POST` | `/api/payments/prepare`                 |  O   | **1단계 주문 준비**: Body `{ "planCode": "PRO_30D" }` → 서버 공식 가격으로 `orderId` 발급 및 `payment_order(READY)` 저장 → `{ orderId, orderName, planCode, amount, customerKey, customerEmail, customerName }`                      |
-| `POST` | `/api/payments/confirm`                 |  O   | **2단계 최종 승인**: Body `{ "paymentKey", "orderId", "amount" }` → `FOR UPDATE` 행 락 및 서버 금액 위변조 검증 → 토스 승인 API(`Idempotency-Key`) → `DONE` 갱신 + PRO 일수/크레딧 즉시 지급 (동일 `paymentKey` 재요청 시 멱등 응답) |
+| `POST` | `/api/payments/confirm`                 |  O   | **2단계 최종 승인**: Body `{ "paymentKey", "orderId", "amount" }` → `FOR UPDATE` 행 락 및 서버 금액 위변조 검증(불일치 시 `FAILED` 상태 커밋 보존 · `noRollbackFor`) → 토스 승인 API(`Idempotency-Key` · 읽기 제한 60초) → `DONE` 갱신 + PRO 일수/크레딧 즉시 지급 (동일 `paymentKey` 재요청 시 멱등 응답, 토스 `409` 처리 중 또는 통신 오류 시 `504 PAYMENT_RESULT_UNKNOWN` 반환으로 프론트 결과 재확인 지원) |
 | `GET`  | `/api/payments/orders`                  |  O   | 내 결제·환불 내역 페이징 조회 (`?page=0&size=20`, `READY` 제외) — 매출전표 URL(`receiptUrl`) 및 취소 가능 여부(`cancelable`) 포함                                                                                                    |
 | `POST` | `/api/payments/orders/{orderId}/cancel` |  O   | **3단계 결제 취소(환불)**: Body `{ "cancelReason": "..." }` (선택) → 토스 결제 취소 API 호출 + `CANCELED` 갱신 + 지급된 PRO 기간/크레딧 안전 회수 (크레딧 일부 사용 시 `400 PAYMENT_CANCEL_NOT_ALLOWED`)                             |
 
@@ -482,5 +481,5 @@
 >
 > - 모든 로그인 회원은 매일 **한국시간(KST) 00시 기준 무료 AI 코칭 5회**(AI 튜터 · 손글씨 Vision 채점 · AI 주간 리포트 공용)를 제공받습니다.
 > - 차감 우선순위: **PRO 무제한 통과 → 오늘 무료 5회 차감 → 영구 크레딧 1개 차감 → 모두 소진 시 `402` + `data.code = "AI_QUOTA_EXCEEDED"`** (프론트 업그레이드 모달 자동 팝업).
-> - AI 서버 오류(`502`) 등으로 응답 생성이 실패한 경우에는 쿼터를 차감하지 않습니다.
+> - AI 호출 전 `FOR UPDATE` 행 잠금으로 1회를 먼저 차감(예약)해 동시 요청의 한도 초과를 차단하며, AI 서버 오류(`502`)나 결과 저장 실패 시 선차감한 쿼터를 동일 출처로 자동 환불합니다.
 > - **공식 챌린지 보상 연동 (`PaymentService.grantAiCredits`)**: 공식 챌린지(`is_official = 1`)에서 `GOLD` 도달(+1) 또는 완주(+2) 시 영구 크레딧(`member_membership.ai_credits`)이 같은 트랜잭션으로 적립됩니다.

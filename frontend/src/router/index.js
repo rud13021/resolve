@@ -303,8 +303,13 @@ const router = createRouter({
       : { top: 0 },
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore()
+  if (auth.isLoggedIn && !auth.member) {
+    const restoring = auth.initialize()
+    // 권한 · 작성자 확인에 회원 정보가 필요한 화면만 기다린다
+    if (to.meta.requiresAuth) await restoring
+  }
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     // 로그인 화면이 "왜 여기로 왔는지" 안내할 수 있게 reason 을 함께 넘긴다.
     // (새로고침 직후 토큰이 만료된 것으로 확인된 경우에도 만료 안내가 나오도록 store 의 sessionExpired 를 본다)

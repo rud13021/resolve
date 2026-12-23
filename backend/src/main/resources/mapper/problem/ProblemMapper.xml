@@ -215,4 +215,14 @@
         ORDER BY FIELD(p.difficulty, '하', '중', '상'), p.problem_id ASC
         LIMIT #{limit}
     </select>
+    
+    <select id="existsSubmission" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM study_log_detail
+            WHERE member_id = #{memberId}
+              AND problem_id = #{problemId}
+        )
+    </select>
+    
 </mapper>

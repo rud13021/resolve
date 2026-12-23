@@ -58,12 +58,13 @@ public class ProblemController {
         return ApiResponse.ok(problemService.getDiagnosticSet(school, memberId));
     }
 
-    @Operation(summary = "문제 상세 조회", description = "includeAnswer=false(기본)이면 정답과 모범 해설을 숨깁니다.")
+    @Operation(summary = "문제 상세 조회", description = "includeAnswer=false(기본)이면 정답과 모범 해설을 숨깁니다. 제출 기록이 있는 회원에게만 정답과 해설을 제공합니다.")
     @GetMapping("/{problemId}")
     public ApiResponse<ProblemDetailResponse> getProblem(
             @PathVariable Long problemId,
-            @RequestParam(defaultValue = "false") boolean includeAnswer) {
-        return ApiResponse.ok(problemService.getProblem(problemId, includeAnswer));
+            @RequestParam(defaultValue = "false") boolean includeAnswer,
+            @LoginMember(required = false) Long memberId) {
+        return ApiResponse.ok(problemService.getProblem(problemId, includeAnswer, memberId));
     }
 
     @Operation(summary = "문제 선수 개념 트리 (구멍 지도)", description = "핵심 개념(depth 0)과 선수 개념(depth 1~3) 및 회원의 개념별 풀이 상태를 반환합니다.")

@@ -301,7 +301,7 @@ def build_deck(output_path: Path):
 
     headers = ["연동 계층 / 인프라", "적용 기술 및 핵심 설계 포인트", "담당"]
     rows = [
-        ["DB 스키마 & 마이그레이션", "docs/schema.sql + 멱등 마이그레이션 001 ~ 012 (총 26개 테이블: 학습·결제·챌린지·커뮤니티·신고·AI로그·공지·금칙어)", "공동"],
+        ["DB 스키마 & 마이그레이션", "docs/schema.sql + 마이그레이션 001 ~ 012 (총 26개 테이블: 학습·결제·챌린지·커뮤니티·신고·AI로그·공지·금칙어)", "공동"],
         ["인증 · 보안 · 관리자 콘솔", "매 요청 DB 상태·ROLE 검증, 탈퇴 비밀번호 확인, 관리자 F1318~F1336(신고·문제오류·금칙어·공지배너·AI 호출 모니터링)", "김영효"],
         ["AI 3중 폴백 & 비동기 격리", "PyMySQL asyncio.to_thread 격리 + AsyncOpenAI/httpx 비동기 호출, ai_call_log 응답시간·성공/실패 자동 기록", "최경환"],
         ["결제 · 커뮤니티 스토리지", "토스 SDK v2 동적 콜백 + FOR UPDATE/Idempotency-Key 승인 · 이미지 매직바이트/EXIF 보정 및 매시 정리 배치", "공동"],
@@ -333,44 +333,44 @@ def build_deck(output_path: Path):
         accent=C_EMERALD, title_size=12.5, body_size=10.5,
     )
     add_card(
-        s5, 6.83, 5.38, 5.9, 1.5, "수학적 검산 & 개념 감사 원칙",
+        s5, 6.83, 5.38, 5.9, 1.5, "수학적 검산 · 현직 교과서 편집자 검수",
         [
-            ("개념 오매핑 전수 교정", "외부셋 TF-IDF 편향(정다면체 쏠림 등) 153건을 실존 concept_id로 재매핑, 결손 29건 제거"),
-            ("확장 0건 회귀 검증", "보기·$짝·sqrt·수식 밖 %·미이스케이프 #·중복단위·원문자·결손·HTML < 모두 0건 보증"),
+            ("개념 교정 · 0건 검증", "오매핑 153건 재매핑 · 결손 29건 삭제, 확장 회귀 검증(수식·보기·결손) 0건"),
+            ("현직 편집자 피드백", "고교 공통수학2 · 미적분1 교과서 편집자 검수 결과, 해설 퀄리티·표현 오류 양호"),
         ],
-        accent=C_VIOLET, title_size=12.5, body_size=10.5,
+        accent=C_VIOLET, title_size=12.5, body_size=10.3,
     )
 
-    # ── Slide 06: AI Engineering & 3-Tier Fallback ──
+    # ── Slide 06: AI Engineering & RAG Pipeline ──
     s6 = prs.slides.add_slide(blank)
-    add_header(s6, "05 · AI ENGINEERING", "환각 방어 아키텍처 & 3중 프로바이더 무중단 폴백 (v0.2.3)", "결정론적 지식 그래프 RAG, 역할별 모델 이원화, 실전 장애 극복과 호출 모니터링까지 완비했습니다.", 6, accent=C_VIOLET)
+    add_header(s6, "05 · AI PIPELINE & RAG", "AI 호출 파이프라인 · 결정론적 RAG & 프롬프트 엔지니어링", "FE→BE 선차감/환불→FastAPI 3중 폴백 파이프라인, WITH RECURSIVE RAG, 역할별 프롬프트 가드레일", 6, accent=C_VIOLET)
 
     add_card(
-        s6, 0.6, 1.75, 5.9, 2.55, "1. 역할별 모델 이원화 & 3중 자동 폴백",
+        s6, 0.6, 1.75, 5.9, 2.55, "1. AI 호출 파이프라인 & 3중 폴백 (v0.2.3)",
         [
-            ("1순위 SSAFY GMS", "텍스트 추론 gpt-5.4-mini(temperature 자동 생략) · Vision gemini-3.5-flash(temp=0.0)"),
-            ("2순위 공용 Gateway", "커스텀 User-Agent로 네이티브 /v1/generate · /v1/generate/vision 직접 호출"),
-            ("3순위 개인 Gemini API", "OpenAI 호환 엔드포인트 최종 폴백 → 실전 404+503 동시 장애 시 200 OK 유지"),
+            ("중앙 통제 파이프라인", "Vue3 → Spring Boot(FOR UPDATE 쿼터 선차감·실패 환불) → FastAPI 비동기 중계"),
+            ("역할별 모델 이원화", "1순위 GMS(텍스트 gpt-5.4-mini · Vision gemini-3.5-flash) → 2순위 Gateway → 3순위 Gemini"),
+            ("타임아웃 예약 · 관측", "단계별 15초 폴백 예약(전체 55초) · ai_call_log 응답시간/실패율 실시간 추적"),
         ],
-        accent=C_VIOLET, title_size=13.5, body_size=11,
+        accent=C_VIOLET, title_size=13.2, body_size=10.6,
     )
     add_card(
-        s6, 6.83, 1.75, 5.9, 2.55, "2. 결정론적 RAG & 5대 환각 방지 가드레일",
+        s6, 6.83, 1.75, 5.9, 2.55, "2. 결정론적 지식 그래프 RAG 아키텍처",
         [
-            ("MySQL WITH RECURSIVE", "벡터 근사 대신 7차 정제(개념 153건 교정) 선수 개념 트리(depth 0~3) 정확 주입"),
-            ("독립 검산 우선", "정답 끼워맞춤·논리 비약 금지, 결손 문항 29건 선제 제거 + 대학수학 무관 고교 개념 배제"),
-            ("Vision 정밀 OCR", "모범 해설 복사 금지 · 획 모양 우선 판독 · 줄 단위 대입 검산 · 부분점수 정규화"),
+            ("왜 벡터 대신 그래프 RAG?", "임베딩 유사도 근사 대신 MySQL WITH RECURSIVE로 정확한 교육과정 선수 트리(depth 0~3) 추출"),
+            ("구조화 컨텍스트 주입", "[문제 본문·보기·정답] + [학생 답안·질문] + [Depth 0~3 선수 개념 설명]을 프롬프트에 주입"),
+            ("RAG 입력 품질 방어", "7차 정제(개념 오매핑 153건 교정·결손 29건 제거)로 오진단 원천 차단"),
         ],
-        accent=C_BLUE, title_size=13.5, body_size=11,
+        accent=C_BLUE, title_size=13.2, body_size=10.6,
     )
     add_card(
-        s6, 0.6, 4.5, 12.13, 2.35, "3. 출력 파싱 안정성 · UX 방어 & 관리자 호출 모니터링",
+        s6, 0.6, 4.5, 12.13, 2.35, "3. 프롬프트 엔지니어링 가드레일 & 출력 파싱 안정성",
         [
-            ("JSON + LaTeX 이스케이프 충돌 자동 복구", "Vision JSON 응답 내 \\frac, \\times가 제어문자(\\f, \\t)로 깨지는 문제를 _LATEX_COLLISION_RE 2단계 파서로 파싱 실패 0건 달성"),
-            ("웹 연습장 순백 PNG 전처리", "HTML5 Canvas에서 가이드 격자·줄선을 제거한 순백(#FFFFFF) 1.5x 고해상도 PNG만 전송해 OCR 정확도 극대화"),
-            ("AI 모니터링 & 쿼터 보호", "ai_call_log(011)로 호출 유형·사용 모델·응답시간(ms)·성공/실패 실시간 추적, 502 실패 시 무료 쿼터 미차감"),
+            ("RAG 튜터 5대 가드레일", "① 독립 검산 우선(정답 끼워맞춤 금지) ② 결손 문항 정직 안내 ③ 대학수학 무관 고교 개념 배제 ④ 학생 질문 우선 ⑤ KaTeX $...$ 규격 강제"),
+            ("Vision 3단계 채점 프롬프트", "① 획 모양 우선 정밀 OCR(모범 해설 복사 금지) → ② 줄 단위 대입 독립 검산 → ③ 부분점수(0~100)·최초 오류 단계 JSON 출력"),
+            ("전처리 & 파싱 방어", "연습장 격자 제거 순백 PNG(1.5x) 전송 · _LATEX_COLLISION_RE(\\rightarrow·\\theta_1·\\underline) 자동 복구 · 파싱 실패 시 502 및 쿼터 자동 환불"),
         ],
-        accent=C_EMERALD, title_size=13.5, body_size=11.3,
+        accent=C_EMERALD, title_size=13.2, body_size=10.8,
     )
 
     # ── Slide 07: Core Features 1 (Kyeonghwan) ──
@@ -406,7 +406,7 @@ def build_deck(output_path: Path):
 
     feats2 = [
         ("인증 · 마이페이지 3탭 · 통합 관리자", C_BLUE, [
-            "이메일 6자리 SHA-256 인증 · Google OAuth · 탈퇴 시 비밀번호 본인 확인 & 계정 복구",
+            "이메일 6자리 SHA-256 인증 · 비밀번호 찾기 · Google OAuth · 탈퇴 시 비밀번호 확인 & 복구",
             "마이페이지 3탭 개편(프로필 · 내 활동[작성 글/댓글/참여 챌린지] · 계정/멤버십)",
             "관리자 콘솔(F1318~F1336): 회원 정지 · 글/댓글/문제 오류 신고 · 문제 비활성/수정",
             "서비스 공지 배너 · 게시판 금칙어 · AI 호출 모니터링 · 관리자 활동 로그(010~012)",
@@ -507,13 +507,13 @@ def build_deck(output_path: Path):
 
     # ── Slide 11: QA & Verification ──
     s11 = prs.slides.add_slide(blank)
-    add_header(s11, "10 · QUALITY ASSURANCE", "품질 보증(QA) · 자동화 테스트 & 동시성 검증", "단위·통합 테스트, 병렬 동시성 부하, DB 0건 회귀 검증, 11종 설계 문서로 완성도를 입증했습니다.", 11, accent=C_EMERALD)
+    add_header(s11, "10 · QUALITY ASSURANCE", "품질 보증(QA) · 자동화 테스트 & 동시성 검증", "단위·통합 테스트, 병렬 동시성 부하, 현직자 검수, DB 0건 회귀 검증, 11종 설계 문서로 완성도를 입증했습니다.", 11, accent=C_EMERALD)
 
     qa_cards = [
-        ("Backend JUnit 5", "PASS", C_EMERALD, "인증·정지·탈퇴 본인확인, 마이페이지 활동 API, 관리자 콘솔(신고·금칙어·공지·AI 로그), 챌린지 5종/원장/등급·공식 크레딧, 커뮤니티 좋아요·이미지·정리 배치"),
-        ("동시성 & HTTP 검증", "교착 0건", C_BLUE, "동일 문제 20건 동시 제출(+1 보장), 서로 다른 문제 20건(+20), 정원 1자리 10명 경합(1성공/9 409), 삭제↔제출·취소↔제출 경합, HTTP 58/58"),
-        ("Frontend & DB 회귀", "0 Errors", C_VIOLET, "Vite 프로덕션 빌드 · ESLint/Oxlint · 수식/이미지 토큰 검증 스크립트 통과, SQL v2.5 확장 회귀 검증(수식·보기·단위·결손 0건 + 개념 153건 재매핑)"),
-        ("설계 문서 동기화", "11종 완비", C_AMBER, "요구사항(v1.3)·유스케이스·WBS(v1.3)·화면(v1.4)·DB(26 Tables, 001~012)·API(v1.11, F1318~F1336)·AI(v1.3)·파이프라인(v2.5)·E2E(v1.2)·챌린지·이미지 설계서"),
+        ("Backend JUnit 5 · 코드 리뷰", "PASS", C_EMERALD, "인증·비밀번호 찾기·관리자·챌린지·결제 전체 단위 테스트 통과 + 코드 리뷰 핵심 17건(미제출 정답 차단·외부 호출 타임아웃·AI 선차감 쿼터·결제 안정성) 반영"),
+        ("동시성 & HTTP 검증", "교착 0건", C_BLUE, "동일 문제 20건 동시 제출(+1 보장), 정원 1자리 10명 경합(1성공/9 409), AI 쿼터 FOR UPDATE 선차감·실패 환불로 동시 요청 초과 차단, HTTP 58/58"),
+        ("Frontend · DB · 현직자 검수", "검수 양호", C_VIOLET, "Vite 프로덕션 빌드 통과, SQL v2.5 확장 회귀 0건(개념 153건 교정), 현직 고교 공통수학2·미적분1 교과서 편집자 피드백(해설 퀄리티·수학적 표현 오류 양호)"),
+        ("설계 문서 동기화", "11종 완비", C_AMBER, "요구사항(v1.3)·유스케이스·WBS(v1.4)·화면(v1.4)·DB(26 Tables, 001~012)·API(v1.13, F1318~F1336)·AI(v1.4)·파이프라인(v2.5)·E2E(v1.3)·챌린지·이미지 설계서"),
     ]
     for i, (t, stat, col, body) in enumerate(qa_cards):
         col_i, row_i = i % 2, i // 2
@@ -543,7 +543,7 @@ def build_deck(output_path: Path):
         ["1. 수학 DB 수식·개념 오매핑", "수열 a22·대학수학 ASCII·화폐 $ 충돌 및 외부셋 개념 오매핑·수식 증발 문항 잔존", "수학적 검산 선교정 + 7차 멱등 SQL(v2.5)로 개념 153건 재매핑 · 결손 29건 삭제", "1,918문항 확장 회귀 검증 0건 통과"],
         ["2. AI 모델 종료 & 503 동시 장애", "QA 중 1순위 gpt-5-mini 404(Deprecated) + 2순위 공용 Gateway 503 동시 발생", "3중 폴백이 3순위 개인 Gemini로 무중단 200 OK 방어 후, 1순위를 gpt-5.4-mini로 즉시 승격", "서비스 무중단 실전 입증 & 1순위 복구"],
         ["3. 챌린지 동시 제출·삭제 경합", "중복 제출 시 +2 카운트, 삭제↔제출 및 백필 INSERT..SELECT 간 DB 교착 위험", "원장 UNIQUE+INSERT IGNORE, 행 잠금 순서 통일(challenge→participant→ledger), SELECT 분리", "병렬 20건 테스트 교착 0건 · 정확 집계"],
-        ["4. Vision JSON 내 LaTeX 깨짐", "Vision JSON 응답의 \\frac, \\times가 \\f, \\t 제어문자로 파싱 실패", "_LATEX_COLLISION_RE 이중 이스케이프 자동 복구 2차 파서 + 부분점수 정규화 도입", "Vision JSON 파싱 실패 0건"],
+        ["4. Vision JSON 내 LaTeX 깨짐", "Vision JSON 응답의 \\rightarrow, \\theta_1, \\frac, \\times가 제어문자로 깨져 파싱 실패", "JSON 이스케이프 기반 _LATEX_COLLISION_RE 자동 복구 파서 + 부분점수 정규화 도입", "수식 깨짐 차단 · 실패 시 502 환불"],
     ]
     add_table(s12, 0.6, 1.85, 12.13, 4.85, headers12, rows12, header_color=C_AMBER, font_size=10.5)
 
@@ -582,11 +582,11 @@ def build_deck(output_path: Path):
     add_rect(s14, 0.8, 1.95, 5.65, 3.45, RGBColor(0x1E, 0x29, 0x3B), border_color=C_BLUE)
     add_text(s14, 1.05, 2.15, 5.15, 0.4, "최경환 · Data / AI / 학습 코어 / 아케이드 / 결제", size=14.2, bold=True, color=RGBColor(0x93, 0xC5, 0xFD))
     add_text(
-        s14, 1.05, 2.65, 5.15, 2.55,
-        "• AI 성능보다 데이터 품질이 서비스 신뢰도를 결정함을 7차 정제(개념 153건 재매핑·0건 검증)로 체감\n\n"
-        "• WITH RECURSIVE RAG + 3중 자동 폴백으로 실제 404/503 장애를 무중단 방어\n\n"
-        "• 웹 연습장·오답 PDF·아케이드·토스 결제·공식 챌린지 보상까지 '하나의 서비스' 설계 시야 확보",
-        size=11.3, color=RGBColor(0xE2, 0xE8, 0xF0),
+        s14, 1.05, 2.65, 5.15, 2.65,
+        "• 7차 정제(개념 153건 교정)로 데이터 적재·정제의 중요성을 체감, 대학 수학 공식 개념 트리 부재로 완전 연결을 못 한 아쉬움\n\n"
+        "• WITH RECURSIVE RAG·3중 폴백 구축 및 현직 교과서 편집자 해설 검수로 AI 파이프라인의 신뢰도 확인\n\n"
+        "• 다양한 레퍼런스 기반 UI/프론트엔드 완성도 고민과 설문·피드백 정량 지표 확보의 중요성을 깨달음",
+        size=10.8, color=RGBColor(0xE2, 0xE8, 0xF0),
     )
 
     add_rect(s14, 6.88, 1.95, 5.65, 3.45, RGBColor(0x1E, 0x29, 0x3B), border_color=C_EMERALD)

@@ -54,4 +54,6 @@ public interface ProblemMapper {
             @Param("problemId") Long problemId,
             @Param("conceptId") Integer conceptId,
             @Param("limit") int limit);
+    
+    boolean existsSubmission(@Param("memberId") Long memberId, @Param("problemId") Long problemId);
 }

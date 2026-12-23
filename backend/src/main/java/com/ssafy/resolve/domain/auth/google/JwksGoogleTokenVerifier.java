@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import com.ssafy.resolve.global.config.ExternalHttp;
 
 /**
  * Google 공개키(JWKS)로 ID 토큰의 서명을 직접 검증한다. (이미 쓰고 있는 jjwt 를 사용 — 별도 Google 라이브러리 없음)
@@ -47,7 +48,13 @@ public class JwksGoogleTokenVerifier implements GoogleTokenVerifier {
 
     @Autowired
     public JwksGoogleTokenVerifier(GoogleProperties properties) {
-        this(properties.clientId(), () -> RestClient.create().get().uri(JWKS_URL).retrieve().body(String.class));
+        this(properties.clientId(), jwksFetcher(RestClient.builder()
+                .requestFactory(ExternalHttp.requestFactory(Duration.ofSeconds(3), Duration.ofSeconds(5)))
+                .build()));
+    }
+
+    private static Supplier<String> jwksFetcher(RestClient restClient) {
+        return () -> restClient.get().uri(JWKS_URL).retrieve().body(String.class);
     }
 
     /** 테스트에서 공개키 목록을 직접 주입하기 위한 생성자 */

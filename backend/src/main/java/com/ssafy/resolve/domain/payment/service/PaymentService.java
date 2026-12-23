@@ -33,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import com.ssafy.resolve.domain.payment.dto.AiQuotaReservation;
 
 @Service
 @RequiredArgsConstructor
@@ -62,31 +63,18 @@ public class PaymentService {
     }
 
     /**
-     * AI 서버 호출 전 쿼터 사전 검증 (PRO 무제한 -> 일일 무료 5회 -> 충전 크레딧 순).
-     * 호출 실패(502 등) 시 차감되지 않도록 검증과 차감을 분리한다.
+     * AI 호출 전에 1회를 먼저 차감한다. 남은 것이 없으면 402.
+     * 행 잠금(FOR UPDATE) 안에서 확인과 차감을 함께 처리해 동시 요청의 한도 초과를 막는다.
      */
     @Transactional
-    public void ensureAiQuotaAvailable(Long memberId) {
-        paymentMapper.insertMembershipIfAbsent(memberId);
-        MemberMembership membership = paymentMapper.findMembershipByMemberId(memberId);
-        MembershipStatusResponse status = toMembershipResponse(membership);
-        if (!status.canUseAi()) {
-            throw new BusinessException(ErrorCode.AI_QUOTA_EXCEEDED);
-        }
-    }
-
-    /**
-     * AI 응답 생성 및 DB 저장이 완료된 직후 실제 쿼터 1회 차감.
-     */
-    @Transactional
-    public void consumeAiQuota(Long memberId) {
+    public AiQuotaReservation reserveAiQuota(Long memberId) {
         paymentMapper.insertMembershipIfAbsent(memberId);
         MemberMembership m = paymentMapper.findMembershipForUpdate(memberId);
         LocalDateTime now = LocalDateTime.now(KST);
         LocalDate today = now.toLocalDate();
 
         if (isProActive(m, now)) {
-            return;
+            return new AiQuotaReservation(AiQuotaReservation.Source.PRO, today);
         }
 
         if (!today.equals(m.getDailyUsageDate())) {
@@ -94,18 +82,44 @@ public class PaymentService {
             m.setDailyFreeUsed(0);
         }
 
+        AiQuotaReservation.Source source;
         if (m.getDailyFreeUsed() < DAILY_FREE_AI_LIMIT) {
             m.setDailyFreeUsed(m.getDailyFreeUsed() + 1);
+            source = AiQuotaReservation.Source.DAILY_FREE;
         } else if (m.getAiCredits() > 0) {
             m.setAiCredits(m.getAiCredits() - 1);
+            source = AiQuotaReservation.Source.CREDIT;
+        } else {
+            throw new BusinessException(ErrorCode.AI_QUOTA_EXCEEDED);
         }
 
         // 만료된 PRO 상태 정리
-        if ("PRO".equals(m.getPlanType()) && !isProActive(m, now)) {
+        if ("PRO".equals(m.getPlanType())) {
             m.setPlanType("FREE");
             m.setProExpiresAt(null);
         }
 
+        paymentMapper.updateMembership(m);
+        return new AiQuotaReservation(source, today);
+    }
+
+    /**
+     * AI 호출이나 결과 저장이 실패했을 때 먼저 뺀 1회를 같은 곳에 돌려준다.
+     */
+    @Transactional
+    public void releaseAiQuota(Long memberId, AiQuotaReservation reservation) {
+        if (reservation == null || reservation.source() == AiQuotaReservation.Source.PRO) {
+            return;
+        }
+        MemberMembership m = paymentMapper.findMembershipForUpdate(memberId);
+        if (m == null) {
+            return;
+        }
+        if (reservation.source() == AiQuotaReservation.Source.CREDIT) {
+            m.setAiCredits(m.getAiCredits() + 1);
+        } else if (reservation.usageDate().equals(m.getDailyUsageDate())) {
+            m.setDailyFreeUsed(Math.max(0, m.getDailyFreeUsed() - 1));
+        }
         paymentMapper.updateMembership(m);
     }
 
@@ -144,7 +158,7 @@ public class PaymentService {
     /**
      * 2단계: 결제 승인 (금액 1원 단위 위변조 검증 -> 토스 승인 API -> PRO/크레딧 즉시 지급)
      */
-    @Transactional
+    @Transactional(noRollbackFor = PaymentAmountMismatchException.class)
     public ConfirmResponse confirmOrder(Long memberId, ConfirmRequest request) {
         memberService.getActiveMember(memberId);
 
@@ -171,7 +185,7 @@ public class PaymentService {
         // 서버 저장 금액과 클라이언트 전달 금액 대조 (위변조 차단)
         if (!order.getAmount().equals(request.amount())) {
             paymentMapper.updateOrderStatus(order.getOrderId(), "FAILED");
-            throw new BusinessException(ErrorCode.PAYMENT_AMOUNT_MISMATCH);
+            throw new PaymentAmountMismatchException();
         }
 
         TossConfirmResult confirmResult = tossPaymentsClient.confirmPayment(

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.ssafy.resolve.domain.payment.dto.AiQuotaReservation;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
@@ -200,8 +201,8 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("AI 쿼터 차감: 무료 5회 소진 후 영구 크레딧이 1 차감된다")
-    void consumeAiQuota_freeExhausted_consumesCredit() {
+    @DisplayName("AI 쿼터 예약 차감: 무료 5회 소진 후 영구 크레딧이 1 차감된다")
+    void reserveAiQuota_freeExhausted_consumesCredit() {
         LocalDate today = LocalDate.now(KST);
         MemberMembership m = new MemberMembership();
         m.setPlanType("FREE");
@@ -211,16 +212,17 @@ class PaymentServiceTest {
 
         when(paymentMapper.findMembershipForUpdate(1L)).thenReturn(m);
 
-        paymentService.consumeAiQuota(1L);
+        AiQuotaReservation reservation = paymentService.reserveAiQuota(1L);
 
+        assertThat(reservation.source()).isEqualTo(AiQuotaReservation.Source.CREDIT);
         assertThat(m.getDailyFreeUsed()).isEqualTo(5);
         assertThat(m.getAiCredits()).isEqualTo(1);
         verify(paymentMapper).updateMembership(m);
     }
 
     @Test
-    @DisplayName("AI 쿼터 차감: 활성 PRO 회원은 무료 횟수와 크레딧이 차감되지 않는다")
-    void consumeAiQuota_activePro_notConsumed() {
+    @DisplayName("AI 쿼터 예약 차감: 활성 PRO 회원은 무료 횟수와 크레딧이 차감되지 않는다")
+    void reserveAiQuota_activePro_notConsumed() {
         LocalDateTime now = LocalDateTime.now(KST);
         MemberMembership m = new MemberMembership();
         m.setPlanType("PRO");
@@ -230,8 +232,9 @@ class PaymentServiceTest {
 
         when(paymentMapper.findMembershipForUpdate(1L)).thenReturn(m);
 
-        paymentService.consumeAiQuota(1L);
+        AiQuotaReservation reservation = paymentService.reserveAiQuota(1L);
 
+        assertThat(reservation.source()).isEqualTo(AiQuotaReservation.Source.PRO);
         assertThat(m.getDailyFreeUsed()).isEqualTo(0);
         assertThat(m.getAiCredits()).isEqualTo(3);
         verify(paymentMapper, never()).updateMembership(m);

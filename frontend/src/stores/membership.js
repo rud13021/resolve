@@ -58,7 +58,7 @@ export const useMembershipStore = defineStore('membership', () => {
   function openUpgradeModal(reason = '') {
     upgradeReason.value =
       reason ||
-      '오늘의 무료 AI 사용 횟수(5회)와 보유 크레딧을 모두 사용했어요. 패스 또는 크레딧을 충전하고 이어서 학습해 보세요.'
+      `오늘의 무료 AI 사용 횟수(${dailyFreeLimit.value}회)와 보유 크레딧을 모두 사용했어요. 패스 또는 크레딧을 충전하고 이어서 학습해 보세요.`
     upgradeModalOpen.value = true
   }
 

@@ -1,6 +1,6 @@
-# 🤖 Re:Solve AI 활용 · 모델 라우팅 및 프롬프트 엔지니어링 가이드 (`v1.3`)
+# 🤖 Re:Solve AI 활용 · 모델 라우팅 및 프롬프트 엔지니어링 가이드 (`v1.4`)
 
-> **문서 목적**: `ai-server` (`Python FastAPI v0.2.3`)에서 구현한 AI 4대 기능의 아키텍처, 모델 선정 근거, 3중 프로바이더 자동 폴백 구조, 프롬프트 템플릿 원문, 환각(Hallucination) 방지 가드레일, JSON/LaTeX 파싱 복구 메커니즘을 정리한 기술 문서입니다.  
+> **문서 목적**: `ai-server` (`Python FastAPI v0.2.3`)에서 구현한 AI 핵심 기능의 아키텍처, 모델 선정 근거, 3중 프로바이더 자동 폴백 구조, 프롬프트 템플릿 원문, 환각(Hallucination) 방지 가드레일, JSON/LaTeX 파싱 복구 메커니즘을 정리한 기술 문서입니다.  
 > **관련 소스**: `ai-server/app/main.py`, `ai-server/app/core/llm_client.py`, `ai-server/app/core/config.py`, `ai-server/app/core/db.py`, `backend/.../domain/ai/service/AiService.java`
 
 ---
@@ -12,10 +12,10 @@
    │  (JWT 인증 · 3단계 로딩 UX · Canvas 순백 PNG / 2000px 리사이즈)
    ▼
 [Spring Boot Backend :8080] (AiService + PaymentService)
-   ├─ 1) ensureAiQuotaAvailable(): PRO 무제한 / 일일 무료 5회(KST) / 크레딧 확인 (소진 시 402)
+   ├─ 1) reserveAiQuota(): FOR UPDATE 행 잠금으로 1회 선차감 (동시 요청 한도 초과 차단, 소진 시 402)
    ├─ 2) RestClient로 FastAPI(:8000) 호출
    ├─ 3) 결과 DB 저장 (ai_coaching_log / ai_weekly_report)
-   └─ 4) consumeAiQuota(): 응답·저장 성공 시에만 1회 차감 (502 실패 시 미차감)
+   └─ 4) 실패 시 releaseAiQuota(): 호출·저장 예외 발생 시 선차감한 1회를 동일 출처로 자동 환불
    ▼
 [Python FastAPI AI Server :8000]
    ├─ MySQL 8.4 (WITH RECURSIVE 선수 개념 트리 · 학습 통계 조회)
@@ -46,16 +46,17 @@
 - **추론 모델 호환 (`_is_reasoning_openai_model`)**: 모델명이 `gpt-5`, `gpt-6`, `o1`, `o3`, `o4`로 시작하면 API 오류를 유발하는 `temperature` 파라미터를 자동으로 생략합니다.
 - **OpenAI → Gemini 페이로드 자동 변환 (`_convert_messages_to_gemini_payload`)**: `system` 메시지를 `system_instruction`으로, `data:<mime>;base64,<data>` 이미지 URL을 Gemini `inline_data`로 변환하며, 응답에서 모델의 내부 사고 토큰(`part.thought == True`)을 제외하고 최종 텍스트만 추출합니다.
 - **공용 Gemini Gateway 네이티브 연동 (`_call_gemini_gateway`)**: OpenAI 호환 엔드포인트의 멀티모달(이미지) 미지원과 Cloudflare `User-Agent` 403 차단 제약을 우회하기 위해 `httpx`에 커스텀 `User-Agent: resolve-ai-server/0.2.3`를 설정하고 네이티브 `/v1/generate` 및 `/v1/generate/vision` 경로를 호출하며, `image/jpg`를 표준 `image/jpeg`로 정규화합니다.
+- **단계별 폴백 타임아웃 예약 (`_remaining_step_timeout`, `FALLBACK_RESERVE_SEC = 15.0`)**: 전체 제한 시간(55초) 내에서 1·2순위 제공자 응답이 지연되어도 뒤에 남은 폴백 제공자 몫(각 15초)을 미리 확보해 3순위까지 안정적으로 폴백합니다.
 
 ---
 
-## 3. DB 기반 RAG 컨텍스트 & 추천 알고리즘 (`db.py`)
+## 3. DB 기반 RAG 컨텍스트 & 추천 알고리즘 (`db.py`, `ProblemMapper.xml`)
 
 LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과정 지식 그래프(MySQL 8.4)**에서 결정론적으로 정확한 컨텍스트를 추출해 프롬프트에 주입합니다.
 
 1. **선수 개념 역추적 (`fetch_problem_and_prereqs`)**: 7차 정제(`v2.5`)를 통해 핵심 개념 오매핑 153건을 재매핑하고 수식 증발·출제오류 29건을 제거한 최종 1,918문항을 기반으로, `math_problems.concept_id`에서 `math_concept_edges`를 `from_concept_id(상위) → to_concept_id(선수)` 방향으로 `WITH RECURSIVE` 최대 3단계(`depth 0~3`) 역추적합니다.
-2. **쌍둥이·징검다리 추천 (`fetch_recommended_problems`)**: DB 부하가 큰 `ORDER BY RAND()`를 배제하고, 후보 `problem_id`만 경량 조회한 뒤 Python 메모리에서 `random.sample()`로 추출합니다. 징검다리 문제는 선수 개념 중 난이도 **`하 → 중 → 상`** 우선순위 버킷으로 선별합니다.
-3. **주간 메타인지 집계 (`fetch_weekly_study_summary`)**: 최근 N일간 영역별 정답률(오름차순 정렬 → 최취약 영역 자동 선정), 반복 오답 개념 TOP 5 및 `GROUP_CONCAT(DISTINCT wrong_reason)` 오답 원인 태그, 최빈 오답 개념의 `depth=1` 뿌리 선수 개념을 집계합니다.
+2. **쌍둥이·징검다리 추천 단일화 (Spring Boot `ProblemMapper.xml`)**: 문제 추천은 LLM을 쓰지 않는 DB 조회이므로 AI 서버의 미사용 중복 엔드포인트를 제거하고 Spring Boot(`GET /api/problems/{problemId}/recommend`)로 단일화했습니다. 활성 문항(`is_active = 1`)만 대상으로 `ORDER BY RAND()` 없이 쌍둥이 문제는 난이도 **`중 → 하 → 상`**, 징검다리 문제는 **`하 → 중 → 상`** · 문제 번호 순으로 결정론적 추천합니다.
+3. **주간 메타인지 집계 (`fetch_weekly_study_summary`)**: `CURDATE() - INTERVAL (days - 1) DAY`(시작일 `00:00` 기준, 오늘 포함 N일)로 화면 표시 기간과 집계 경계를 정확히 일치시켜 영역별 정답률(오름차순 정렬 → 최취약 영역 자동 선정), 반복 오답 개념 TOP 5 및 `GROUP_CONCAT(DISTINCT wrong_reason)` 오답 원인 태그, 최빈 오답 개념의 `depth=1` 뿌리 선수 개념을 집계합니다.
 
 ---
 
@@ -117,7 +118,7 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 - **입력 이미지 전처리 (Frontend)**:
   - **웹 손글씨 연습장 (`HandwritingPad.vue`)**: 화면 가이드 격자·줄선을 제외하고 **순백(`#FFFFFF`) 배경 위 필기만 1.5x 고해상도 PNG**로 합성 전송해 OCR 오독 방지
   - **공책 사진 업로드 (`ProblemSolveView.vue`)**: 최대 25MB 스마트폰 촬영본을 Canvas에서 사용자 회전각 적용 + 최대 변 2000px 리사이즈/압축 후 전송
-- **JSON + LaTeX 이스케이프 충돌 자동 복구 (`_extract_json_block`)**: LLM이 JSON 문자열 안에 `\times`, `\frac`, `\text`, `\neq`, `\right` 등 단일 백슬래시 LaTeX를 출력하면 표준 `json.loads`가 `\t`(탭)·`\f`(폼피드)·`\n`(줄바꿈)으로 오인하거나 파싱 실패를 일으킵니다. 이를 정규식(`_LATEX_COLLISION_RE`)으로 1차 이중 이스케이프(`\\`) 보정하고, 실패 시 비표준 이스케이프 전수 보정 후 2차 재파싱하며, 최종 실패 시에도 원문 피드백으로 안전 폴백합니다.
+- **JSON + LaTeX 이스케이프 충돌 자동 복구 (`_extract_json_block`)**: LLM이 JSON 문자열 안에 `\rightarrow`, `\theta_1`, `\underline`, `\times`, `\frac` 등 단일 백슬래시 LaTeX를 출력하면 표준 `json.loads`가 제어문자(`\r`, `\t`, `\f`, `\b`)나 잘못된 `\u` 이스케이프로 오인합니다. JSON 이스케이프 문자 기반으로 확장한 정규식(`_LATEX_COLLISION_RE`)으로 1차 이중 이스케이프(`\\`) 보정 후 실패 시 비표준 이스케이프 전수 보정으로 2차 재파싱하며, 최종 해석 실패 시에는 **`502`를 반환하고 선차감한 쿼터를 자동 환불**합니다.
 - **부분점수 정규화 (`safe_parse_score`)**: LLM이 `"85점"`, `"85/100"`, `85.4` 등을 반환해도 `0~100` 범위 정수로 안전 변환합니다.
 
 #### System Prompt 원문
@@ -191,8 +192,8 @@ LLM의 환각을 줄이기 위해 벡터 검색 대신 **정규화된 교육과�
 | **RAG 컨텍스트 정확도·결손 문항 방어 (2026-12-21)** | 외부 데이터셋(`ORCA_KR`·`KMMLU`·`MMMLU`) TF-IDF 오매핑과 수식 증발 문항이 AI 튜터 오진단·환각 유발 위험 | 7차 전수 감사 SQL 정제(`v2.5`)로 핵심 개념 오매핑 **153건** 재매핑 + 수식 증발·복수정답 불량 문항 **29건** 제거(최종 1,918문항, 확장 회귀 0건)하여 RAG 입력 품질 근본 개선 |
 | **수학 추론 환각**                                             | 경량 모델(`gpt-4o-mini`)이 서로소가 아닌 순열 곱의 위수·지수를 오계산하고 정답에 억지 끼워맞춤                | `gpt-5.4-mini` 추론 모델 전환 + "독립 검산 우선 · 결손 문항 정직 안내" 프롬프트 가드레일로 해소                                                                                              |
 | **손글씨 첨자 오독**                                           | 모범 해설을 먼저 보고 학생 풀이의 틀린 첨자(`a₅`→`a₆`)를 임의 보정하는 문제                                   | `gemini-3.5-flash` + `temperature=0.0` + "획 모양 우선 정밀 OCR · 모범 해설 복사 금지" 3단계 지침 적용                                                                                       |
-| **JSON/LaTeX 파싱 오류**                                       | Vision JSON 응답 내 `\frac`, `\times`가 JSON 제어문자로 깨져 응답 실패                                        | `_LATEX_COLLISION_RE` 자동 이스케이프 복구 파서 및 `safe_parse_score` 도입으로 파싱 실패 0건 달성                                                                                            |
-| **쿼터 소진 · 장애 대비**                                      | 발표/테스트 중 단일 키(GMS) 한도 초과 시 AI 시연 중단 위험                                                    | `GMS → 공용 gemini-gateway(네이티브) → 개인 Gemini API` **3중 자동 폴백** 구축                                                                                                               |
+| **JSON/LaTeX 파싱 오류**                                       | Vision JSON 응답 내 `\rightarrow`, `\theta_1`, `\underline`, `\frac`, `\times`가 JSON 제어문자로 깨짐          | JSON 이스케이프 기반 `_LATEX_COLLISION_RE` 자동 복구 파서 및 `safe_parse_score` 도입 (최종 해석 실패 시 `502` 반환 및 쿼터 자동 환불)                                                      |
+| **쿼터 소진 · 장애 대비**                                      | 발표/테스트 중 단일 키(GMS) 한도 초과·지연 시 AI 시연 중단 위험                                                | `GMS → 공용 gemini-gateway(네이티브) → 개인 Gemini API` **3중 자동 폴백** + 단계별 15초 타임아웃 예약(`FALLBACK_RESERVE_SEC`) 구축                                                           |
 | **실전 모델 Deprecated · Gateway 동시 장애 극복 (2026-12-20)** | QA 중 1순위 `gpt-5-mini` 지원 종료(`404 model_not_found`)와 2순위 공용 Gateway 일시 장애(`503`)가 동시에 발생 | 3중 폴백이 자동으로 3순위 개인 Gemini API로 전환해 주간 리포트 `200 OK` 무중단 응답 실전 검증 완료 후, `config.py` 및 `.env` 1순위 모델을 `gpt-5.4-mini`로 즉시 교체하여 1순위 `200 OK` 복구 |
 | **응답 대기 이탈**                                             | LLM/Vision 추론에 10~25초 소요되어 사용자가 멈춘 것으로 오해                                                  | 프론트엔드 3단계 실시간 진행 메시지 + 스켈레톤 로딩 카드 도입                                                                                                                                |
-| **API 원가 방어 (BM)**                                         | 무제한 AI 호출 시 토큰 비용 급증 우려                                                                         | KST 자정 기준 매일 무료 5회 + 영구 크레딧 + 토스페이먼츠 PRO 무제한 패스(`402 AI_QUOTA_EXCEEDED`)로 원가 통제 및 수익 모델 통합                                                              |
+| **API 원가 방어 (BM)**                                         | 무제한 AI 호출·동시 요청 시 토큰 비용 급증 우려                                                               | `FOR UPDATE` 행 잠금 선차감·실패 환불 + KST 자정 무료 5회 + 영구 크레딧 + 토스페이먼츠 PRO 무제한 패스(`402 AI_QUOTA_EXCEEDED`)로 원가 통제 및 수익 모델 통합                                |

@@ -8,6 +8,9 @@ import WrongNoteExamModal from '@/components/wrongnote/WrongNoteExamModal.vue'
 import { formatDateTime } from '@/utils/date'
 import { getErrorMessage } from '@/utils/error'
 import { formatMathPreview } from '@/utils/mathPreview'
+import { useToastStore } from '@/stores/toast'
+
+const toast = useToastStore()
 
 const REASONS = ['', '개념부족', '계산실수', '문제오독', '시간부족']
 
@@ -106,15 +109,16 @@ async function handleRemove(detailId) {
   if (!window.confirm('이 항목을 오답노트에서 제외할까요?')) return
   try {
     await deleteWrongNote(detailId)
-    if (selectedMap.value.has(detailId)) {
-      const next = new Map(selectedMap.value)
-      next.delete(detailId)
-      selectedMap.value = next
-    }
-    fetchList(page.value)
   } catch (error) {
-    errorMessage.value = getErrorMessage(error, '오답노트 제외에 실패했어요.')
+    toast.error(getErrorMessage(error, '오답노트 제외에 실패했어요.'))
+    return
   }
+  if (selectedMap.value.has(detailId)) {
+    const next = new Map(selectedMap.value)
+    next.delete(detailId)
+    selectedMap.value = next
+  }
+  fetchList(page.value)
 }
 
 function previewText(raw) {

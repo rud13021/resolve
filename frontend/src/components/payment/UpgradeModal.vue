@@ -1,9 +1,32 @@
 <script setup>
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { getPaymentPlans } from '@/api/payment'
 import { useMembershipStore } from '@/stores/membership'
 
 const router = useRouter()
 const membership = useMembershipStore()
+
+// 어떤 상품을 보여 줄지만 화면이 정하고, 이름 · 가격 · 설명은 서버 값을 쓴다
+const QUICK_PLAN_CODES = ['PRO_30D', 'PASS_7D', 'CREDIT_15']
+const plans = ref([])
+
+const quickPlans = computed(() =>
+  QUICK_PLAN_CODES.map((code) => plans.value.find((p) => p.planCode === code)).filter(Boolean),
+)
+
+watch(
+  () => membership.upgradeModalOpen,
+  async (open) => {
+    if (!open || plans.value.length > 0) return
+    try {
+      const { data } = await getPaymentPlans()
+      plans.value = data ?? []
+    } catch {
+      plans.value = [] // 못 받아도 아래 "전체 요금제 보기" 버튼으로 이동할 수 있다
+    }
+  },
+)
 
 function goPricing(planCode = '') {
   membership.closeUpgradeModal()
@@ -30,26 +53,13 @@ function goPricing(planCode = '') {
           </h2>
           <p class="modal-desc">{{ membership.upgradeReason }}</p>
 
-          <div class="quick-options">
-            <button type="button" class="opt-card opt-featured" @click="goPricing('PRO_30D')">
-              <span class="opt-badge">가장 인기</span>
-              <strong>Re:Solve Pro 30일 패스</strong>
-              <span class="opt-price">5,900원</span>
-              <span class="opt-sub">AI 튜터 · Vision 채점 · 주간 리포트 무제한 + PRO 배지</span>
-            </button>
-
-            <button type="button" class="opt-card" @click="goPricing('PASS_7D')">
-              <span class="opt-badge opt-badge-sub">시험기간</span>
-              <strong>7일 벼락치기 패스</strong>
-              <span class="opt-price">2,900원</span>
-              <span class="opt-sub">일주일간 AI 코칭 무제한</span>
-            </button>
-
-            <button type="button" class="opt-card" @click="goPricing('CREDIT_15')">
-              <span class="opt-badge opt-badge-sub">영구 보관</span>
-              <strong>AI 정밀 첨삭 15크레딧</strong>
-              <span class="opt-price">1,900원</span>
-              <span class="opt-sub">필요할 때마다 1회씩 차감</span>
+          <div v-if="quickPlans.length > 0" class="quick-options">
+            <button v-for="plan in quickPlans" :key="plan.planCode" type="button" class="opt-card"
+              :class="{ 'opt-featured': plan.recommended }" @click="goPricing(plan.planCode)">
+              <span class="opt-badge" :class="{ 'opt-badge-sub': !plan.recommended }">{{ plan.badge }}</span>
+              <strong>{{ plan.name }}</strong>
+              <span class="opt-price">{{ Number(plan.amount).toLocaleString() }}원</span>
+              <span class="opt-sub">{{ plan.description }}</span>
             </button>
           </div>
 

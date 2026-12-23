@@ -10,6 +10,18 @@
         <if test="resolved != null">AND d.is_resolved = #{resolved}</if>
     </sql>
 
+    <!-- 바깥 쿼리의 풀이 별칭은 d. 채점 기록 중 가장 최근 것의 점수 -->
+    <sql id="latestPartialScore">
+        (SELECT a.partial_score
+         FROM ai_coaching_log a
+         WHERE a.member_id = #{memberId}
+           AND a.problem_id = d.problem_id
+           AND a.coaching_type = 'VISION_GRADING'
+           AND a.partial_score IS NOT NULL
+         ORDER BY a.created_at DESC, a.coaching_id DESC
+         LIMIT 1)
+    </sql>
+
     <select id="findWrongNotes" resultType="WrongNoteItemResponse">
         SELECT d.detail_id,
                d.log_id,
@@ -31,14 +43,12 @@
                d.solved_seconds,
                d.solved_at,
                COALESCE(acl.coaching_count, 0) AS coaching_count,
-               acl.latest_partial_score
+               <include refid="latestPartialScore"/> AS latest_partial_score
         FROM study_log_detail d
         JOIN math_problems p ON p.problem_id = d.problem_id
         JOIN math_concepts c ON c.concept_id = p.concept_id
         LEFT JOIN (
-            SELECT problem_id,
-                   COUNT(*) AS coaching_count,
-                   MAX(CASE WHEN coaching_type = 'VISION_GRADING' THEN partial_score END) AS latest_partial_score
+            SELECT problem_id, COUNT(*) AS coaching_count
             FROM ai_coaching_log
             WHERE member_id = #{memberId}
             GROUP BY problem_id
@@ -76,14 +86,12 @@
                d.solved_seconds,
                d.solved_at,
                COALESCE(acl.coaching_count, 0) AS coaching_count,
-               acl.latest_partial_score
+               <include refid="latestPartialScore"/> AS latest_partial_score
         FROM study_log_detail d
         JOIN math_problems p ON p.problem_id = d.problem_id
         JOIN math_concepts c ON c.concept_id = p.concept_id
         LEFT JOIN (
-            SELECT problem_id,
-                   COUNT(*) AS coaching_count,
-                   MAX(CASE WHEN coaching_type = 'VISION_GRADING' THEN partial_score END) AS latest_partial_score
+            SELECT problem_id, COUNT(*) AS coaching_count
             FROM ai_coaching_log
             WHERE member_id = #{memberId}
             GROUP BY problem_id
@@ -93,7 +101,7 @@
           AND d.is_wrong_note = 1
     </select>
 
-	<select id="findDetailById" resultType="StudyLogDetail">
+    <select id="findDetailById" resultType="StudyLogDetail">
         SELECT detail_id, log_id, member_id, problem_id, submitted_answer,
                is_correct AS correct,
                is_wrong_note AS wrong_note,
@@ -106,7 +114,7 @@
     <update id="updateWrongNote">
         UPDATE study_log_detail
         <set>
-            <if test="wrongReason != null">wrong_reason = #{wrongReason},</if>
+            <if test="wrongReason != null">wrong_reason = NULLIF(#{wrongReason}, ''),</if>
             <if test="wrongMemo != null">wrong_memo = #{wrongMemo},</if>
             <if test="resolved != null">is_resolved = #{resolved},</if>
         </set>

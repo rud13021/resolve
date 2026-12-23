@@ -19,6 +19,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import com.ssafy.resolve.global.config.ExternalHttp;
+import java.time.Duration;
 
 @Slf4j
 @Component
@@ -37,6 +39,7 @@ public class TossPaymentsClient {
     ) {
         this.restClient = RestClient.builder()
                 .baseUrl(TOSS_API_BASE)
+                .requestFactory(ExternalHttp.requestFactory(Duration.ofSeconds(3), Duration.ofSeconds(60)))
                 .build();
         this.objectMapper = objectMapper;
         this.secretKey = secretKey != null ? secretKey.trim() : "";
@@ -72,6 +75,11 @@ public class TossPaymentsClient {
             LocalDateTime approvedAt = parseKstDateTime(textOrNull(root.get("approvedAt")));
             return new TossConfirmResult(method, receiptUrl, approvedAt);
         } catch (RestClientResponseException e) {
+            // 같은 Idempotency-Key 의 첫 요청을 토스가 아직 처리 중이면 거절이 아니다.
+            if (e.getStatusCode().value() == 409) {
+                log.warn("토스페이먼츠 승인 처리 중 (orderId={})", orderId);
+                throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNKNOWN);
+            }
             String tossMsg = extractTossErrorMessage(e.getResponseBodyAsString());
             log.error("토스페이먼츠 결제 승인 실패 (status={}): {}", e.getStatusCode(), e.getResponseBodyAsString());
             if (StringUtils.hasText(tossMsg)) {
@@ -80,7 +88,7 @@ public class TossPaymentsClient {
             throw new BusinessException(ErrorCode.PAYMENT_CONFIRM_FAILED);
         } catch (RestClientException | com.fasterxml.jackson.core.JsonProcessingException e) {
             log.error("토스페이먼츠 승인 통신 오류", e);
-            throw new BusinessException(ErrorCode.PAYMENT_CONFIRM_FAILED);
+            throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNKNOWN);
         }
     }
 
