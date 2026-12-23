@@ -67,7 +67,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login", "/api/auth/restore",
                                 "/api/auth/restore/send-code", "/api/auth/email/send-code", "/api/auth/email/verify-code",
                                 "/api/auth/google", "/api/auth/google/signup", "/api/auth/google/restore",
-                                "/api/auth/google/restore/send-code").permitAll()
+                                "/api/auth/google/restore/send-code", "/api/auth/password-reset/send-code",
+                                "/api/auth/password-reset/verify-code", "/api/auth/password-reset").permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

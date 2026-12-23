@@ -32,6 +32,12 @@ const router = createRouter({
       meta: { guestOnly: true },
     },
     {
+      path: '/password-reset',
+      name: 'password-reset',
+      component: () => import('@/views/auth/PasswordResetView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
       path: '/mypage',
       name: 'mypage',
       component: () => import('@/views/member/MyPageView.vue'),
