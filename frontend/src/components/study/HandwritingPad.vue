@@ -661,6 +661,7 @@ defineExpose({
 }
 
 /* ───── 캔버스 스테이지 ───── */
+/* ───── 캔버스 스테이지 ───── */
 .pad-stage {
   position: relative;
   width: 100%;
@@ -677,21 +678,38 @@ defineExpose({
 }
 
 .pad-stage.paper-grid {
+  background-color: #ffffff;
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
-  background-size: 24px 24px;
+    linear-gradient(to right, rgba(100, 116, 139, 0.42) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(100, 116, 139, 0.42) 1px, transparent 1px),
+    linear-gradient(to right, rgba(100, 116, 139, 0.26) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(100, 116, 139, 0.26) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  background-position: -1px -1px;
 }
 
 .pad-stage.paper-lined {
-  background-image: linear-gradient(to bottom, transparent 43px, rgba(148, 163, 184, 0.25) 44px);
+  background-color: #ffffff;
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 43px,
+    rgba(59, 130, 246, 0.38) 43px,
+    rgba(59, 130, 246, 0.38) 44px
+  );
   background-size: 100% 44px;
+}
+
+.pad-stage.paper-blank {
+  background-color: #ffffff;
+  background-image: none;
 }
 
 .pad-canvas {
   display: block;
   width: 100%;
   height: auto;
+  background: transparent;
   touch-action: none;
   user-select: none;
 }
