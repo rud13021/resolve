@@ -72,12 +72,7 @@ watch(() => route.fullPath, closeDrawer)
   <header class="header">
     <div class="header-inner">
       <RouterLink :to="{ name: 'home' }" class="brand" aria-label="Re:Solve 홈">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M5 19L12 5l7 14" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="12" cy="14" r="2.2" fill="currentColor" stroke="none" />
-          </svg>
-        </span>
+        <img class="brand-mark" src="@/assets/logo-mark.png" alt="" aria-hidden="true" />
         <span class="brand-text">Re<span class="brand-colon">:</span>Solve</span>
       </RouterLink>
 
@@ -273,20 +268,12 @@ watch(() => route.fullPath, closeDrawer)
 }
 
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #2f54eb 0%, #5b21b6 100%);
-  color: #ffffff;
+  object-fit: cover;
   box-shadow: 0 4px 10px -2px rgba(47, 84, 235, 0.45);
-}
-
-.brand-mark svg {
-  width: 18px;
-  height: 18px;
 }
 
 .brand-text {
