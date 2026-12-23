@@ -18,6 +18,7 @@ import ChallengeTierLadder from '@/components/challenge/ChallengeTierLadder.vue'
 import GoalTypeBadge from '@/components/challenge/GoalTypeBadge.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useMembershipStore } from '@/stores/membership'
 import { useToastStore } from '@/stores/toast'
 import {
   DISPLAY_STATUS,
@@ -37,6 +38,7 @@ import { formatDate } from '@/utils/date'
 import { getErrorCode, getErrorMessage } from '@/utils/error'
 
 const auth = useAuthStore()
+const membership = useMembershipStore()
 const toast = useToastStore()
 const route = useRoute()
 const router = useRouter()
@@ -173,6 +175,9 @@ function sync() {
     } else {
       toast.show('이미 최신 진행도예요.')
     }
+    if (challenge.value?.official && (data.newlyCompleted || data.newTier === 'GOLD')) {
+      await membership.fetchStatus()
+    }
     await load({ quiet: true })
   })
 }
@@ -251,7 +256,6 @@ async function runPending() {
           </p>
         </div>
       </header>
-
       <div class="layout">
         <div class="main-col">
           <section class="card block">
@@ -259,6 +263,20 @@ async function runPending() {
             <p class="goal-sentence">{{ goalSentence(challenge) }}</p>
             <p class="goal-note">참여한 뒤의 기록만 세요. 참여를 취소한 동안의 풀이는 세지 않아요.</p>
             <p v-if="challenge.description" class="description">{{ challenge.description }}</p>
+
+            <div v-if="challenge.official" class="official-reward-box">
+              <div class="official-reward-head">
+                <span class="reward-tag">⚡ 공식 챌린지 보상</span>
+                <strong>최대 AI 크레딧 +3회 지급</strong>
+              </div>
+              <ul class="official-reward-list">
+                <li><strong>골드(75%) 달성:</strong> AI 크레딧 <strong>+1회</strong> 즉시 지급</li>
+                <li><strong>챌린지 완주(100%):</strong> AI 크레딧 <strong>+2회</strong> 즉시 지급</li>
+              </ul>
+              <p class="official-reward-note">
+                지급된 크레딧은 유효기간이 없는 영구 크레딧이며, 일일 무료 5회를 모두 사용한 뒤 자동으로 차감됩니다.
+              </p>
+            </div>
           </section>
 
           <section v-if="mine" class="card block">
@@ -747,5 +765,49 @@ async function runPending() {
 
 .tier-block {
   margin-top: 14px;
+}
+
+.official-reward-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid #ddd6fe;
+  border-radius: var(--radius-sm, 10px);
+  background: linear-gradient(135deg, #f5f3ff 0%, #eff6ff 100%);
+}
+
+.official-reward-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.reward-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-ai, #6d28d9);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.official-reward-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--color-text);
+}
+
+.official-reward-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-sub);
 }
 </style>

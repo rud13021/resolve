@@ -98,12 +98,18 @@ watch(() => route.fullPath, closeDrawer)
         </RouterLink>
         <template v-if="auth.isLoggedIn">
           <RouterLink :to="{ name: 'pricing' }" class="membership-pill" :class="membership.isPro ? 'mp-pro' : 'mp-free'"
-            :title="membership.isPro ? 'PRO 멤버십 · 결제 내역 관리' : '요금제 · AI 크레딧 충전'">
+            :title="
+              membership.isPro
+                ? 'PRO 멤버십 · 결제 내역 관리'
+                : membership.loaded
+                  ? `오늘 무료 ${membership.dailyFreeRemaining}/${membership.dailyFreeLimit}회 · 영구 크레딧 ${membership.aiCredits}회 (클릭해 관리)`
+                  : '요금제 · AI 크레딧 충전'
+            ">
             <template v-if="membership.isPro">
               ✦ PRO <span class="mp-sub">D-{{ membership.remainingProDays }}</span>
             </template>
             <template v-else-if="membership.loaded">
-              ⚡ AI {{ membership.dailyFreeRemaining }}/{{ membership.dailyFreeLimit }}
+              ⚡ AI {{ membership.totalAiRemaining }}/{{ membership.dailyFreeLimit }}
             </template>
             <template v-else>멤버십</template>
           </RouterLink>
@@ -129,7 +135,9 @@ watch(() => route.fullPath, closeDrawer)
       <div class="mobile-actions">
         <RouterLink v-if="auth.isLoggedIn" :to="{ name: 'pricing' }" class="mobile-plan-pill"
           :class="membership.isPro ? 'mp-pro' : 'mp-free'">
-          {{ membership.isPro ? '✦ PRO' : '⚡ 멤버십' }}
+          <template v-if="membership.isPro">✦ PRO</template>
+          <template v-else-if="membership.loaded">⚡ AI {{ membership.totalAiRemaining }}/{{ membership.dailyFreeLimit }}</template>
+          <template v-else>⚡ 멤버십</template>
         </RouterLink>
 
         <RouterLink v-if="auth.isLoggedIn" :to="{ name: 'mypage' }" class="mobile-profile-btn">

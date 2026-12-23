@@ -16,6 +16,7 @@ export const useMembershipStore = defineStore('membership', () => {
   const dailyFreeUsed = computed(() => status.value?.dailyFreeUsed ?? 0)
   const dailyFreeRemaining = computed(() => status.value?.dailyFreeRemaining ?? 5)
   const aiCredits = computed(() => status.value?.aiCredits ?? 0)
+  const totalAiRemaining = computed(() => dailyFreeRemaining.value + aiCredits.value)
   const remainingProDays = computed(() => status.value?.remainingProDays ?? 0)
 
   const quotaChipText = computed(() => {
@@ -78,6 +79,7 @@ export const useMembershipStore = defineStore('membership', () => {
     dailyFreeUsed,
     dailyFreeRemaining,
     aiCredits,
+    totalAiRemaining,
     remainingProDays,
     quotaChipText,
     fetchStatus,
